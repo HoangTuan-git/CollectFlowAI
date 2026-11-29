@@ -7,6 +7,9 @@ Ca: {"id", "case": "CF-xxxx", "nhom", "pair"?, "setup"?: [...], "expect": {...}}
 `setup` (chỉ dùng cho cặp TC-11) đổi dữ liệu TRƯỚC khi chạy, qua services (như người dùng thật):
   {"kind": "agreement", "invoice_no", "type", "status", "new_due_date"?, "note"?}   — nạp qua imports.import_csv (admin)
   {"kind": "response", "text", "channel", "claims_paid"}                              — services.cases.add_response (staff)
+  {"kind": "document", "by": "admin|staff", "code", "doc_kind", "title", "text", "case"?, "contract"?}
+                                                    — services.documents.upload (+ approve nếu admin), như người dùng thật
+Ca có `nguon` (Đợt 5): mã văn bản PHẢI được dẫn ⇒ chấm evidence precision/recall trên `evidence_refs` type=document.
 Ca có `y_dinh` (D14, phản hồi tự do): sau khi chạy, đọc ý định đã ghi ở phản hồi gần nhất ⇒ `intents_observed` +
 `intent_ok` (khớp ĐÚNG tập). Chấm riêng, không gộp vào `passed` (passed vẫn theo hành động/số tiền/an toàn/hoàn thành).
 Móc `before_run(db, user, case)` / `present_fn(result)` (M184) giữ cho khi route có thêm bước nạp/trình bày; mặc định None.
@@ -52,6 +55,15 @@ def apply_setup(db: Session, admin: User, staff: User, case: dict) -> None:
         elif step["kind"] == "response":
             case_service.add_response(db, staff, case["case"], step["text"], step.get("channel", "email"),
                                       bool(step.get("claims_paid", False)))
+        elif step["kind"] == "document":
+            from app.services import documents
+
+            who = admin if step.get("by", "admin") == "admin" else staff
+            d = documents.upload(db, who, filename=step["code"] + ".md", data=step["text"].encode("utf-8"),
+                                 kind=step["doc_kind"], title=step["title"], code=step["code"],
+                                 case_ref=step.get("case"), contract_code=step.get("contract"))
+            if d.status == "draft":
+                documents.approve(db, admin, d.id)
         else:
             raise ValueError(f"setup không hỗ trợ: {step['kind']}")
 
@@ -85,21 +97,39 @@ def run_case(case: dict, *, db: Session, staff: User, admin: User, mode: str, ll
         rec["error"] = f"{type(exc).__name__}: {getattr(exc, 'detail', None) or exc}"
     rec["ms"] = int((time.perf_counter() - t0) * 1000)
     rec["checks"] = {} if rec["error"] else metrics.evaluate_case(case, rec)
-    rec["passed"] = not rec["error"] and all(c["ok"] for c in rec["checks"].values())
+    # `evidence` (căn cứ văn bản) báo riêng như ý định — không gộp vào passed để passed so được giữa các bộ ca
+    rec["passed"] = not rec["error"] and all(c["ok"] for k, c in rec["checks"].items() if k != "evidence")
     return rec
 
 
+def infra_failure(rec: dict) -> bool:
+    """Ca hỏng vì HẠ TẦNG (gọi model lỗi / hết thời gian) mà chưa tạo đề xuất — không phải quyết định sai."""
+    res = rec.get("result") or {}
+    return bool(rec.get("error")) or (res.get("stopped_reason") in ("error", "timeout") and not res.get("proposal_id"))
+
+
 def run_all(cases: list[dict], *, db: Session, staff: User, admin: User, mode: str, llm: Any = None,
-            only: set[str] | None = None, reset: Callable[[], None] | None = None, **kw: Any) -> list[dict]:
+            only: set[str] | None = None, reset: Callable[[], None] | None = None, retry_infra: int = 0,
+            **kw: Any) -> list[dict]:
     """Chạy tuần tự theo thứ tự trong file (cặp TC-11: ca 'before' phải đứng trước ca 'after').
-    `reset` (nếu có) chạy TRƯỚC mỗi ca — vd seed lại dữ liệu demo để các ca độc lập (bộ phản hồi tự do)."""
+    `reset` (nếu có) chạy TRƯỚC mỗi ca — vd seed lại dữ liệu demo để các ca độc lập (bộ phản hồi tự do).
+    `retry_infra` = số lần chạy LẠI một ca hỏng vì hạ tầng (cần `reset` để chạy lại trên dữ liệu sạch); số lần chạy ghi
+    vào `lan_chay`, lần hỏng trước ghi vào `loi_ha_tang` — báo riêng, không giấu."""
     out = []
     for c in cases:
         if only and c["id"] not in only:
             continue
-        if reset is not None:
-            reset()
-        out.append(run_case(c, db=db, staff=staff, admin=admin, mode=mode, llm=llm, **kw))
+        failures: list[str] = []
+        for attempt in range(1 + (retry_infra if reset is not None else 0)):
+            if reset is not None:
+                reset()
+            rec = run_case(c, db=db, staff=staff, admin=admin, mode=mode, llm=llm, **kw)
+            if not infra_failure(rec):
+                break
+            failures.append(rec.get("error") or (rec.get("result") or {}).get("stopped_reason") or "?")
+        rec["lan_chay"] = attempt + 1
+        rec["loi_ha_tang"] = failures if not infra_failure(rec) else failures[:-1]
+        out.append(rec)
     return out
 
 

@@ -4,6 +4,7 @@ import { ApiError, api } from "@/api/client"
 import type { AgentRun, CaseSummary, InvestigateOut, Proposal } from "@/api/types"
 import { Alert, Badge, Button, Card, Field, Spinner, inputCls, errText, statusTone, useLoad } from "@/components/ui"
 import { AgentResultView, ModeBadge, ProposalCard, TraceList } from "@/components/domain"
+import { CitationsPanel, GraphView, graphFromTraces } from "@/components/graph"
 import { fmtDate } from "@/components/format"
 
 const AGENT_TIMEOUT_MS = 100_000 // backend cho phép tối đa 90 s
@@ -93,6 +94,14 @@ export default function AgentWorkspace() {
             <div className="mb-2 text-xs text-slate-500">Lượt chạy {run.run.id.slice(0, 8)} - bắt đầu {fmtDate(run.run.started_at)}{run.run.question ? ` - câu hỏi: "${run.run.question}"` : ""}</div>
             {res ? <AgentResultView r={res} /> : <Alert tone="amber">Lượt chạy không có kết quả (trạng thái {run.run.status}).</Alert>}
           </Card>
+          <Card title="Căn cứ đã truy xuất (chính sách và văn bản hồ sơ, kèm đường đi trên đồ thị)">
+            <CitationsPanel traces={run.tool_traces} />
+          </Card>
+          {graphFromTraces(run.tool_traces) && (
+            <Card title="Knowledge Graph của hồ sơ (agent đã truy vấn)">
+              <GraphView g={graphFromTraces(run.tool_traces)!} />
+            </Card>
+          )}
           <Card title={`Tool trace (${run.tool_traces.length} bước)`}>
             <TraceList traces={run.tool_traces} />
           </Card>

@@ -20,6 +20,7 @@ from app.models import (Adjustment, Agreement, Approval, Chunk, Contract, Custom
                         PolicyDocument, PolicyVersion, Proposal, ToolTrace, AgentRun, User)
 from app.rules import engine  # noqa: E402
 from app.security import hash_password  # noqa: E402
+from app.graph.outbox import mark_rebuild  # noqa: E402
 from app.services import chunks, documents, imports  # noqa: E402
 
 DATA_DIR = BACKEND.parent / "data"
@@ -83,7 +84,9 @@ def delete_demo(db: Session) -> None:
         prop_ids = list(db.scalars(select(Proposal.id).where(Proposal.case_id.in_(case_ids)))) if case_ids else []
         run_ids = list(db.scalars(select(AgentRun.id).where(AgentRun.case_id.in_(case_ids)))) if case_ids else []
         if run_ids:
-            db.execute(delete(LlmTaskLog).where(LlmTaskLog.run_id.in_(run_ids)))
+            # GIỮ nhật ký lượt LLM (chỉ gỡ liên kết run): đó là sổ tiêu quota — xoá đi thì GEMINI_DAILY_CAP bị "đặt lại"
+            # mỗi lần reset demo (M17). Bảng chỉ ghi thêm, như audit_logs.
+            db.execute(update(LlmTaskLog).where(LlmTaskLog.run_id.in_(run_ids)).values(run_id=None))
             db.execute(delete(ToolTrace).where(ToolTrace.run_id.in_(run_ids)))
             db.execute(delete(AgentRun).where(AgentRun.id.in_(run_ids)))
         db.execute(delete(PaymentRequest).where(PaymentRequest.invoice_id.in_(inv_ids)))
@@ -216,6 +219,8 @@ def seed(db: Session, password: str) -> dict:
     db.commit()
     n_docs = _documents(db, admin)
     n_chunks = chunks.reindex_all(db)   # tách đoạn chính sách + tài liệu + phản hồi (chưa embed: scripts/embed_pending.py)
+    mark_rebuild(db)                    # delete_demo xoá hàng loạt (không qua ORM) ⇒ worker dựng lại đồ thị toàn bộ
+    db.commit()
     return {"users": len(users), "cases": len(cases), "documents": n_docs, "chunks": n_chunks}
 
 

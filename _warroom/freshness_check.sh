@@ -31,10 +31,10 @@ row "số câu hỏi Q còn ô ☐ (lịch sử)" "12" "$(grep -cE '^\| Q[0-9]+ 
 
 # ── 2. Code ───────────────────────────────────────────────────────────────────
 echo; echo "${DIM}[2] Code${RST}"
-# 29/11 (S02, M8): 123 test xanh. Chạy pytest mất ~25 s.
+# 30/11 (S02, M17): 156 test xanh (+2 tích hợp Neo4j bị bỏ qua nếu không đặt biến). Chạy pytest mất ~25 s.
 if [ -x backend/.venv/Scripts/python ]; then
   T=$(cd backend && .venv/Scripts/python -m pytest -q 2>&1 | tail -1 | grep -oE "^[0-9]+ passed" | grep -oE "[0-9]+")
-  row "pytest backend (số test xanh)" "123" "${T:-0}"
+  row "pytest backend (số test xanh)" "156" "${T:-0}"
 else printf "  ${DIM}--  chưa có backend/.venv, bỏ qua pytest${RST}
 "; fi
 # 29/11: harness đã gỡ hết phụ thuộc NexisHire.
@@ -43,8 +43,8 @@ row "file còn import module NexisHire" "0" "$(grep -rlE 'gemini_limiter|llm_pol
 # ── 3. Hạ tầng (bỏ qua nếu Docker chưa chạy) ─────────────────────────────────
 echo; echo "${DIM}[3] Hạ tầng${RST}"
 if docker info >/dev/null 2>&1; then
-  # 29/11 (S01, M4): postgres + backend + frontend đang chạy. Tắt Docker thì dòng này LỆCH — chỉ là nhắc, không phải lỗi.
-  row "container collectflow đang chạy" "3" "$(docker ps --filter 'label=com.docker.compose.project=collectflow' -q | wc -l | tr -d ' ')"
+  # 29/11 (S02, M10): postgres + backend + frontend + neo4j đang chạy (container eval dùng một lần làm số tạm tăng). Tắt Docker thì dòng này LỆCH — chỉ là nhắc, không phải lỗi.
+  row "container collectflow đang chạy" "4" "$(docker ps --filter 'label=com.docker.compose.project=collectflow' -q | wc -l | tr -d ' ')"
 else printf "  ${DIM}--  Docker chưa chạy, bỏ qua${RST}\n"; fi
 
 echo

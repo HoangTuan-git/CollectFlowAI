@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_embed_dim: int = 768
     gemini_embed_rpm: int = 90
+    # P4 demo công khai: trần lượt gọi Gemini (generate + embed) mỗi ngày UTC, đếm từ llm_task_logs. 0 ⇒ tắt.
+    gemini_daily_cap: int = 0
+    # Knowledge Graph (D11–D13): Neo4j là bản chiếu; rỗng ⇒ không dùng đồ thị. GRAPH_SYNC=on bật worker nền.
+    neo4j_uri: str = ""
+    neo4j_user: str = "neo4j"
+    neo4j_password: str = ""
+    graph_sync: bool = False
     agent_mode: str = "rules"
     agent_max_steps: int = 12
 

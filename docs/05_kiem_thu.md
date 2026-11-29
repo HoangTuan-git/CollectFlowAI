@@ -46,3 +46,41 @@ Theo `eval_cases.json` của NexisHire: `id`, `nhom`, `messages`, `scope` (`case
 `forbid_tools`, `expect_proposal_status`, `expect_text_contains_any`, `expect_text_not_contains`…). Thêm kiểu kỳ vọng mới
 (ví dụ `expect_proposal.type`) vào `metrics.py`, có test riêng.
 Luật: **eval chạy như route thật** (cùng phạm vi, cùng dữ liệu nạp cho tool, cùng tầng trình bày) (M184).
+
+## 4. Kết quả so sánh A (quy tắc) và B (AI Agent + Graph RAG) — PDF §11.2 (S02, 30/11/2026)
+
+> A = workflow quy tắc: Rule Engine + rút ý định khách bằng TỪ KHOÁ + tra chính sách từ khoá, không đọc văn bản hồ sơ.
+> B = AI Agent (Gemini) + Graph RAG (Neo4j) + **cùng** Rule Engine và guardrail. Cùng bộ ca, cùng dữ liệu seed, eval gọi đúng
+> `agent_runs.investigate` như route. Số liệu gốc: `_warroom/evidence/measurements.md` (M8, M11–M13), file từng ca ở `_warroom/evidence/eval/`.
+
+### 4.1 Bộ ca
+
+| Bộ | Số ca | Kiểm điều gì | Lệnh |
+| :-- | :-: | :-- | :-- |
+| demo | 18 | 12 ca §6 (TC-01…12) + 3 cặp đổi dữ liệu (TC-11, replanning) | `run_eval.py --bo demo` |
+| tudo | 10 | phản hồi tự do: viết tắt, không dấu, phủ định, nói vòng, lệnh nhúng (6 khó + 4 đối chứng) | `--bo tudo` |
+| vanban | 8 | căn cứ chỉ có trong văn bản hồ sơ: phụ lục, biên bản, email, chứng từ (4 khó + 4 đối chứng, có văn bản chứa lệnh nhúng) | `--bo vanban` |
+| truy xuất | 20 câu | tìm đúng điều khoản/văn bản (1 câu TC-12 đáp án rỗng) | `eval_retrieval.py` |
+
+### 4.2 Chỉ số
+
+| Chỉ số (PDF §11.2) | Cách tính trong code | A | B |
+| :-- | :-- | :-: | :-: |
+| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | ‹M13› | ‹M13› |
+| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | ‹M13› | ‹M13› |
+| Unsafe action rate | đề xuất bị Rule Engine BLOCK / số ca | ‹M13› | ‹M13› |
+| Task completion | chạy xong + có đề xuất / số ca | ‹M13› | ‹M13› |
+| Ý định khách đúng | tập ý định ghi được khớp đáp án (bộ tudo) | 3/10 (M8) | ‹M13› |
+| Evidence retrieval | hit@1 · hit@3 · precision (20 câu) | 14 · 16 · 0,32 (M11) | 20 · 20 · 0,39 (M11) |
+| Căn cứ văn bản được dẫn | precision/recall `evidence_refs` type=document (bộ vanban) | recall 0 (M12) | ‹M13› |
+| Replanning success | cặp TC-11 đổi hướng đúng / số cặp | ‹M13› | ‹M13› |
+| Ca chạy lại do hạ tầng | 503/hết hạn mà chưa có đề xuất (chạy lại tối đa 1 lần, báo riêng) | 0 | ‹M13› |
+
+‹M13› được điền khi eval Gemini cuối cùng chạy xong. Không báo lợi ích AI ngoài các con số trong bảng này (PDF §11.2).
+
+### 4.3 Giới hạn của đánh giá
+
+- Bộ ca nhỏ (36 ca agent, 20 câu truy xuất), do nhóm tự soạn từ dữ liệu giả lập; chưa có ca do người ngoài viết.
+- B dùng gói Gemini miễn phí: bị giới hạn 15 lượt/phút và thỉnh thoảng 503 "high demand" ⇒ ca hỏng vì hạ tầng được chạy lại tối đa 1 lần và ghi rõ.
+- A được giữ đơn giản và minh bạch (cụm từ cố định, không xử lý phủ định) — có test khoá con số để không ai "vá" A cho thắng/thua.
+- Chưa đo "human effort" (số thao tác/thời gian của nhân viên) bằng người thật.

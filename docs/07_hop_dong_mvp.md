@@ -284,3 +284,29 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
 - Chế độ `rules` (baseline A): sau `inspect_timeline`, rút ý định phản hồi gần nhất bằng `intent_keywords.classify` (cụm từ cố định, bỏ dấu, KHÔNG xử lý phủ định — cố ý, không vá cho thắng/thua eval) rồi ghi qua CÙNG tool ⇒ trace A/B đối xứng. Chế độ `llm`: lời dặn bước 2b + mô tả tool.
 - Eval: bộ `eval_cases_tudo.json` (10 ca: 6 `kho` + 4 `doi_chung`), `run_eval.py --bo tudo` (seed lại trước mỗi ca), chỉ số mới `ý định đúng` và `đề xuất THU TIỀN SAI` (collect_remaining khi đáp án không phải thu — Rule Engine không chặn được nếu đọc sai ý định).
 - Cờ staff `claims_paid` giữ nguyên (tương thích); bộ ca demo 18 không đổi kỳ vọng.
+
+### 8.12 Hiện thực Đợt 3 — tầng đồ thị Neo4j (S02, M10)
+- `app/graph/store.py`: interface `GraphStore` (ensure_schema, upsert_nodes, delete_node, replace_edges_from_src, neighbors, get_nodes, counts, clear) + `InMemoryGraphStore` (pytest) + `Neo4jGraphStore` (UNWIND + MERGE). Thuật toán duyệt/lọc/đối soát chỉ ở `services/graph.py` (một bản cho cả hai kho).
+- `app/graph/projection.py`: 17 bảng → 15 nhãn (bảng `users` → `Staff`), cạnh do thực thể con sở hữu (`src`). Bất biến khoá bằng test: KHÔNG thuộc tính tiền ở nút/cạnh nào; Payment/PaymentRequest KHÔNG mang trạng thái. Mỗi nút có `public` + `owners` theo cùng quy tắc phân quyền của services. `Contract-GOVERNED_BY→PolicyDocument` có provenance là văn bản hợp đồng đã duyệt nhắc mã POL-.
+- `app/graph/outbox.py`: sự kiện `before_flush` trên MỌI Session ghi `graph_outbox` (đăng ký khi import `app.models`). Lệnh `delete()/update()` hàng loạt không bắt được ⇒ (a) `services/chunks` chuyển sang thao tác ORM (lỗi tìm ra ở M10: thu hồi tài liệu không tắt đoạn trên đồ thị); (b) seed ghi dấu dựng lại toàn bộ (`mark_rebuild`).
+- Worker: `GraphWorker` trong lifespan FastAPI khi `GRAPH_SYNC=on` + có `NEO4J_URI/NEO4J_PASSWORD`; lô lỗi giữ lại, tăng `attempts`.
+- Compose: `neo4j:5.26-community`, cổng 127.0.0.1, volume `neo4j_data`, healthcheck bằng `/dev/tcp` (image không có wget). `scripts/rebuild_graph.py --rebuild|--drain|--check`.
+- Tool `query_case_graph` CHƯA chuyển sang Neo4j (Đợt 4 cùng truy xuất lai).
+
+### 8.13 Hiện thực Đợt 4 — truy xuất neo đồ thị + tool (S02, M11)
+- `services/graph_rag.retrieve`: vector index (`store.vector_search`, thêm vào cả hai kho) ⇒ lọc ở service (active, loại nguồn, hiệu lực `as_of`, phạm vi) ⇒ neo đồ thị bằng BFS CÓ HƯỚNG `ANCHOR_STEPS` từ hồ sơ (≤ 6 bước). Điểm = cosine + cộng theo số bước (≤2: 0,10 · ≤4: 0,06 · ≤6: 0,03) + 0,10 nếu mã tham chiếu trong câu hỏi khớp `mentions`. Ngưỡng cosine 0,55. Tài liệu/phản hồi CHỈ khi nối được tới hồ sơ; chính sách toàn kho. Kết quả: doc_code, title, version, section, page, text, cosine, score, hops, path, nhãn không đáng tin.
+- Tool: `retrieve_policy` (llm ⇒ Graph RAG; rules ⇒ từ khoá như cũ; Neo4j hỏng ⇒ từ khoá, `che_do = tu_khoa_du_phong`) · **mới** `search_case_documents(query)` · `query_case_graph(case_id, depth≤3)` đọc Neo4j (rơi về KG-lite nếu chưa có). Tổng 11 tool, vẫn không tool nào đổi tiền.
+- Eval truy xuất `eval_retrieval.json` (20 câu diễn đạt lại; 1 câu TC-12 gold rỗng) + `scripts/eval_retrieval.py` (A = từ khoá trên CÙNG tập đoạn; B = Graph RAG trên InMemoryGraphStore cùng thuật toán; câu hỏi embed một lô).
+- Postgres demo: 117 đoạn đã embed; backend chạy `GRAPH_SYNC=on`, worker đã đẩy vector sang Neo4j.
+- Chưa: cho phép agent đề xuất THẬN TRỌNG HƠN khuyến nghị khi văn bản mâu thuẫn dữ liệu (vd phụ lục gia hạn chưa ghi `agreements`) — Đợt 5, cùng bộ ca kiểm.
+
+### 8.14 Hiện thực Đợt 5 — lệch THẬN TRỌNG có căn cứ + eval A/B đủ chỉ số (S02, M12)
+- `engine.DEVIATION_OK = (request_evidence, escalate_approval)`. Tool `create_case_proposal` (chế độ llm) kiểm bằng CODE: type ≠ `evaluation.recommended` ⇒ chỉ được sang DEVIATION_OK **và** `evidence_refs` phải có `{type: document, id: <doc_code>}` của văn bản đã truy xuất bằng `search_case_documents` trong CHÍNH lượt đó; sai ⇒ `lech_khuyen_nghi` / `thieu_can_cu_van_ban`, không tạo đề xuất. Không bao giờ lệch sang thu tiền / dừng nhắc. Kết quả §4.3 thêm `recommended_action.deviation = {from, to, docs}`; `evidence_refs` thêm loại `document` (đoạn đã truy xuất). Chế độ rules không lệch.
+- Eval: `setup` kind `document` (upload qua service, admin duyệt); chế độ llm dựng **InMemoryGraphStore riêng từ DB tạm** + `CachingEmbedder` (không bao giờ đụng Neo4j demo; seed lại không embed lại); chỉ số `căn cứ văn bản precision/recall` (ca có `nguon`, không gộp vào `passed`). Bộ mới `eval_cases_vanban.json` (8 ca: 4 kho + 4 đối chứng, có văn bản chứa lệnh nhúng), `run_eval.py --bo vanban`.
+
+### 8.15 Hiện thực Đợt 6 — giao diện Graph RAG (S02, M14)
+- API mới: `GET /cases/{id}/graph?depth=` (cùng `graph.neighborhood` với tool; 404 + audit nếu không có quyền; chưa cấu hình ⇒ `ly_do = chua_cau_hinh_do_thi`).
+- Agent Workspace: khối "thận trọng hơn Rule Engine" (deviation + văn bản), khối "dừng giữa chừng" (stopped_reason), căn cứ nhóm theo loại; thẻ **Căn cứ đã truy xuất** (từ trace `retrieve_policy`/`search_case_documents`: mã, phiên bản, mục, trang, độ tương đồng, số bước, chuỗi đường đi, chế độ Graph RAG/từ khoá/dự phòng, nhãn không đáng tin); thẻ **Knowledge Graph** (SVG xếp tầng từ `query_case_graph`, rê chuột xem nguồn cạnh; ghi rõ đồ thị không chứa tiền).
+- Chi tiết hồ sơ: ý định khách (nhãn, nguồn staff/agent/từ khoá, câu trích) + staff sửa (PUT intents); thẻ **Tài liệu của hồ sơ** (danh sách, xem đoạn/trang/đã lập chỉ mục, staff tải email/chứng từ/biên bản); thẻ **Knowledge Graph** theo yêu cầu.
+- Admin › Nguồn dữ liệu: **Tài liệu nghiệp vụ** — tải (nháp) gắn CF-/HD-/KH-, lọc trạng thái, duyệt / thu hồi.
+- Nhãn cờ mới CUSTOMER_DISPUTES, CUSTOMER_REQUESTS_TERMS.

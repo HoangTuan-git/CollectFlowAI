@@ -1,4 +1,6 @@
 """CollectFlow AI — FastAPI monolith."""
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +10,24 @@ from app.config import settings
 from app.routes import admin, agent, auth, cases, documents, misc, payments, proposals
 from app.services.errors import ServiceError
 
-app = FastAPI(title="CollectFlow AI", version="0.1.0",
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Worker đồng bộ đồ thị (D13: luồng nền trong backend) — chỉ khi GRAPH_SYNC=on và đã cấu hình Neo4j."""
+    worker = None
+    if settings.graph_sync:
+        from app.db import SessionLocal
+        from app.services import graph
+
+        store = graph.get_store()
+        if store is not None:
+            worker = graph.GraphWorker(SessionLocal, store)
+            worker.start()
+    yield
+    if worker is not None:
+        worker.stop()
+
+
+app = FastAPI(title="CollectFlow AI", version="0.1.0", lifespan=lifespan,
               description="Điều tra công nợ có kiểm soát: Rule Engine + phê duyệt + thanh toán mock.")
 
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],

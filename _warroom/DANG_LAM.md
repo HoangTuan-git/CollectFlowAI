@@ -12,7 +12,19 @@
 
 ## Phiên A — điều phối chính
 
-**29/11 (A, S02) — ĐANG GIỮ (eval B + migrate 0003): lượt Gemini (a) tudo trần 140 + (b) demo trần 250 — chủ dự án duyệt; build + khởi động lại container backend (alembic 0003 trên collectflow_db); eval chạy SQLite tạm trong container dùng một lần.**
+**30/11 (A, S02) — XONG, ĐÃ NHẢ (trạng thái hệ thống UC04 + rà trang Thanh toán + khung báo cáo A/B, song song eval): backend routes/misc (status), frontend Settings/Payments, docs/05. Không Gemini, không ghi DB.**
+
+**30/11 (A, S02) — XONG, ĐÃ NHẢ (P4 chuẩn bị, song song với eval Đợt 5): infrastructure/docker-compose.prod.yml, Caddyfile, frontend/Dockerfile.prod, backend (llm_gateway trần lượt/ngày, scripts/reset_demo.py), docs/DEPLOY.md. Thử cụm prod CỤC BỘ với project riêng `collectflow-prod` (volume riêng, không đụng dev). KHÔNG triển khai ra ngoài khi chưa hỏi.**
+
+**30/11 (A, S02) — XONG, ĐÃ NHẢ (Đợt 6 UI, song song với eval Đợt 5): frontend/src (AgentWorkspace, Cases detail, Admin Policies/DataSources, api), build + khởi động lại container frontend. Không dùng Gemini, không ghi DB.**
+
+**30/11 (A, S02) — ĐANG GIỮ (eval B Đợt 5, chủ dự án duyệt): lượt Gemini (a) vanban trần 120 + (b) tudo trần 120 + demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ (không đụng Neo4j demo). Lần chạy lại trên image Đợt 4 đã DỪNG (bị thay bởi lần này).**
+
+**30/11 (A, S02) — XONG, ĐÃ NHẢ (Đợt 5 code, song song với lần chạy lại eval): backend agent (tools, prompt, result, eval runner/metrics, run_eval), rules/engine (hằng DEVIATION_OK), bộ ca mới, tests. KHÔNG dùng Gemini tới khi chủ dự án duyệt lượt cho eval Đợt 5.**
+
+**29/11 (A, S02) — XONG, ĐÃ NHẢ (Đợt 3, song song với eval B): file backend/app/graph/, services/graph.py, scripts/rebuild_graph.py, config, main (worker), seed (đánh dấu dựng lại đồ thị), infrastructure/docker-compose.yml (thêm neo4j), tests. KHÔNG dùng Gemini (eval đang dùng quỹ). Container: thêm + khởi động neo4j (volume riêng).**
+
+**29/11 (A, S02) — XONG, ĐÃ NHẢ (eval B + migrate 0003): lượt Gemini (a) tudo trần 140 + (b) demo trần 250 — chủ dự án duyệt; build + khởi động lại container backend (alembic 0003 trên collectflow_db); eval chạy SQLite tạm trong container dùng một lần.**
 
 **29/11 (A, S02) — XONG, ĐÃ NHẢ (M8; 0 lượt Gemini; Postgres demo ở 0002 + seed lại; container backend chạy image 2a) (migrate + 2b): GHI DB collectflow_db (alembic 0002 + seed lại); khởi động lại container backend; file backend (rules/engine, snapshots, agent dieu_tra, services cases, eval), tests. Lượt Gemini 2b: ước ≤ 40 (chờ báo trước khi chạy eval).**
 

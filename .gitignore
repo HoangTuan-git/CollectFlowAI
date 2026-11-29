@@ -2,6 +2,11 @@
 .env
 **/.env
 !infrastructure/.env.example
+# P4: mọi biến thể .env.* (vd .env.prod) là bí mật — chỉ giữ file *.example
+.env.*
+**/.env.*
+!**/.env.example
+!**/.env.*.example
 
 # Node
 node_modules/

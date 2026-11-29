@@ -57,6 +57,19 @@ class RateLimiter:
         with self._lock:
             self._calls.clear()
 
+    def wait_idle(self, sleep: Callable[[float], Any] = time.sleep) -> float:
+        """Chờ tới khi cửa sổ 60 giây trống (quỹ đầy trở lại). Eval dùng trước mỗi ca: một lượt điều tra bắt đầu với
+        quỹ đầy như khi nhân viên bấm điều tra từng hồ sơ một. Trả số giây đã chờ."""
+        with self._lock:
+            now = self._clock()
+            wait = (self.WINDOW_S - (now - self._calls[-1]) + 0.05) if self._calls else 0.0
+            if wait <= 0:
+                self._calls.clear()
+                return 0.0
+        sleep(wait)
+        self.reset()
+        return wait
+
     def acquire(self, rpm: int, sleep: Callable[[float], Any] = time.sleep, units: int = 1) -> float:
         """Ghi nhận `units` đơn vị (lượt generate = 1; lô embedding = số chuỗi, vì Gemini tính mỗi chuỗi là một request).
         Trả số giây đã chờ (0 nếu không phải chờ)."""
@@ -140,6 +153,25 @@ def _take_budget() -> None:
     if left <= 0:
         raise BudgetExceeded("Hết số lượt Gemini được phép (--toi-da-luot).")
     _budget["left"] = left - 1
+
+
+class DailyCapExceeded(BudgetExceeded):
+    """Bản demo đã dùng hết trần lượt Gemini của ngày (GEMINI_DAILY_CAP)."""
+
+
+def check_daily_cap(db: Session) -> None:
+    """P4: chặn TRƯỚC khi gọi nếu số lượt đã ghi trong ngày UTC ≥ GEMINI_DAILY_CAP (cả lượt hỏng — chúng vẫn tốn quota)."""
+    cap = int(settings.gemini_daily_cap or 0)
+    if cap <= 0:
+        return
+    from datetime import datetime, timezone
+
+    from sqlalchemy import func, select
+
+    start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+    used = db.scalar(select(func.count()).select_from(LlmTaskLog).where(LlmTaskLog.at >= start)) or 0
+    if used >= cap:
+        raise DailyCapExceeded(f"Bản demo đã dùng hết {cap} lượt gọi mô hình của hôm nay; dùng chế độ Quy tắc hoặc thử lại ngày mai.")
 
 
 def log_llm_call(db: Session, *, run_id: str | None, model: str, tokens_in: int = 0, tokens_out: int = 0,
@@ -261,6 +293,7 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
     from google.genai import types as gtypes
 
     model = settings.gemini_model
+    check_daily_cap(db)
     started = time.perf_counter()
     try:
         cli = _get_client(client)
@@ -323,6 +356,7 @@ def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str 
         return []
     from google.genai import types as gtypes
 
+    check_daily_cap(db)
     model, dim = settings.gemini_embed_model, int(settings.gemini_embed_dim)
     cfg = gtypes.EmbedContentConfig(task_type=_EMBED_TASK[kind], output_dimensionality=dim)
     out: list[list[float]] = []

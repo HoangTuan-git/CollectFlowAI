@@ -127,13 +127,14 @@ def test_invalid_args_and_unknown_tool_do_not_run(seeded, staff):
 
 
 def test_second_proposal_in_same_run_is_capped(seeded, staff):
-    cid, _ = _ids(seeded, staff, "CF-1001")
+    # CF-1003: Rule Engine khuyến nghị request_evidence (Đợt 5: đề xuất khác khuyến nghị cần căn cứ văn bản)
+    cid, _ = _ids(seeded, staff, "CF-1003")
 
     def c(t):
         return call("create_case_proposal", case_id=cid, type=t, reason="r")
 
     llm = ScriptedLLM([turn(c("request_evidence")), turn(c("stop_reminder")), AssistantTurn(text="Đã tạo đề xuất.")])
-    out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)
+    out = agent_runs.investigate(seeded, staff, "CF-1003", None, "llm", llm=llm)
     assert seeded.query(Proposal).filter_by(case_id=cid).count() == 1
     assert out["result"]["recommended_action"]["type"] == "request_evidence"
 

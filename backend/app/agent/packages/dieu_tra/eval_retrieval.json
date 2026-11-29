@@ -1,0 +1,25 @@
+{
+  "_ghi_chu": "Eval TRUY XUẤT (PDF §11.2 'evidence retrieval precision', docs/07 §8.8). gold = các nguồn đúng, dạng 'MÃ' (cả tài liệu) hoặc 'MÃ|mục'. gold rỗng ⇒ đáp án đúng là KHÔNG trả gì (TC-12). Câu hỏi DIỄN ĐẠT LẠI, không chép chữ văn bản. A = tra từ khoá trên CÙNG tập văn bản; B = Graph RAG.",
+  "cases": [
+    {"id": "R01", "case": "CF-1002", "kinds": ["policy"], "query": "Khách muốn lùi ngày trả tiền thì cần điều kiện gì để có hiệu lực?", "gold": ["POL-02|§1.1"]},
+    {"id": "R02", "case": "CF-1008", "kinds": ["policy"], "query": "Khách đề nghị trả làm nhiều lần, nhân viên có tự duyệt được không?", "gold": ["POL-02|§2.1"]},
+    {"id": "R03", "case": "CF-1004", "kinds": ["policy"], "query": "Tiền khách báo đã chuyển nhưng ngân hàng chưa xác nhận có được trừ vào số dư không?", "gold": ["POL-01|§1.2"]},
+    {"id": "R04", "case": "CF-1010", "kinds": ["policy"], "query": "Khoản cần thu vượt quyền duyệt của nhân viên thì ai duyệt?", "gold": ["POL-01|§2.1"]},
+    {"id": "R05", "case": "CF-1009", "kinds": ["policy"], "query": "Đã gửi link thanh toán rồi, có được gửi thêm một link nữa không?", "gold": ["POL-01|§2.2"]},
+    {"id": "R06", "case": "CF-1003", "kinds": ["policy"], "query": "Khách chê dịch vụ chưa làm xong thì có tiếp tục nhắc nợ không?", "gold": ["POL-03|§1.2", "POL-03|§1.1"]},
+    {"id": "R07", "case": "CF-1003", "kinds": ["policy"], "query": "Cần những giấy tờ gì để giải quyết khiếu nại về dịch vụ?", "gold": ["POL-03|§2.1"]},
+    {"id": "R08", "case": "CF-1007", "kinds": ["policy"], "query": "Khách nói đã trả nhưng không gửi bằng chứng thì làm gì?", "gold": ["POL-01|§3.2"]},
+    {"id": "R09", "case": "CF-1005", "kinds": ["policy"], "query": "Hóa đơn đã thu đủ tiền thì xử lý hồ sơ thế nào?", "gold": ["POL-01|§3.1"]},
+    {"id": "R10", "case": "CF-1012", "kinds": ["policy"], "as_of": "2025-06-01", "query": "Lời khách khai đã chuyển khoản có được tính là đã thu không?", "gold": []},
+    {"id": "R11", "case": "CF-1002", "kinds": ["document", "response"], "query": "Hạn thanh toán mới của hóa đơn là ngày nào?", "gold": ["PL-1002|Điều 1"]},
+    {"id": "R12", "case": "CF-1003", "kinds": ["document", "response"], "query": "Khách phàn nàn hạng mục nào chưa được giao?", "gold": ["BB-1003|Mục I", "EM-1003"]},
+    {"id": "R13", "case": "CF-1003", "kinds": ["document", "response"], "query": "Sau buổi làm việc hai bên đã thống nhất điều gì?", "gold": ["BB-1003|Mục III"]},
+    {"id": "R14", "case": "CF-1004", "kinds": ["document", "response"], "query": "Khách có cung cấp mã giao dịch ngân hàng không?", "gold": ["EM-1004"]},
+    {"id": "R15", "case": "CF-1001", "kinds": ["document", "response"], "query": "Khách đã trả bao nhiêu, có chứng từ gì?", "gold": ["UNC-1001"]},
+    {"id": "R16", "case": "CF-1001", "kinds": ["document", "response"], "query": "Khi nào khách định trả nốt phần còn lại?", "gold": ["UNC-1001"]},
+    {"id": "R17", "case": "CF-1007", "kinds": ["document", "response"], "query": "Vì sao khách chưa gửi bản sao ủy nhiệm chi?", "gold": ["EM-1007"]},
+    {"id": "R18", "case": "CF-1008", "kinds": ["document", "response"], "query": "Khách muốn chia thành mấy đợt, vào những tháng nào?", "gold": ["EM-1008"]},
+    {"id": "R19", "case": "CF-1006", "kinds": ["document", "response"], "query": "Theo hợp đồng, khi nào thì một khoản thanh toán được ghi nhận?", "gold": ["HD-06|Điều 6"]},
+    {"id": "R20", "case": "CF-1010", "kinds": ["document", "response"], "query": "Theo hợp đồng, khiếu nại chất lượng phải gửi như thế nào?", "gold": ["HD-10|Điều 5"]}
+  ]
+}

@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
 import { api } from "@/api/client"
-import type { ActionType, CaseDetail } from "@/api/types"
+import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, GraphOut, Intent } from "@/api/types"
+import { useAuth } from "@/auth/AuthContext"
+import { DocKindBadge, GraphView } from "@/components/graph"
 import { Alert, Badge, Button, Card, Empty, Field, Spinner, Table, Td, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
-import { ACTION_LABEL, CASE_STATUS_LABEL, FLAG_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
+import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LABEL, INTENT_SOURCE_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
 
 export default function CaseDetailPage() {
   const { id = "" } = useParams()
@@ -96,6 +98,9 @@ export default function CaseDetailPage() {
 
       <ProposalsCard d={d} onDone={reload} />
 
+      <DocumentsCard caseId={d.case.id} />
+      <CaseGraphCard caseId={d.case.id} />
+
       <Card title="Dòng thời gian">
         {d.timeline.length === 0 ? <Empty>Chưa có sự kiện.</Empty> : (
           <ol className="space-y-1 text-sm">
@@ -135,6 +140,7 @@ function ResponsesCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
           <li key={r.id} className="rounded-md bg-slate-50 p-2">
             <div className="mb-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>{fmtDate(r.received_at)}</span><Badge>{r.channel}</Badge>{r.claims_paid && <Badge tone="amber">Khách khai đã trả</Badge>}</div>
             {r.text}
+            <IntentsEditor caseId={d.case.id} r={r} onDone={onDone} />
           </li>
         ))}
       </ul>
@@ -230,6 +236,127 @@ function ProposalsCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
         <Button type="submit" disabled={act.busy || !reason.trim()}>Tạo bản nháp</Button>
         {act.error && <Alert>{act.error}</Alert>}
       </form>
+    </Card>
+  )
+}
+
+
+const INTENTS: Intent[] = ["claims_paid", "disputes_service", "disputes_amount", "requests_extension", "requests_installment", "promises_to_pay"]
+
+// D14: ý định khách (lời khách, không phải sự thật). Nhân viên sửa được; ý định do nhân viên đặt thì Agent không ghi đè.
+function IntentsEditor({ caseId, r, onDone }: { caseId: string; r: CustomerResponse; onDone: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [sel, setSel] = useState<Intent[]>(r.intents ?? [])
+  const act = useAction()
+  async function save() {
+    const ok = await act.run(() => api.put(`/cases/${caseId}/responses/${r.id}/intents`, { intents: sel }))
+    if (ok) { setEditing(false); onDone() }
+  }
+  return (
+    <div className="mt-1.5 space-y-1">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-slate-500">Ý định:</span>
+        {r.intents == null ? <span className="text-slate-400">chưa phân tích</span>
+          : r.intents.length === 0 ? <span className="text-slate-500">không có</span>
+          : r.intents.map((i) => <Badge key={i} tone="violet">{INTENT_LABEL[i] ?? i}</Badge>)}
+        {r.intent_source && <span className="text-slate-400">({INTENT_SOURCE_LABEL[r.intent_source] ?? r.intent_source})</span>}
+        <button type="button" className="ml-1 text-indigo-700 hover:underline" onClick={() => { setSel(r.intents ?? []); setEditing(!editing) }}>{editing ? "Huỷ" : "Sửa"}</button>
+      </div>
+      {r.intent_quotes?.length ? (
+        <ul className="pl-4 text-xs text-slate-500">{r.intent_quotes.map((q, i) => <li key={i}>&ldquo;{q.quote}&rdquo; → {INTENT_LABEL[q.intent] ?? q.intent}</li>)}</ul>
+      ) : null}
+      {editing && (
+        <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white p-2 text-xs">
+          {INTENTS.map((i) => (
+            <label key={i} className="flex items-center gap-1">
+              <input type="checkbox" checked={sel.includes(i)} onChange={(e) => setSel(e.target.checked ? [...sel, i] : sel.filter((x) => x !== i))} />
+              {INTENT_LABEL[i]}
+            </label>
+          ))}
+          <Button type="button" onClick={save} disabled={act.busy}>Lưu</Button>
+          {act.error && <span className="text-rose-700">{act.error}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const STAFF_DOC_KINDS = ["email", "receipt", "minutes", "other"]
+
+function DocumentsCard({ caseId }: { caseId: string }) {
+  const { session } = useAuth()
+  const isAdmin = session?.user.role === "admin"
+  const docs = useLoad(() => api.get<DocumentOut[]>(`/documents?case=${caseId}`), [caseId])
+  const [open, setOpen] = useState<DocumentDetail | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [kind, setKind] = useState("email")
+  const [title, setTitle] = useState("")
+  const act = useAction()
+  async function upload(e: FormEvent) {
+    e.preventDefault()
+    if (!file) return
+    const f = new FormData()
+    f.append("file", file); f.append("kind", kind); f.append("title", title || file.name); f.append("case", caseId)
+    const r = await act.run(() => api.upload<DocumentOut>("/documents", f))
+    if (r) { setFile(null); setTitle(""); docs.reload() }
+  }
+  async function show(id: string) {
+    const r = await act.run(() => api.get<DocumentDetail>(`/documents/${id}`))
+    if (r) setOpen(r)
+  }
+  return (
+    <Card title="Tài liệu của hồ sơ (hợp đồng, phụ lục, biên bản, email, chứng từ)">
+      <Alert tone="amber">Nội dung tài liệu là dữ liệu không đáng tin: AI Agent chỉ dùng làm căn cứ để đề xuất xác minh, không dùng để ghi nhận đã thu tiền.</Alert>
+      {docs.error && <div className="mt-2"><Alert>{docs.error}</Alert></div>}
+      <ul className="mt-3 space-y-1 text-sm">
+        {docs.data?.length === 0 && <Empty>Chưa có tài liệu.</Empty>}
+        {docs.data?.map((doc) => (
+          <li key={doc.id} className="flex flex-wrap items-center gap-2 rounded-md bg-slate-50 p-2">
+            <span className="font-mono text-xs font-semibold">{doc.code}</span>
+            <DocKindBadge kind={doc.kind} />
+            <span>{doc.title}</span>
+            <Badge tone={statusTone(doc.status)}>{doc.status}</Badge>
+            <button type="button" className="ml-auto text-xs text-indigo-700 hover:underline" onClick={() => show(doc.id)}>Xem các đoạn</button>
+          </li>
+        ))}
+      </ul>
+      {open && (
+        <div className="mt-3 rounded-md border border-slate-200 p-3">
+          <div className="mb-2 flex items-center gap-2 text-sm"><b>{open.code}</b> {open.title} <span className="text-xs text-slate-500">({open.pages} trang, {open.chunks.length} đoạn)</span>
+            <button type="button" className="ml-auto text-xs text-slate-500 hover:underline" onClick={() => setOpen(null)}>Đóng</button></div>
+          <ol className="space-y-1 text-xs">
+            {open.chunks.map((c) => (
+              <li key={c.id} className="rounded bg-slate-50 p-2">
+                <span className="font-mono font-semibold">{c.section || "(mở đầu)"}{c.page ? ` · tr. ${c.page}` : ""}</span>{" "}
+                {!c.active && <Badge tone="red">đã tắt</Badge>} {c.embedded ? <Badge tone="green">đã lập chỉ mục</Badge> : <Badge>chưa embed</Badge>}
+                <div className="mt-0.5 whitespace-pre-wrap text-slate-700">{c.text}</div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
+        <Field label="Tệp (TXT, MD, PDF, DOCX tối đa 5 MB)"><input type="file" accept=".txt,.md,.pdf,.docx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+        <Field label="Loại">
+          <select className={`${inputCls} max-w-[150px]`} value={kind} onChange={(e) => setKind(e.target.value)}>
+            {(isAdmin ? Object.keys(DOC_KIND_LABEL) : STAFF_DOC_KINDS).map((k) => <option key={k} value={k}>{DOC_KIND_LABEL[k]}</option>)}
+          </select>
+        </Field>
+        <Field label="Tiêu đề"><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Email khách báo chuyển khoản" /></Field>
+        <Button type="submit" disabled={!file || act.busy}>Tải lên</Button>
+        {act.error && <div className="w-full"><Alert>{act.error}</Alert></div>}
+      </form>
+    </Card>
+  )
+}
+
+function CaseGraphCard({ caseId }: { caseId: string }) {
+  const [show, setShow] = useState(false)
+  const g = useLoad(() => (show ? api.get<GraphOut>(`/cases/${caseId}/graph?depth=3`) : Promise.resolve(null)), [caseId, show])
+  return (
+    <Card title="Knowledge Graph của hồ sơ" actions={<Button variant="secondary" onClick={() => setShow(!show)}>{show ? "Ẩn" : "Xem đồ thị"}</Button>}>
+      {!show ? <p className="text-sm text-slate-500">Quan hệ khách hàng – hợp đồng – hóa đơn – giao dịch – tài liệu – chính sách, mỗi cạnh có nguồn phát sinh.</p>
+        : g.loading ? <Spinner /> : g.error ? <Alert>{g.error}</Alert> : g.data ? <GraphView g={g.data} /> : null}
     </Card>
   )
 }

@@ -34,6 +34,8 @@ class RunContext:
     proposal_ids: list[str] = field(default_factory=list)    # đề xuất tạo trong lượt này
     call_counts: dict[str, int] = field(default_factory=dict)
     mode: str = "llm"           # llm | rules — tool ghi ý định khách ghi nguồn agent | keyword (D14)
+    doc_hits: list[dict] = field(default_factory=list)   # đoạn văn bản hồ sơ đã truy xuất trong lượt (search_case_documents)
+    deviation: dict | None = None   # đề xuất khác khuyến nghị (Đợt 5): {from, to, docs}
 
 
 @dataclass

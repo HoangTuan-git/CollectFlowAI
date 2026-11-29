@@ -307,3 +307,18 @@ def test_openapi_has_response_schemas(client):
 def test_cors_allows_frontend_origin(client):
     r = client.options("/api/cases", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"})
     assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_admin_status_has_no_secrets(client, admin_h, staff_h, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "gemini_api_key", "AIza-khoa-bi-mat-gia-lap-123")
+    monkeypatch.setattr(settings, "neo4j_password", "")
+    assert client.get("/api/admin/status", headers=staff_h).status_code == 403
+    r = client.get("/api/admin/status", headers=admin_h)
+    assert r.status_code == 200
+    body = r.text
+    assert "AIza-khoa-bi-mat" not in body and settings.jwt_secret not in body
+    d = r.json()
+    assert d["llm"]["configured"] is True and d["graph"]["configured"] is False
+    assert d["embedding"]["active_chunks"] > 0 and d["embedding"]["pending"] == d["embedding"]["active_chunks"]

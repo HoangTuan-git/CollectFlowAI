@@ -19,5 +19,16 @@ def run_llm(ctx: RunContext, package: AgentPackage, llm: LLMAdapter, question: s
     answer = res.text
     if res.stopped_reason == "error":
         answer = "Không gọi được mô hình ngôn ngữ nên chưa đủ bằng chứng để kết luận. Xem vết tool để biết các bước đã chạy."
+        last = next((s for s in reversed(res.steps) if s.get("type") == "llm" and not s.get("ok")), None)
+        if last and "hết" in str(last.get("error") or "") and "lượt gọi mô hình" in str(last.get("error") or ""):
+            answer = str(last["error"])   # P4: trần lượt/ngày của bản demo — nói đúng lý do
     result = result_mod.build_result(ctx, ToolRegistry(package.tools), answer=answer, from_proposal=True)
+    result["stopped_reason"] = res.stopped_reason
+    if res.stopped_reason in ("timeout", "max_steps") and not result.get("proposal_id"):
+        why = ("hết thời gian của một lượt chạy (thường do đang chờ giới hạn số lượt gọi mô hình mỗi phút)"
+               if res.stopped_reason == "timeout" else "hết số bước cho phép")
+        result.setdefault("uncertainties", []).append(
+            f"Lượt chạy dừng vì {why} trước khi tạo đề xuất; hãy chạy lại sau khoảng một phút.")
+        if not (result.get("answer") or "").strip():
+            result["answer"] = f"Chưa đủ bằng chứng để kết luận: lượt chạy dừng vì {why}. Xem vết tool để biết các bước đã chạy."
     return result, res.stopped_reason

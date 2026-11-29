@@ -62,7 +62,34 @@ export const FLAG_LABEL: Record<string, string> = {
   OPEN_PAYMENT_REQUEST: "Có yêu cầu thanh toán đang mở",
   INSTALLMENT_REQUESTED: "Khách xin chia đợt",
   CUSTOMER_CLAIMS_PAID: "Khách khai đã trả (chưa xác minh)",
+  CUSTOMER_DISPUTES: "Khách phản đối dịch vụ/số tiền (lời khách)",
+  CUSTOMER_REQUESTS_TERMS: "Khách xin gia hạn/chia đợt (lời khách)",
   OVERDUE: "Quá hạn",
 }
 
 export const ROLE_LABEL: Record<string, string> = { admin: "Quản trị", finance_staff: "Nhân viên tài chính" }
+
+export const INTENT_LABEL: Record<string, string> = {
+  claims_paid: "Khách khai đã trả", disputes_service: "Phàn nàn dịch vụ", disputes_amount: "Không đồng ý số tiền",
+  requests_extension: "Xin lùi hạn", requests_installment: "Xin chia đợt", promises_to_pay: "Hứa sẽ trả",
+}
+export const INTENT_SOURCE_LABEL: Record<string, string> = { staff: "nhân viên đặt", agent: "AI Agent rút", keyword: "từ khoá (quy tắc)" }
+export const DOC_KIND_LABEL: Record<string, string> = {
+  contract_text: "Hợp đồng", appendix: "Phụ lục", minutes: "Biên bản", email: "Email", receipt: "Chứng từ", other: "Khác",
+}
+export const NODE_LABEL: Record<string, string> = {
+  DebtCase: "Hồ sơ", Invoice: "Hóa đơn", Contract: "Hợp đồng", Customer: "Khách hàng", Payment: "Giao dịch",
+  PaymentRequest: "Yêu cầu TT", Agreement: "Thỏa thuận", Dispute: "Tranh chấp", CustomerResponse: "Phản hồi",
+  Evidence: "Chứng cứ", Document: "Tài liệu", PolicyDocument: "Chính sách", PolicyVersion: "Phiên bản CS",
+  Chunk: "Đoạn", AgentRun: "Lượt Agent", Proposal: "Đề xuất", Staff: "Nhân viên",
+}
+export const REL_LABEL: Record<string, string> = {
+  HAS_CONTRACT: "có hợp đồng", HAS_INVOICE: "có hóa đơn", PAID_BY: "thanh toán bởi", HAS_CASE: "có hồ sơ",
+  HAS_RESPONSE: "có phản hồi", GOVERNED_BY: "áp dụng", SUPPORTED_BY: "có chứng cứ", INVESTIGATED_IN: "được điều tra",
+  HAS_PAYMENT_REQUEST: "có yêu cầu TT", HAS_AGREEMENT: "có thỏa thuận", HAS_DISPUTE: "có tranh chấp", ASSIGNED_TO: "giao cho",
+  HAS_PROPOSAL: "có đề xuất", ATTACHED_TO: "đính kèm", HAS_VERSION: "phiên bản", SUPERSEDES: "thay thế", HAS_CHUNK: "đoạn",
+  MENTIONS: "nhắc tới",
+}
+export const RETRIEVAL_MODE_LABEL: Record<string, string> = {
+  graph_rag: "Graph RAG (đồ thị + ngữ nghĩa)", tu_khoa: "Từ khoá (chế độ quy tắc)", tu_khoa_du_phong: "Từ khoá (dự phòng: đồ thị không dùng được)",
+}

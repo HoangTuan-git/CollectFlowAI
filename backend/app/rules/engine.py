@@ -20,6 +20,9 @@ AMOUNT_ACTIONS = ("collect_remaining",)
 INTENTS = ("claims_paid", "disputes_service", "disputes_amount", "requests_extension", "requests_installment",
            "promises_to_pay")
 DISPUTE_INTENTS = frozenset({"disputes_service", "disputes_amount"})
+# D13 + Đợt 5: agent chỉ được đề xuất KHÁC khuyến nghị theo hướng THẬN TRỌNG (không bao giờ sang thu tiền / dừng nhắc),
+# và chỉ khi có căn cứ văn bản của hồ sơ mâu thuẫn với dữ liệu (kiểm ở tool create_case_proposal).
+DEVIATION_OK = ("request_evidence", "escalate_approval")
 TERMS_INTENTS = frozenset({"requests_extension", "requests_installment"})
 
 

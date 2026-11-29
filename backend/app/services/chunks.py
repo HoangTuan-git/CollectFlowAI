@@ -9,7 +9,7 @@ Hàm KHÔNG commit (bên gọi commit cùng giao dịch nghiệp vụ), trừ `r
 """
 from __future__ import annotations
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Chunk, CustomerResponse, Document, PolicyVersion
@@ -18,10 +18,17 @@ from app.rag.chunking import split_document
 SOURCE_TYPES = ("policy_version", "document", "response")
 
 
+def _of_source(db: Session, source_type: str, source_id: str) -> list[Chunk]:
+    return list(db.scalars(select(Chunk).where(Chunk.source_type == source_type, Chunk.source_id == source_id)))
+
+
 def index_source(db: Session, source_type: str, source_id: str, text: str, *, active: bool = True) -> list[Chunk]:
     if source_type not in SOURCE_TYPES:
         raise ValueError(f"source_type phải thuộc {SOURCE_TYPES}")
-    db.execute(delete(Chunk).where(Chunk.source_type == source_type, Chunk.source_id == source_id))
+    # Xoá/sửa qua ORM (không dùng delete()/update() hàng loạt) ⇒ graph_outbox bắt được, Neo4j gỡ đoạn cũ (M10)
+    for old in _of_source(db, source_type, source_id):
+        db.delete(old)
+    db.flush()
     rows = []
     for i, p in enumerate(split_document(text)):
         c = Chunk(source_type=source_type, source_id=source_id, ord=i, section=p.section[:100], page=p.page,
@@ -33,9 +40,13 @@ def index_source(db: Session, source_type: str, source_id: str, text: str, *, ac
 
 
 def deactivate_source(db: Session, source_type: str, source_id: str) -> int:
-    res = db.execute(update(Chunk).where(Chunk.source_type == source_type, Chunk.source_id == source_id)
-                     .values(active=False))
-    return res.rowcount or 0
+    n = 0
+    for c in _of_source(db, source_type, source_id):
+        if c.active:
+            c.active = False
+            n += 1
+    db.flush()
+    return n
 
 
 def reindex_all(db: Session) -> dict:

@@ -59,10 +59,31 @@ export function TraceList({ traces }: { traces: ToolTrace[] }) {
   )
 }
 
+const EVIDENCE_GROUP: Record<string, string> = {
+  payment: "Giao dịch", payment_request: "Yêu cầu thanh toán", agreement: "Thỏa thuận", dispute: "Tranh chấp",
+  response: "Phản hồi khách (không đáng tin)", evidence: "Chứng cứ", policy: "Chính sách", document: "Văn bản hồ sơ (không đáng tin)",
+}
+
 export function AgentResultView({ r }: { r: AgentResult }) {
   const act = r.recommended_action
+  const dev = act?.deviation
+  const groups = new Map<string, NonNullable<AgentResult["evidence_refs"]>>()
+  for (const e of r.evidence_refs ?? []) {
+    const k = e.type ?? "khac"
+    groups.set(k, [...(groups.get(k) ?? []), e])
+  }
   return (
     <div className="space-y-3 text-sm">
+      {r.stopped_reason && ["timeout", "max_steps", "error", "blocked"].includes(r.stopped_reason) && !r.proposal_id && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900">
+          Lượt chạy dừng giữa chừng ({r.stopped_reason === "timeout" ? "hết thời gian — thường do giới hạn số lượt gọi mô hình mỗi phút" : r.stopped_reason}). Chưa có đề xuất; hãy chạy lại sau khoảng một phút.
+        </div>
+      )}
+      {dev && (
+        <div className="rounded-md border border-violet-200 bg-violet-50 p-2 text-violet-900">
+          Agent đề xuất <b>thận trọng hơn</b> Rule Engine: {ACTION_LABEL[dev.from as keyof typeof ACTION_LABEL] ?? dev.from} → {ACTION_LABEL[dev.to as keyof typeof ACTION_LABEL] ?? dev.to}, vì văn bản hồ sơ {dev.docs.join(", ")} mâu thuẫn với dữ liệu hệ thống. Văn bản chỉ là căn cứ để xác minh; số dư và trạng thái thanh toán không đổi.
+        </div>
+      )}
       {r.answer && <p className="rounded-md bg-indigo-50 p-3 text-slate-800">{r.answer}</p>}
       <Section title="Kết luận (finding)">
         <List items={r.finding} />
@@ -82,12 +103,19 @@ export function AgentResultView({ r }: { r: AgentResult }) {
         <RuleResultView status={r.guardrail_result?.status} reasons={r.guardrail_result?.reasons} />
       </Section>
       <Section title="Căn cứ (evidence_refs)">
-        {r.evidence_refs?.length ? (
-          <ul className="list-disc space-y-0.5 pl-5">
-            {r.evidence_refs.map((e, i) => (
-              <li key={i}><span className="font-mono text-xs">{e.type}:{e.id}</span> {e.note}</li>
+        {groups.size ? (
+          <div className="space-y-2">
+            {[...groups.entries()].map(([k, items]) => (
+              <div key={k}>
+                <div className="text-xs font-medium text-slate-600">{EVIDENCE_GROUP[k] ?? k}</div>
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {items.map((e, i) => (
+                    <li key={i}><span className="font-mono text-xs">{e.id}{e.section ? ` ${e.section}` : ""}{e.page ? ` (tr. ${e.page})` : ""}</span> {e.note}</li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         ) : <span className="text-slate-500">Không có</span>}
       </Section>
       <Section title="Điểm chưa chắc chắn">

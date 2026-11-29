@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import { api } from "@/api/client"
 import type { Role, UserOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Field, Spinner, Table, Td, inputCls, useAction, useLoad } from "@/components/ui"
-import { ROLE_LABEL, vnd } from "@/components/format"
+import { ROLE_LABEL, fmtDate, vnd } from "@/components/format"
 
 function UserRow({ u, onDone }: { u: UserOut; onDone: () => void }) {
   const [role, setRole] = useState<Role>(u.role)
@@ -42,7 +42,8 @@ export default function Settings() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Cài đặt: người dùng và hạn mức duyệt</h1>
+      <h1 className="text-xl font-bold">Cài đặt: trạng thái hệ thống, người dùng và hạn mức duyệt</h1>
+      <SystemStatusCard />
       {users.loading && !users.data && <Spinner />}
       {users.error && <Alert>{users.error}</Alert>}
       {users.data && (
@@ -66,5 +67,53 @@ export default function Settings() {
         {create.error && <div className="mt-2"><Alert>{create.error}</Alert></div>}
       </Card>
     </div>
+  )
+}
+
+
+interface SystemStatus {
+  agent_mode_default: string
+  llm: { configured: boolean; model: string; embed_model: string; embed_dim: number; rpm: number; embed_texts_per_min: number; daily_cap: number; used_today: number; failed_today: number }
+  graph: { configured: boolean; sync_on: boolean; pending_outbox: number; last_synced_at: string | null; last_error: string | null; matches_postgres?: boolean | null; nodes?: number; edges?: number; unreachable?: string }
+  embedding: { active_chunks: number; pending: number }
+}
+
+// UC04: trạng thái tích hợp — KHÔNG hiển thị khoá/mật khẩu (backend cũng không trả).
+function SystemStatusCard() {
+  const st = useLoad(() => api.get<SystemStatus>("/admin/status"), [])
+  const d = st.data
+  return (
+    <Card title="Trạng thái hệ thống (LLM, Knowledge Graph, chỉ mục)" actions={<Button variant="secondary" onClick={st.reload}>Làm mới</Button>}>
+      {st.loading && !d && <Spinner />}
+      {st.error && <Alert>{st.error}</Alert>}
+      {d && (
+        <div className="grid gap-4 text-sm md:grid-cols-3">
+          <div className="space-y-1">
+            <div className="font-semibold">Mô hình ngôn ngữ (Gemini)</div>
+            <div>{d.llm.configured ? <Badge tone="green">Đã cấu hình khoá</Badge> : <Badge tone="amber">Chưa có khoá — chỉ chế độ Quy tắc</Badge>}</div>
+            <div className="text-slate-600">Model: <span className="font-mono">{d.llm.model}</span> · {d.llm.rpm} lượt/phút</div>
+            <div className="text-slate-600">Embedding: <span className="font-mono">{d.llm.embed_model}</span> ({d.llm.embed_dim} chiều) · {d.llm.embed_texts_per_min} chuỗi/phút</div>
+            <div>Hôm nay: <b>{d.llm.used_today}</b>{d.llm.daily_cap > 0 ? ` / ${d.llm.daily_cap} lượt` : " lượt (không đặt trần)"}{d.llm.failed_today ? `, ${d.llm.failed_today} lượt lỗi` : ""}</div>
+            <div className="text-slate-600">Chế độ agent mặc định: {d.agent_mode_default === "llm" ? "LLM" : "Quy tắc"}</div>
+          </div>
+          <div className="space-y-1">
+            <div className="font-semibold">Knowledge Graph (Neo4j)</div>
+            <div>{!d.graph.configured ? <Badge tone="amber">Chưa cấu hình — truy xuất dùng từ khoá</Badge>
+              : d.graph.unreachable ? <Badge tone="red">Không kết nối được</Badge>
+              : d.graph.matches_postgres ? <Badge tone="green">Khớp Postgres</Badge> : <Badge tone="amber">Chưa khớp (đang đồng bộ?)</Badge>}</div>
+            {d.graph.nodes != null && <div className="text-slate-600">{d.graph.nodes} nút · {d.graph.edges} cạnh</div>}
+            <div className="text-slate-600">Worker đồng bộ: {d.graph.sync_on ? "bật" : "tắt"} · chờ xử lý: {d.graph.pending_outbox}</div>
+            <div className="text-slate-600">Đồng bộ gần nhất: {d.graph.last_synced_at ? fmtDate(d.graph.last_synced_at) : "-"}</div>
+            {d.graph.last_error && <div className="text-rose-700">Lỗi gần nhất: {d.graph.last_error}</div>}
+          </div>
+          <div className="space-y-1">
+            <div className="font-semibold">Chỉ mục văn bản</div>
+            <div>{d.embedding.pending === 0 ? <Badge tone="green">Đã lập chỉ mục đủ</Badge> : <Badge tone="amber">{d.embedding.pending} đoạn chưa embed</Badge>}</div>
+            <div className="text-slate-600">{d.embedding.active_chunks} đoạn đang dùng (chính sách, tài liệu, phản hồi)</div>
+            <div className="text-xs text-slate-500">Đoạn chưa embed vẫn tra được bằng từ khoá; chạy <span className="font-mono">scripts/embed_pending.py</span> để lập chỉ mục ngữ nghĩa.</div>
+          </div>
+        </div>
+      )}
+    </Card>
   )
 }

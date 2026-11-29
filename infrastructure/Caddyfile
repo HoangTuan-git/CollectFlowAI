@@ -1,0 +1,25 @@
+# P4 — cổng vào DUY NHẤT của bản demo online. Caddy tự xin/gia hạn chứng chỉ HTTPS (Let's Encrypt) cho {$DOMAIN}.
+# Thử cục bộ: DOMAIN=localhost ⇒ chứng chỉ của CA nội bộ Caddy (trình duyệt cảnh báo — bình thường).
+# Mọi thứ sau Caddy (frontend nginx, backend, postgres, neo4j) KHÔNG mở cổng ra ngoài.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# nginx của frontend phục vụ SPA và chuyển /api sang backend; agent chạy đồng bộ tới 90 giây ⇒ chờ đủ lâu
+	reverse_proxy frontend:5173 {
+		transport http {
+			read_timeout 130s
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

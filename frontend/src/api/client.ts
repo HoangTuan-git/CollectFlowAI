@@ -87,6 +87,7 @@ export const api = {
   get: <T,>(p: string) => request<T>("GET", p),
   post: <T,>(p: string, b?: unknown, timeoutMs?: number) => request<T>("POST", p, b ?? {}, { timeoutMs }),
   patch: <T,>(p: string, b: unknown) => request<T>("PATCH", p, b),
+  put: <T,>(p: string, b: unknown) => request<T>("PUT", p, b),
   upload: <T,>(p: string, f: FormData) => request<T>("POST", p, undefined, { form: f }),
 }
 

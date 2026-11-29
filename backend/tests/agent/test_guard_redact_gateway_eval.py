@@ -177,3 +177,77 @@ def test_run_eval_llm_requires_toi_da_luot():
     p = subprocess.run(env_args, capture_output=True, text=True, encoding="utf-8", cwd=BACKEND, timeout=120)
     assert p.returncode == 2
     assert "dự kiến" in p.stdout and "--toi-da-luot" in p.stderr
+
+
+def test_rate_limiter_wait_idle_refills_quota():
+    clock = FakeClock()
+    lim = llm_gateway.RateLimiter(clock=clock)
+    assert lim.wait_idle(clock.sleep) == 0.0
+    for _ in range(3):
+        lim.acquire(3, clock.sleep)
+    clock.t += 20
+    assert 39.9 < lim.wait_idle(clock.sleep) < 40.2
+    assert lim.acquire(3, clock.sleep) == 0.0                 # quỹ đầy lại
+
+
+def test_llm_timeout_without_proposal_explains_why(seeded, staff, monkeypatch):
+    """M9: hết thời gian (vd chờ giới hạn nhịp) mà chưa có đề xuất ⇒ nói rõ lý do, không trả câu rỗng."""
+    from app.agent.harness import loop
+    from app.services import agent_runs
+    from tests.agent.conftest import ScriptedLLM, call, turn
+
+    from app.services import cases
+
+    monkeypatch.setitem(loop.run_agent.__kwdefaults__, "deadline_s", -1.0)   # hết hạn ngay lượt đầu
+    cid = cases.load_case(seeded, staff, "CF-1006")["case_id"]
+    res = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm",
+                                 llm=ScriptedLLM([turn(call("load_case", case_id=cid))]))["result"]
+    assert res["stopped_reason"] == "timeout" and res["proposal_id"] is None
+    assert "hết thời gian" in res["answer"] and any("chạy lại" in u for u in res["uncertainties"])
+
+
+def test_daily_cap_blocks_and_explains(seeded, staff, monkeypatch):
+    """P4: hết GEMINI_DAILY_CAP ⇒ không gọi API, lượt chạy nói rõ lý do; truy xuất/embedding bị chặn cùng trần."""
+    from app.models import LlmTaskLog
+    from app.services import agent_runs
+
+    monkeypatch.setattr(llm_gateway.settings, "gemini_daily_cap", 2)
+    for _ in range(2):
+        seeded.add(LlmTaskLog(model="m", status="success"))
+    seeded.commit()
+    cli = FakeClient()
+    with pytest.raises(llm_gateway.DailyCapExceeded):
+        llm_gateway.generate(seeded, None, [{"role": "user", "content": "x"}], [], client=cli)
+    with pytest.raises(llm_gateway.DailyCapExceeded):
+        llm_gateway.embed(seeded, ["x"], client=cli)
+    assert cli.n == 0
+
+    from app.agent.harness.llm import LLMAdapter
+
+    class CapLLM(LLMAdapter):
+        def __init__(self):
+            pass
+
+        def chat(self, messages, tools, *, temperature=0.0):
+            llm_gateway.check_daily_cap(seeded)
+
+    res = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=CapLLM())["result"]
+    assert "hết 2 lượt gọi mô hình" in res["answer"]
+
+
+def test_reset_demo_keeps_llm_usage_for_daily_cap(seeded, staff):
+    """M17: reset (seed lại) KHÔNG được xoá nhật ký lượt LLM — nếu xoá, trần lượt/ngày bị đặt lại sau mỗi reset."""
+    from sqlalchemy import func, select
+
+    from app.agent.harness.types import AssistantTurn
+    from app.models import LlmTaskLog
+    from app.services import agent_runs
+    from scripts.seed_demo import seed
+    from tests.agent.conftest import ScriptedLLM
+
+    run = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=ScriptedLLM([AssistantTurn(text="x")]))
+    seeded.add(LlmTaskLog(run_id=run["run_id"], model="m", status="success"))
+    seeded.commit()
+    before = seeded.scalar(select(func.count()).select_from(LlmTaskLog))
+    seed(seeded, "pw-test")
+    assert seeded.scalar(select(func.count()).select_from(LlmTaskLog)) == before

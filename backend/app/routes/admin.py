@@ -7,7 +7,7 @@ from app.schemas.api import (ImportOut, PolicyDocCreate, PolicyDocOut, PolicyVer
                              UserCreate, UserOut, UserUpdate)
 from app.security import require_role
 from app.services import auth as auth_service
-from app.services import imports, policies
+from app.services import imports, policies, system
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 admin_only = require_role("admin")
@@ -31,6 +31,12 @@ def update_user(user_id: str, body: UserUpdate, user: User = Depends(admin_only)
 @router.post("/imports/{entity}", response_model=ImportOut)
 async def import_csv(entity: str, file: UploadFile = File(...), user: User = Depends(admin_only), db: Session = Depends(get_db)):
     return imports.import_csv(db, user, entity, await file.read())
+
+
+@router.get("/status")
+def system_status(user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """UC04: trạng thái LLM/đồ thị/embedding — không trả bí mật."""
+    return system.status(db, user)
 
 
 @router.get("/policies", response_model=list[PolicyDocOut])

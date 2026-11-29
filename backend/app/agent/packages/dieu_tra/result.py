@@ -57,7 +57,15 @@ def evidence_refs(ctx: RunContext) -> list[dict]:
     for e in tl.get("evidence", []):
         refs.append({"type": "evidence", "id": e["id"], "note": e.get("note") or e["ref_type"]})
     for r in (ctx.outputs.get("retrieve_policy") or {}).get("results", []):
-        refs.append({"type": "policy", "id": f"{r['doc_code']} {r['version']} {r['section']}".strip(), "note": r["text"][:120]})
+        ref_id = " ".join(x for x in (r["doc_code"], r.get("version"), r.get("section")) if x)
+        refs.append({"type": "policy", "id": ref_id, "note": r["text"][:120]})
+    seen = set()
+    for h in ctx.doc_hits:   # văn bản hồ sơ đã truy xuất (Graph RAG) — để đo evidence precision (PDF §11.2)
+        key = (h.get("doc_code"), h.get("section"))
+        if key not in seen and h.get("doc_code"):
+            seen.add(key)
+            refs.append({"type": "document", "id": h["doc_code"], "section": h.get("section") or "",
+                         "page": h.get("page"), "note": h.get("title") or ""})
     return refs
 
 
@@ -113,6 +121,7 @@ def build_result(ctx: RunContext, registry: ToolRegistry, *, answer: str | None,
                   (f" Đã tạo đề xuất {ctx.proposal_ids[-1]}." if ctx.proposal_ids else " Chưa tạo được đề xuất."))
     return {
         "finding": finding, "evidence_refs": evidence_refs(ctx), "uncertainties": uncertainties,
-        "recommended_action": {"type": action, "amount": amount, "conditions": conditions_for(action, amount)},
+        "recommended_action": {"type": action, "amount": amount, "conditions": conditions_for(action, amount),
+                               **({"deviation": ctx.deviation} if ctx.deviation else {})},
         "guardrail_result": guard, "proposal_id": ctx.proposal_ids[-1] if ctx.proposal_ids else None, "answer": answer,
     }

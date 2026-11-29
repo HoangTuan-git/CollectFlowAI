@@ -8,33 +8,26 @@
 
 ---
 
-## 0. ẢNH CHỤP HIỆN TẠI — 29/11/2026
+## 0. ẢNH CHỤP HIỆN TẠI — 30/11/2026
 
-**Giai đoạn: code MVP P1 + P2** theo hợp đồng `docs/07_hop_dong_mvp.md`. Kiến trúc đã đổi sang **MONOLITH FastAPI** (D1′); Q1–Q12 đã chốt (D5–D10).
+**Hướng (D11–D14):** AI Agent + Graph RAG. Monolith FastAPI + React + Postgres (nguồn đúng duy nhất) + **Neo4j** (bản chiếu + vector index). Gemini (generate + embedding).
 
-| Việc | Trạng thái |
-| :-- | :-- |
-| H01 backend lõi | ✅ M1 |
-| H02 frontend | ✅ M2 (🟡 chưa xem bằng trình duyệt thật) |
-| H03 agent rules + eval | ✅ M3 (end-to-end qua API đạt) |
-| Agent chế độ llm (Gemini) | ✅ M5: 18/18 (sau chạy lại 1 ca dính 429), unsafe 0, 96 lượt |
-| Docker / Postgres thật | ✅ M4 (end-to-end trên Postgres đạt) |
-| Commit | ✅ 3 commit trên main (chủ dự án tự push) |
+| Đợt | Việc | Trạng thái |
+| :-- | :-- | :-- |
+| 0 | bỏ amount sai nghĩa, giãn nhịp Gemini | ✅ M6 |
+| 1 | thiết kế Graph RAG `docs/07` §8 | ✅ D13 |
+| 2a | tài liệu, tách đoạn, embedding, kho văn bản | ✅ M7 |
+| 2b | T1 ý định khách (D14) | ✅ M8 (A = 4/10), B sơ bộ M9 |
+| 3 | tầng đồ thị Neo4j, outbox, worker | ✅ M10 (210 nút/343 cạnh khớp) |
+| 4 | truy xuất neo đồ thị + tool | ✅ M11 (B hit@1 20/20 vs A 14/20) |
+| 5 | lệch thận trọng có căn cứ + bộ vanban | 🟡 M12 code xong (A vanban 4/8) · **eval B đang chạy** ⇒ M13 |
+| 6 | UI Graph RAG | 🟡 M14 build xong · chưa rà trình duyệt |
+| P4 | demo online | 🟡 M15 cụm prod thử cục bộ đạt · chờ máy chủ/tên miền |
+| — | trạng thái hệ thống, tự rà mã | ✅ M16, M17 (156 test + 2 tích hợp) |
 
-**MVP so với thiết kế (29/11):** P0 ✅ · P1 ✅ · P2 ✅ phần lớn · P3 (KG/RAG thật) ❌ · P4 (demo online) 🟡 Docker local. UC03/UC04/UC08/UC12 mới một phần; UC09–11 dùng MoMo Mock.
+**Bước kế tiếp:** (1) eval B Đợt 5 xong ⇒ ghi M13, điền bảng A/B `docs/05` §4, commit file `*_lan4.jsonl`. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
 
-**Khoảng cách lớn nhất:** bộ 18 ca được thiết kế theo đúng Rule Engine và cờ "khách khai đã trả" do staff tick ⇒ rules 18/18 = Gemini 18/18 ⇒ CHƯA chứng minh AI hơn luật (PDF mục 6.1, 11.2 bắt buộc).
-
-**Hướng đã chốt (S02, D11):** lõi sản phẩm = **AI Agent + Graph RAG**: Neo4j làm KG (bản chiếu từ Postgres), Gemini embedding, viết mới trong monolith và chép `longmem` của NexisHire. P3 không còn là phần "nếu còn thời gian" mà là lõi.
-
-**Bước kế tiếp (kế hoạch S02):**
-0. ~~Đợt 0 (T2)~~ ✅ M6 (82 test; Gemini E04 đạt; chưa commit).
-1. ~~Đợt 1~~ ✅ thiết kế `docs/07` §8, duyệt (D13).
-2. Đợt 2: **2a ✅ M7** (tài liệu/đoạn/embedding/kho văn bản; 103 test; chưa commit) · **2b 🟡 M8** (D14 phương án A; code + baseline A xong: A = 4/10 trên bộ tự do; **chờ duyệt lượt Gemini để đo B**; migration 0003 chưa chạy Postgres demo; chưa commit). Postgres demo đã ở 0002 + seed lại (20 tài liệu, chưa embed).
-3. Đợt 3–4: tầng đồ thị Neo4j + truy xuất lai + trích dẫn.
-4. Đợt 5: so A (luật + từ khoá) với B (Agent + Graph RAG) đủ chỉ số PDF 11.2. Đợt 6: UI đồ thị/trích dẫn, P4.
-
-**Trạng thái máy:** Docker collectflow (postgres 5433, backend 8000, frontend 5173) đang chạy; `infrastructure/.env` đã có mật khẩu sinh ngẫu nhiên + GEMINI_API_KEY (chủ dự án dán; KHÔNG đọc/in). Repo đã có 3 commit trên `main`, remote `origin` gắn sẵn, chủ dự án tự push.
+**Trạng thái máy:** Docker collectflow: postgres 5433, backend 8000 (GRAPH_SYNC=on), frontend 5173, neo4j 127.0.0.1:7474/7687; collectflow_db ở migration 0003, đã seed + embed 117 đoạn, đồ thị khớp. `infrastructure/.env` có GEMINI_API_KEY (chủ dự án dán) + NEO4J_PASSWORD + GRAPH_SYNC=on (Claude ghi thêm, KHÔNG đọc/in). Chủ dự án tự push.
 
 ## 1. Lề lối làm việc (áp ngay từ câu trả lời đầu)
 
@@ -53,6 +46,10 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **30/11 (S02, tiếp 6):** Đợt 3–6 + P4 + M16–M17 (song song eval). Eval B: bộ tự do gộp 10/10 (M9), bị 503 nhiều ⇒ thêm chạy lại ca hỏng hạ tầng + đồ thị riêng cho eval; eval Đợt 5 đang chạy. Commit theo yêu cầu chủ dự án (trừ file lan4 đang ghi).
+
+- **29/11 (S02, tiếp 5):** commit `b315950` (2b). Migrate Postgres demo 0003. Eval B bộ tự do lần 1: 7/10 (3 ca hết hạn 80 giây do giới hạn nhịp xuyên ca) ⇒ sửa (eval chờ quỹ đầy mỗi ca; kết quả nói rõ khi hết thời gian) ⇒ đang chạy lại + bộ demo 18 (M9). Song song: Đợt 3 ⇒ M10 (Neo4j chạy, đồ thị demo 210 nút/343 cạnh khớp; 136 test + 2 tích hợp).
 
 - **29/11 (S02, tiếp 4):** D14 (T1 phương án A). Commit `78b6b5e` (2a). Postgres demo migrate 0001→0002 + seed lại. Đợt 2b ⇒ M8: Rule Engine nhận ý định khách, tool `record_response_intent`, baseline từ khoá, route staff sửa ý định, bộ 10 ca tự do; 123 test; A = 4/10. Chờ duyệt lượt Gemini cho B.
 

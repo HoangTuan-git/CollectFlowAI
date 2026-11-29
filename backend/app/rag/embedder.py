@@ -65,3 +65,19 @@ class FakeEmbedder:
             n = sum(x * x for x in v) ** 0.5 or 1.0
             out.append([x / n for x in v] if any(v) else [1.0 / self.dim ** 0.5] * self.dim)
         return out
+
+
+class CachingEmbedder:
+    """Bọc một embedder, nhớ vector theo (kind, văn bản). Eval seed lại trước mỗi ca ⇒ đoạn văn bản trùng nội dung
+    không phải embed lại (kết quả y hệt, ít lượt Gemini hơn)."""
+
+    def __init__(self, inner: Embedder) -> None:
+        self.inner, self.dim, self.model = inner, inner.dim, inner.model
+        self._cache: dict[tuple[str, str], list[float]] = {}
+
+    def encode(self, texts: list[str], kind: str = "document") -> list[list[float]]:
+        todo = list(dict.fromkeys(t for t in texts if (kind, t) not in self._cache))
+        if todo:
+            for t, v in zip(todo, self.inner.encode(todo, kind), strict=True):
+                self._cache[(kind, t)] = v
+        return [self._cache[(kind, t)] for t in texts]
