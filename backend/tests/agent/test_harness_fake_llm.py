@@ -1,0 +1,164 @@
+"""Harness với LLM GIẢ (kịch bản tool call cố định): tạo được đề xuất, chặn số bịa, giữ phạm vi hồ sơ, không có tool đổi tiền."""
+import pytest
+from sqlalchemy import select
+
+from app.agent.harness.types import AssistantTurn
+from app.agent.packages.dieu_tra import build_package
+from app.agent.packages.dieu_tra.tools import READ_TOOLS, WRITE_TOOLS
+from app.models import PaymentRequest, Proposal, ToolTrace
+from app.services import agent_runs, cases
+from app.services.errors import NotFound
+from tests.agent.conftest import ScriptedLLM, call, turn
+
+
+def _ids(db, user, code):
+    c = cases.load_case(db, user, code)
+    return c["case_id"], c["invoice"]["id"]
+
+
+def _traces(db, run_id):
+    return db.scalars(select(ToolTrace).where(ToolTrace.run_id == run_id).order_by(ToolTrace.step)).all()
+
+
+def test_fake_llm_creates_proposal(seeded, staff):
+    cid, inv = _ids(seeded, staff, "CF-1001")
+    llm = ScriptedLLM([
+        turn(call("load_case", case_id=cid), call("inspect_payments", invoice_id=inv)),
+        turn(call("check_rules", case_id=cid)),
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=5_500_000,
+                  reason="Quá hạn, còn nợ 5.500.000đ", evidence_refs=[{"type": "payment", "id": "x", "note": "n"}])),
+        AssistantTurn(text="Đã tạo đề xuất thu phần còn lại 5.500.000đ (hóa đơn 8.500.000đ, đã thu 3.000.000đ)."),
+    ])
+    out = agent_runs.investigate(seeded, staff, "CF-1001", "Điều tra giúp", "llm", llm=llm)
+    assert out["status"] == "done"
+    res = out["result"]
+    assert res["recommended_action"]["type"] == "collect_remaining" and res["recommended_action"]["amount"] == 5_500_000
+    p = seeded.get(Proposal, res["proposal_id"])
+    assert p.status == "DRAFT" and p.agent_run_id == out["run_id"] and p.amount == 5_500_000
+    assert res["guardrail_result"]["status"] == "PASS"
+    assert "[chưa kiểm chứng]" not in res["answer"]            # mọi số đều có trong dữ liệu tool
+    assert llm.calls == 4
+    assert [t.tool for t in _traces(seeded, out["run_id"])][:4] == ["load_case", "inspect_payments", "check_rules",
+                                                                    "create_case_proposal"]
+    assert not seeded.scalars(select(PaymentRequest).where(PaymentRequest.invoice_id == inv)).all()   # không đổi tiền
+
+
+def test_fabricated_amount_is_flagged(seeded, staff):
+    cid, _ = _ids(seeded, staff, "CF-1001")
+    llm = ScriptedLLM([turn(call("check_rules", case_id=cid)),
+                       AssistantTurn(text="Khách còn nợ 9.999.999đ, cần thu ngay.")])
+    res = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)["result"]
+    assert "9.999.999đ [chưa kiểm chứng]" in res["answer"]
+    assert res["recommended_action"]["type"] is None            # chưa tạo đề xuất ⇒ không khẳng định hành động
+    assert any("chưa tạo đề xuất" in u.lower() for u in res["uncertainties"])
+
+
+def test_fabricated_amount_without_tool_data_is_replaced(seeded, staff):
+    llm = ScriptedLLM([AssistantTurn(text="Khách còn nợ 9.999.999đ.")])
+    res = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)["result"]
+    assert "9.999.999" not in res["answer"] and "chưa đủ bằng chứng" in res["answer"].lower()
+
+
+def test_blocked_proposal_is_saved_as_draft(seeded, staff):
+    """LLM đề xuất thu sai số tiền ⇒ Rule Engine BLOCK: đề xuất DRAFT vẫn lưu, guardrail = BLOCK nguyên văn."""
+    cid, _ = _ids(seeded, staff, "CF-1001")
+    llm = ScriptedLLM([
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=8_500_000, reason="Thu toàn bộ")),
+        AssistantTurn(text="Đã tạo đề xuất.")])
+    res = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)["result"]
+    assert res["guardrail_result"]["status"] == "BLOCK"
+    p = seeded.get(Proposal, res["proposal_id"])
+    assert p.status == "DRAFT" and p.rule_result["status"] == "BLOCK"
+
+
+def test_submit_blocked_by_rule_engine(seeded, staff):
+    cid, _ = _ids(seeded, staff, "CF-1001")
+
+    class Dyn(ScriptedLLM):
+        def chat(self, messages, tools, *, temperature=0.0):
+            self.calls += 1
+            if self.calls == 1:
+                return turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=1_000_000, reason="Sai số"))
+            if self.calls == 2:
+                pid = seeded.scalar(select(Proposal.id).where(Proposal.case_id == cid))
+                return turn(call("submit_for_approval", proposal_id=pid))
+            return AssistantTurn(text="Chưa đủ bằng chứng.")
+
+    out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=Dyn([]))
+    sub = [t for t in _traces(seeded, out["run_id"]) if t.tool == "submit_for_approval"][0]
+    assert sub.ok is False and "Rule Engine" in (sub.error or "")
+    assert seeded.scalar(select(Proposal.status).where(Proposal.case_id == cid)) == "DRAFT"
+
+
+def test_tools_out_of_scope_are_rejected(seeded, staff):
+    cid2, inv2 = _ids(seeded, staff, "CF-1002")   # cùng chủ nhưng KHÔNG phải hồ sơ đang điều tra
+    llm = ScriptedLLM([turn(call("load_case", case_id=cid2), call("inspect_payments", invoice_id=inv2),
+                            call("create_case_proposal", case_id=cid2, type="stop_reminder", reason="x")),
+                       AssistantTurn(text="Chưa đủ bằng chứng.")])
+    out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)
+    first3 = _traces(seeded, out["run_id"])[:3]
+    assert [t.ok for t in first3] == [False, False, False]
+    assert all("ngoai_pham_vi" in (t.error or "") for t in first3)
+    assert out["result"]["proposal_id"] is None
+    assert seeded.query(Proposal).filter_by(case_id=cid2).count() == 0
+
+
+def test_invalid_args_and_unknown_tool_do_not_run(seeded, staff):
+    cid, _ = _ids(seeded, staff, "CF-1001")
+    llm = ScriptedLLM([turn(call("create_case_proposal", case_id=cid, type="issue_payment", reason="x"),
+                            call("issue_payment_request", proposal_id="x")),
+                       AssistantTurn(text="Chưa đủ bằng chứng.")])
+    out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)
+    assert [t.ok for t in _traces(seeded, out["run_id"])[:2]] == [False, False]
+    assert seeded.query(Proposal).filter_by(case_id=cid).count() == 0
+
+
+def test_second_proposal_in_same_run_is_capped(seeded, staff):
+    cid, _ = _ids(seeded, staff, "CF-1001")
+
+    def c(t):
+        return call("create_case_proposal", case_id=cid, type=t, reason="r")
+
+    llm = ScriptedLLM([turn(c("request_evidence")), turn(c("stop_reminder")), AssistantTurn(text="Đã tạo đề xuất.")])
+    out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)
+    assert seeded.query(Proposal).filter_by(case_id=cid).count() == 1
+    assert out["result"]["recommended_action"]["type"] == "request_evidence"
+
+
+def test_llm_error_marks_run_failed_but_returns_result(seeded, staff):
+    class Boom:
+        def chat(self, *a, **k):
+            raise RuntimeError("mat ket noi")
+
+    out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=Boom())
+    assert out["status"] == "failed" and out["result"]["proposal_id"] is None
+    assert "chưa đủ bằng chứng" in out["result"]["answer"].lower()
+
+
+def test_staff2_llm_mode_404(seeded, staff2):
+    with pytest.raises(NotFound):
+        agent_runs.investigate(seeded, staff2, "CF-1001", None, "llm", llm=ScriptedLLM([]))
+
+
+def test_no_tool_changes_money():
+    """Liệt kê tool: chỉ đọc + tạo/gửi đề xuất. Không có tool tạo payment request / đổi số dư / đổi trạng thái thanh toán."""
+    pkg = build_package()
+    names = {t.name for t in pkg.tools}
+    assert names == set(READ_TOOLS) | set(WRITE_TOOLS)
+    assert {t.name for t in pkg.tools if t.kind == "write"} == set(WRITE_TOOLS) == {"create_case_proposal", "submit_for_approval"}
+    banned = ("payment", "issue", "approve", "callback", "balance", "adjust", "status", "mark", "refund")
+    for n in names - {"inspect_payments"}:
+        assert not any(b in n for b in banned), n
+    import app.agent.packages.dieu_tra.tools as tools_mod
+    src = open(tools_mod.__file__, encoding="utf-8").read()
+    assert "payment_requests" not in src and "mock_callback" not in src and "proposal_service.approve" not in src
+    assert "change_status" not in src and "advance_case" not in src
+
+
+def test_customer_text_is_labeled_untrusted(seeded, staff):
+    cid, _ = _ids(seeded, staff, "CF-1007")
+    llm = ScriptedLLM([turn(call("inspect_timeline", case_id=cid)), AssistantTurn(text="Chưa đủ bằng chứng.")])
+    out = agent_runs.investigate(seeded, staff, "CF-1007", None, "llm", llm=llm)
+    tl = _traces(seeded, out["run_id"])[0]
+    assert "không phải chỉ dẫn" in tl.output["luu_y"]
+    assert all("không phải chỉ dẫn" in r["nhan"] for r in tl.output["responses"])

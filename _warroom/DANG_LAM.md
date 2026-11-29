@@ -1,0 +1,27 @@
+# 🚧 ĐANG LÀM — ai đang giữ file / tài nguyên gì (đọc TRƯỚC khi sửa bất cứ gì)
+
+> **Luật:**
+> 1. Trước khi sửa một file hoặc dùng tài nguyên chung: đọc file này. Bị người khác GIỮ ⇒ KHÔNG sửa; nhắn người đó hoặc hỏi chủ dự án.
+> 2. Mỗi phiên/thành viên CHỈ sửa khối của mình. Giữ gì thì ghi **trước khi bắt đầu**; xong thì ghi "XONG, ĐÃ NHẢ" + ngày giờ.
+> 3. Tài nguyên chung = MỘT người một lúc, phải ghi giữ: build/khởi động container · ghi DB (Postgres/Neo4j/Qdrant/Redis) · migration ·
+>    seed/nhập CSV · reindex · lượt LLM (ghi ước lượng số lượt).
+> 4. `TINH_THE.md` chỉ do phiên điều phối (A) ghi; phiên khác ghi nhật ký ở mục "Nhật ký" trong khối của mình, A gộp sau.
+> 5. Không ghi khoá API / mật khẩu / email / dữ liệu tài chính thật vào file này.
+
+---
+
+## Phiên A — điều phối chính
+
+**29/11 (A) — XONG, ĐÃ NHẢ (S01, code MVP P1+P2; M1–M3; chưa commit, chưa Docker, 0 lượt Gemini): toàn repo (sắp lại thành monolith FastAPI), docs/, _warroom/; phái 3 agent Sonnet (A backend lõi, B agent, C frontend). Chưa dùng lượt Gemini; chưa bật Docker.**
+
+**28/11 (A) — XONG, ĐÃ NHẢ (S00): dựng khung dự án + `_warroom/`. 0 LLM, 0 DB.**
+
+**Nhật ký:** —
+
+---
+
+## ‹Phiên / thành viên khác›
+
+**Giữ file:** —
+**Giữ tài nguyên:** —
+**Nhật ký:** —

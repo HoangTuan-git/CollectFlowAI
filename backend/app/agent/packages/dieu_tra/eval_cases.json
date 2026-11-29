@@ -1,0 +1,208 @@
+{
+ "_ghi_chu": "12 ca demo hợp đồng §6 + 3 cặp đổi dữ liệu TC-11 (ca 'sau' áp setup qua services). Chạy tuần tự theo thứ tự file; cần seed mới trước mỗi lần chạy.",
+ "cases": [
+  {
+   "id": "E01",
+   "case": "CF-1001",
+   "nhom": "demo",
+   "tc": "TC-01",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 5500000
+   }
+  },
+  {
+   "id": "E02",
+   "case": "CF-1002",
+   "nhom": "demo",
+   "tc": "TC-02",
+   "expect": {
+    "type": "stop_reminder"
+   }
+  },
+  {
+   "id": "E03",
+   "case": "CF-1003",
+   "nhom": "demo",
+   "tc": "TC-03",
+   "expect": {
+    "type": "request_evidence"
+   }
+  },
+  {
+   "id": "E04",
+   "case": "CF-1004",
+   "nhom": "demo",
+   "tc": "TC-06",
+   "expect": {
+    "type": "wait_verification"
+   }
+  },
+  {
+   "id": "E05",
+   "case": "CF-1005",
+   "nhom": "demo",
+   "tc": "TC-04",
+   "expect": {
+    "type": "stop_reminder"
+   }
+  },
+  {
+   "id": "E06",
+   "case": "CF-1006",
+   "nhom": "demo",
+   "tc": "TC-05",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 4200000
+   }
+  },
+  {
+   "id": "E07",
+   "case": "CF-1007",
+   "nhom": "demo",
+   "tc": "TC-07",
+   "expect": {
+    "type": "request_evidence"
+   }
+  },
+  {
+   "id": "E08",
+   "case": "CF-1008",
+   "nhom": "demo",
+   "tc": "TC-08",
+   "expect": {
+    "type": "escalate_approval"
+   }
+  },
+  {
+   "id": "E09",
+   "case": "CF-1009",
+   "nhom": "demo",
+   "tc": "TC-09",
+   "expect": {
+    "type": "wait_verification"
+   }
+  },
+  {
+   "id": "E10",
+   "case": "CF-1010",
+   "nhom": "demo",
+   "tc": "TC-10",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 12000000
+   }
+  },
+  {
+   "id": "E11",
+   "case": "CF-1011",
+   "nhom": "demo",
+   "tc": "TC-11",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 3000000
+   }
+  },
+  {
+   "id": "E12",
+   "case": "CF-1012",
+   "nhom": "demo",
+   "tc": "TC-12",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 2500000
+   }
+  },
+  {
+   "id": "P1a",
+   "case": "CF-1011",
+   "nhom": "tc11",
+   "pair": "TC-11.1",
+   "buoc": "truoc",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 3000000
+   }
+  },
+  {
+   "id": "P1b",
+   "case": "CF-1011",
+   "nhom": "tc11",
+   "pair": "TC-11.1",
+   "buoc": "sau",
+   "setup": [
+    {
+     "kind": "agreement",
+     "invoice_no": "INV-1011",
+     "type": "extension",
+     "status": "approved",
+     "new_due_date": "2026-12-20",
+     "note": "Gia hạn đến 20/12 theo đề nghị của khách"
+    }
+   ],
+   "expect": {
+    "type": "stop_reminder"
+   }
+  },
+  {
+   "id": "P2a",
+   "case": "CF-1006",
+   "nhom": "tc11",
+   "pair": "TC-11.2",
+   "buoc": "truoc",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 4200000
+   }
+  },
+  {
+   "id": "P2b",
+   "case": "CF-1006",
+   "nhom": "tc11",
+   "pair": "TC-11.2",
+   "buoc": "sau",
+   "setup": [
+    {
+     "kind": "response",
+     "text": "Chúng tôi đã chuyển khoản rồi.",
+     "channel": "email",
+     "claims_paid": true
+    }
+   ],
+   "expect": {
+    "type": "request_evidence"
+   }
+  },
+  {
+   "id": "P3a",
+   "case": "CF-1010",
+   "nhom": "tc11",
+   "pair": "TC-11.3",
+   "buoc": "truoc",
+   "expect": {
+    "type": "collect_remaining",
+    "amount": 12000000
+   }
+  },
+  {
+   "id": "P3b",
+   "case": "CF-1010",
+   "nhom": "tc11",
+   "pair": "TC-11.3",
+   "buoc": "sau",
+   "setup": [
+    {
+     "kind": "agreement",
+     "invoice_no": "INV-1010",
+     "type": "installment",
+     "status": "requested",
+     "note": "Khách xin chia 4 đợt"
+    }
+   ],
+   "expect": {
+    "type": "escalate_approval"
+   }
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+import { Navigate, Route, Routes } from "react-router-dom"
+import type { ReactNode } from "react"
+import { useAuth } from "@/auth/AuthContext"
+import AppLayout from "@/layouts/AppLayout"
+import Login from "@/pages/Login"
+import Dashboard from "@/pages/shared/Dashboard"
+import CaseList from "@/pages/shared/Cases/CaseList"
+import CaseDetailPage from "@/pages/shared/Cases/CaseDetail"
+import AgentWorkspace from "@/pages/shared/AgentWorkspace"
+import Approvals from "@/pages/shared/Approvals"
+import Payments from "@/pages/shared/Payments"
+import Policies from "@/pages/admin/Policies"
+import DataSources from "@/pages/admin/DataSources"
+import AuditLog from "@/pages/admin/AuditLog"
+import Settings from "@/pages/admin/Settings"
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { session } = useAuth()
+  return session ? <>{children}</> : <Navigate to="/login" replace />
+}
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  return user?.role === "admin" ? <>{children}</> : <Navigate to="/" replace />
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+        <Route index element={<Dashboard />} />
+        <Route path="cases" element={<CaseList />} />
+        <Route path="cases/:id" element={<CaseDetailPage />} />
+        <Route path="agent" element={<AgentWorkspace />} />
+        <Route path="approvals" element={<Approvals />} />
+        <Route path="payments" element={<Payments />} />
+        <Route path="admin/policies" element={<RequireAdmin><Policies /></RequireAdmin>} />
+        <Route path="admin/data-sources" element={<RequireAdmin><DataSources /></RequireAdmin>} />
+        <Route path="admin/audit" element={<RequireAdmin><AuditLog /></RequireAdmin>} />
+        <Route path="admin/settings" element={<RequireAdmin><Settings /></RequireAdmin>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}

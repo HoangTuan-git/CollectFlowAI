@@ -1,0 +1,47 @@
+"""Dựng Snapshot cho Rule Engine từ DB."""
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.config import get_as_of
+from app.models import (Adjustment, Agreement, CustomerResponse, DebtCase, Dispute, Invoice, Payment,
+                        PaymentRequest)
+from app.rules.engine import AgreementRow, Evaluation, PaymentRow, Snapshot, evaluate
+from app.services.errors import NotFound
+
+
+def build_snapshot(db: Session, invoice_id: str, as_of: date | None = None) -> Snapshot:
+    inv = db.get(Invoice, invoice_id)
+    if inv is None:
+        raise NotFound("Không tìm thấy hóa đơn.")
+    payments = list(db.scalars(select(Payment).where(Payment.invoice_id == invoice_id)))
+    adj_total = db.scalar(select(func.coalesce(func.sum(Adjustment.amount), 0)).where(
+        Adjustment.invoice_id == invoice_id, Adjustment.approved_by.is_not(None))) or 0
+    agreements = list(db.scalars(select(Agreement).where(Agreement.invoice_id == invoice_id)))
+    open_disputes = db.scalar(select(func.count()).select_from(Dispute).where(
+        Dispute.invoice_id == invoice_id, Dispute.status == "open")) or 0
+    open_reqs = db.scalar(select(func.count()).select_from(PaymentRequest).where(
+        PaymentRequest.invoice_id == invoice_id, PaymentRequest.status.in_(("ISSUED", "PENDING")))) or 0
+
+    # Lời khai "đã trả": phản hồi gần nhất được đánh dấu, và chưa có giao dịch SUCCESS đã xác minh sau đó
+    latest = db.scalar(select(CustomerResponse).join(DebtCase, DebtCase.id == CustomerResponse.case_id)
+                       .where(DebtCase.invoice_id == invoice_id)
+                       .order_by(CustomerResponse.received_at.desc(), CustomerResponse.id.desc()).limit(1))
+    claims = bool(latest and latest.claims_paid)
+    if claims and any(p.status == "SUCCESS" and p.verified_at is not None and p.verified_at >= latest.received_at
+                      for p in payments):
+        claims = False
+
+    return Snapshot(
+        invoice_amount=inv.amount, due_date=inv.due_date,
+        payments=[PaymentRow(p.amount, p.status, p.verified_at) for p in payments],
+        adjustments_approved_total=int(adj_total),
+        agreements=[AgreementRow(a.type, a.status, a.new_due_date) for a in agreements],
+        open_disputes=int(open_disputes), open_payment_requests=int(open_reqs),
+        customer_claims_paid=claims, as_of=as_of or get_as_of(),
+    )
+
+
+def evaluate_invoice(db: Session, invoice_id: str, as_of: date | None = None) -> Evaluation:
+    return evaluate(build_snapshot(db, invoice_id, as_of))

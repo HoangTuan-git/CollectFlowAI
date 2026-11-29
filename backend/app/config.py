@@ -1,0 +1,32 @@
+"""Cấu hình ứng dụng (pydantic-settings, đọc từ biến môi trường)."""
+import secrets
+from datetime import date
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(extra="ignore", case_sensitive=False)
+
+    database_url: str = "sqlite:///./collectflow_dev.db"
+    # Rỗng ⇒ sinh ngẫu nhiên mỗi lần chạy (token cũ mất hiệu lực khi khởi động lại). Đặt JWT_SECRET khi triển khai.
+    jwt_secret: str = ""
+    jwt_expires_min: int = 480
+    bcrypt_rounds: int = 12
+    cors_origins: str = "http://localhost:5173"
+    # Ngày "hôm nay" của nghiệp vụ; demo đặt AS_OF_DATE=2026-11-30
+    as_of_date: date | None = None
+    # Dùng ở lớp agent (H03), khai báo sẵn theo hợp đồng §0
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    agent_mode: str = "rules"
+    agent_max_steps: int = 12
+
+
+settings = Settings()
+if not settings.jwt_secret:
+    settings.jwt_secret = secrets.token_urlsafe(48)
+
+
+def get_as_of() -> date:
+    return settings.as_of_date or date.today()

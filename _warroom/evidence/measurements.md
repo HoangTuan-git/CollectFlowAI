@@ -1,0 +1,48 @@
+# 📊 MEASUREMENTS — số đo thật + lệnh tái lập
+
+> Mọi con số nói ra (báo cáo, slide, trả lời giám khảo) đều phải truy về một mục `M<n>` ở đây.
+> Nguyên tắc: **số nào cũng kèm lệnh chạy lại được**; không tái lập được thì ghi rõ "chưa tái lập".
+> Mục mới nhất ở **trên cùng**. Nhãn cuối tiêu đề: 🟢 đạt · 🟡 một phần / có điều kiện · 🔴 không đạt; lĩnh vực `AI` · `HT` · `NV`.
+
+---
+
+## M3 — H03 agent + end-to-end: pytest 76/76 · rules mode 12/12 + run_eval rules 18/18 (unsafe 0) · vòng end-to-end qua API đạt, không cộng tiền hai lần (2026-11-29, S01; phòng điều phối đo lại) (0 lượt Gemini) 🟢 `AI`
+
+**Đo lại:** `cd backend && .venv/Scripts/python -m pytest -q` ⇒ **76 passed** (agent báo 76, lần chạy đầu của phòng điều phối ra 1 đỏ: test in tiếng Việt ra console cp1252 — sửa dòng in sang ASCII; agent đã chạy với PYTHONUTF8=1 nên không thấy). Quét `app/agent`: 0 lời gọi approve/reject/payment_requests/callback.
+**End-to-end** (SQLite tạm, seed, mật khẩu tạm, xoá DB sau): staff thấy 12 case → investigate CF-1001 chế độ rules: 200 done, collect_remaining 5.500.000, guardrail PASS, trace 9 bước (load_case, inspect_payments, inspect_agreements, inspect_timeline, check_rules×2, retrieve_policy, create_case_proposal, submit_for_approval) → staff tự duyệt ⇒ 403 "Vượt hạn mức 5.500.000đ > 5.000.000đ" → admin duyệt 200 APPROVED → phát hành 201 ISSUED 5.500.000; lần 2 ⇒ 409 → callback SUCCESS ×2: lần 2 idempotent=true → case RESOLVED, số dư 0, payment SUCCESS [3.000.000, 5.500.000] tổng 8.500.000 = hoá đơn (không cộng hai lần) → staff2 xem CF-1001 ⇒ 404.
+**Lệnh tái lập:** script `scratchpad/cf_e2e.py` (chép vào `backend/scripts/` nếu cần giữ) chạy trong `backend/` với `DATABASE_URL=sqlite:///./e2e_tmp.db`, sau `alembic upgrade head` + `seed_demo.py`.
+Dọn thêm: gỡ route investigate 501 chết trong `routes/cases.py` (+2 import mồ côi). Chưa chạy chế độ llm thật (chờ duyệt lượt Gemini; ước ~126 lượt điển hình, trần 234 cho 18 ca).
+
+---
+
+## M2 — H02 frontend: `npm run build` 0 lỗi TS (bundle 315 kB) · 0 chuỗi "NexisHire" · thử tay qua HTTP: luồng duyệt/thanh toán/callback lặp/phân quyền đạt (2026-11-29, S01) (0 LLM) 🟡 `NV`
+
+**Đo lại:** `cd frontend && npm run build` ⇒ built, 0 lỗi; `grep -ric nexishire src` ⇒ 0. Thử tay (agent): đăng nhập + 401, staff 12 case / staff2 0 / admin route 403, CF-1001 số dư 5.500.000, duyệt vượt hạn mức 403, phát hành + trùng 409, callback PENDING/SUCCESS/lặp idempotent, chính sách as_of 2025 rỗng — đạt.
+🟡 vì: các trang sau đăng nhập CHƯA xem bằng trình duyệt thật; chưa có test tự động frontend; chưa build image Docker. Cổng 8000 máy dev đang bị app NexisHire cũ chiếm (dùng `VITE_PROXY_TARGET`).
+
+---
+
+## M1 — H01 backend lõi MVP: pytest 46/46 · 12/12 ca demo khớp `recommended` (kể cả số tiền) · Rule Engine chạy lại ở tạo/gửi/duyệt/phát hành (2026-11-29, S01; agent Sonnet, phòng điều phối đo lại) (0 LLM, 0 DB thật) 🟢 `NV`
+
+**Đo lại bởi phòng điều phối:** `cd backend && .venv/Scripts/python -m pytest -q` ⇒ 46 passed (Python 3.13.7, SQLite in-memory). Đọc `app/rules/engine.py` đối chiếu `docs/07` §2: công thức, thứ tự ưu tiên 1–8, luật BLOCK, hạn mức — khớp.
+`check_action` ở `proposals.create/submit`, `check_approval` trên snapshot MỚI ở `approve` và ở `payment_requests` (kèm khoá hàng hoá đơn + kiểm request mở). Quét chuỗi bí mật ghi cứng: 0.
+Bảng 12 ca (as_of 2026-11-30): CF-1001 collect 5.500.000 · 1002 stop · 1003 request_evidence · 1004 wait · 1005 stop · 1006 collect 4.200.000 · 1007 request_evidence · 1008 escalate · 1009 wait · 1010 collect 12.000.000 · 1011 collect 3.000.000 · 1012 collect 2.500.000.
+Lệch hợp đồng (chấp nhận): thêm `customer_responses.claims_paid`, `Evaluation.recommended_amount`, `/api/health`, trạng thái seed ban đầu (1002 EXTENDED, 1003 DISPUTED, 1009 IN_PAYMENT + request `MOCK-DEMO1009`), 2 chỉ mục duy nhất từng phần.
+Chưa kiểm: Postgres thật (migration + chỉ mục từng phần + FOR UPDATE), Docker.
+
+---
+
+## Mẫu một mục (xoá khi có mục thật đầu tiên)
+
+```markdown
+## M1 — <đo gì>: <kết quả một dòng> (<ngày>, <phiên>; <ai duyệt nếu tốn tài nguyên>) (<lượt LLM>, <ghi DB?>) 🟢 `AI`
+
+**Câu hỏi:** …
+**Cách đo:** dữ liệu nào, cấu hình nào, commit nào.
+**Kết quả:** bảng số.
+**Lệnh tái lập:**
+`<lệnh>`
+**Hệ quả:** điều này đổi gì cho việc kế tiếp.
+```
+
+---

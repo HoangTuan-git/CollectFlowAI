@@ -1,0 +1,33 @@
+# Bí mật
+.env
+**/.env
+!infrastructure/.env.example
+
+# Node
+node_modules/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Frontend build (đặt cụ thể theo đường dẫn — KHÔNG dùng pattern trần `build/`, `dist/`, `lib/`, `data/`:
+# ở NexisHire chúng từng nuốt cả thư mục code thật)
+frontend/dist/
+
+# Kết quả eval / chạy thử
+backend/agent-service/eval_out/
+
+# Hệ điều hành / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Warroom: bản chụp DB thô (có thể chứa dữ liệu nhạy cảm) — không commit
+_warroom/backups/
+
+# SQLite dev/tmp của backend
+backend/*.db

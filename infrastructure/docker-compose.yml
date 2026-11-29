@@ -1,0 +1,49 @@
+# CollectFlow AI — monolith: postgres + backend (FastAPI, 8000) + frontend (Vite/React, 5173).
+# Luật: sau khi đổi code phải build lại image (`docker compose build backend`); KHÔNG `down -v` (mất volume Postgres).
+# Chạy:  cd infrastructure && cp .env.example .env (điền giá trị) && docker compose up -d --build postgres backend
+name: collectflow
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?thieu POSTGRES_SUPERUSER_PASSWORD trong infrastructure/.env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?thieu APP_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: { context: .., dockerfile: backend/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+      JWT_SECRET: ${JWT_SECRET:?thieu JWT_SECRET}
+      JWT_EXPIRES_MIN: ${JWT_EXPIRES_MIN:-480}
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      CORS_ORIGINS: http://localhost:5173
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      AGENT_MODE: ${AGENT_MODE:-rules}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-12}
+    ports: ["8000:8000"]
+
+  # Cần frontend/Dockerfile (H02 tạo). Bật bằng: docker compose --profile ui up -d --build frontend
+  frontend:
+    profiles: ["ui"]
+    build: { context: ../frontend }
+    depends_on: [backend]
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+    ports: ["5173:5173"]
+
+volumes:
+  postgres_data:

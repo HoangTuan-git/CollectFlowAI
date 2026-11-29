@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# freshness_check.sh — kiểm warroom còn khớp hệ thống không. CHỈ ĐỌC, không sửa gì.
+#   bash _warroom/freshness_check.sh
+# Cột "ghi" = giá trị warroom đang ghi (SỬA TAY khi số đổi, kèm chú thích ngày + lý do). Cột "thực tế" = đo lúc chạy.
+# Thêm dòng kiểm khi có số đo cốt lõi mới (vd số hóa đơn demo, số ca eval) — mỗi dòng ứng với một M<n>.
+
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1   # về gốc repo
+export MSYS_NO_PATHCONV=1
+
+MISMATCH=0
+RED=$'\e[31m'; GRN=$'\e[32m'; DIM=$'\e[2m'; RST=$'\e[0m'
+row() { # nhãn | ghi | thực tế
+  if [ "$2" = "$3" ]; then printf "  ${GRN}OK  ${RST} %-48s %s\n" "$1" "$3"
+  else MISMATCH=$((MISMATCH+1)); printf "  ${RED}LỆCH${RST} %-48s ghi=%-14s thực tế=%s\n" "$1" "$2" "$3"; fi
+}
+
+echo; echo "════ FRESHNESS CHECK — $(date '+%Y-%m-%d %H:%M') ════"
+
+# ── 1. Warroom tự nhất quán ───────────────────────────────────────────────────
+echo; echo "${DIM}[1] Warroom${RST}"
+NEWEST_SESSION=$(ls _warroom/sessions/S*.md 2>/dev/null | sort | tail -1 | sed -E 's#.*/S[0-9]+_([0-9-]{10}).*#\1#')
+TINH_THE_DATE=$(grep -m1 -oE 'Cập nhật: [0-9]{4}-[0-9]{2}-[0-9]{2}' _warroom/TINH_THE.md | grep -oE '[0-9-]{10}')
+if [[ "$TINH_THE_DATE" < "$NEWEST_SESSION" ]]; then
+  MISMATCH=$((MISMATCH+1)); printf "  ${RED}LỆCH${RST} %-48s TINH_THE=%s < phiên mới nhất=%s\n" "TINH_THE cũ hơn phiên mới nhất" "$TINH_THE_DATE" "$NEWEST_SESSION"
+else printf "  ${GRN}OK  ${RST} %-48s %s\n" "TINH_THE không cũ hơn phiên mới nhất" "$TINH_THE_DATE"; fi
+# 29/11 (S01): D1–D4, D1′, D5–D10.
+row "số quyết định đã chốt (decisions/LOG.md)" "11" "$(grep -cE '^\| \*\*D[0-9]+' _warroom/decisions/LOG.md)"
+# 29/11: bảng Q ở docs/06 giữ làm lịch sử (đã chốt bằng D5–D10), ô ☐ không còn ý nghĩa.
+row "số câu hỏi Q còn ô ☐ (lịch sử)" "12" "$(grep -cE '^\| Q[0-9]+ .*☐ \|$' docs/06_ke_hoach_va_quyet_dinh.md)"
+
+# ── 2. Code ───────────────────────────────────────────────────────────────────
+echo; echo "${DIM}[2] Code${RST}"
+# 29/11 (S01, M3): 76 test xanh. Chạy pytest mất ~25 s.
+if [ -x backend/.venv/Scripts/python ]; then
+  T=$(cd backend && .venv/Scripts/python -m pytest -q 2>&1 | tail -1 | grep -oE "^[0-9]+ passed" | grep -oE "[0-9]+")
+  row "pytest backend (số test xanh)" "76" "${T:-0}"
+else printf "  ${DIM}--  chưa có backend/.venv, bỏ qua pytest${RST}
+"; fi
+# 29/11: harness đã gỡ hết phụ thuộc NexisHire.
+row "file còn import module NexisHire" "0" "$(grep -rlE 'gemini_limiter|llm_policy|ollama_service|usage_context|agent import violations' backend/app 2>/dev/null | grep -v __pycache__ | wc -l | tr -d ' ')"
+
+# ── 3. Hạ tầng (bỏ qua nếu Docker chưa chạy) ─────────────────────────────────
+echo; echo "${DIM}[3] Hạ tầng${RST}"
+if docker info >/dev/null 2>&1; then
+  # 28/11 (S00): chưa bật container nào.
+  row "container collectflow đang chạy" "0" "$(docker ps --filter 'label=com.docker.compose.project=collectflow' -q | wc -l | tr -d ' ')"
+else printf "  ${DIM}--  Docker chưa chạy, bỏ qua${RST}\n"; fi
+
+echo
+if [ "$MISMATCH" -eq 0 ]; then echo "${GRN}Khớp hết.${RST}"; else echo "${RED}${MISMATCH} chỗ LỆCH — báo chủ dự án trước khi làm việc.${RST}"; fi
