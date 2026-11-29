@@ -12,6 +12,8 @@ BLOCK = "BLOCK"
 REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
 
 ACTIONS = ("collect_remaining", "wait_verification", "stop_reminder", "request_evidence", "escalate_approval")
+# Loại đề xuất mang số tiền (chỉ loại thu tiền); loại khác lưu amount = None
+AMOUNT_ACTIONS = ("collect_remaining",)
 
 
 @dataclass(frozen=True)

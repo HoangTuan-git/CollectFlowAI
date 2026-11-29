@@ -21,9 +21,12 @@
 | **D8** | NV | Q5 số dư từ DB của monolith · Q8 không gửi thông báo ra ngoài · Q9 hạn mức theo user, demo 5.000.000 · Q11 MoMo Mock · Q12 không chép KG NexisHire (KG-lite từ quan hệ SQL) | 11-29 · S01 | chủ dự án đồng ý đề xuất; Q1/Q3/Q4 hết ý nghĩa với monolith | |
 | **D9** | TL | Phạm vi đợt này **P1 + P2**; KG/RAG tối thiểu (tra chính sách bằng từ khoá, KG-lite); hợp đồng code = `docs/07_hop_dong_mvp.md` | 11-29 · S01 | | P1 → P3 đủ |
 | **D10** | HT | Test chạy trên SQLite in-memory (không đụng DB dev); dev/demo dùng Postgres qua Docker | 11-29 · S01 | nhanh, cách ly; bài học NexisHire "test trên DB dev làm bẩn dữ liệu" | test trên DB dev |
+| **D11** | AI | **Hướng lõi = AI Agent + Graph RAG.** KG lưu ở **Neo4j** (thêm 1 container), là *bản chiếu* từ Postgres — Postgres vẫn là nguồn đúng duy nhất của tiền/số dư; ghi đồ thị bằng UNWIND + MERGE idempotent. **Embedding = Gemini** (đi qua `llm_gateway`, có log). Viết mới trong monolith, chép `longmem/{embedder,vector,chunking}.py` của NexisHire (giữ luật "truy vấn bắt buộc có owner, rỗng ⇒ ValueError", đổi owner → customer/tenant), học mẫu `graph_writer.py`; KHÔNG chép mật khẩu cài cứng của KG service. Thay một phần D1′ (bỏ Neo4j), Q12 trong D8 (KG-lite) và "KG/RAG tối thiểu" trong D9. Kho vector: **Q13 còn mở** | 11-29 · S02 | chủ dự án chốt "hướng thiết kế là AI agent kết hợp graph RAG; dùng neo4j, dùng gemini embedding"; lõi KG NexisHire mang lược đồ tuyển dụng, không có API dùng chung | Postgres + pgvector làm KG (đề xuất trong ghi chú chủ dự án dán, bị bác bởi lời chốt trực tiếp); gắn lõi KG NexisHire |
+| **D12** | AI | **Kho vector = vector index có sẵn của Neo4j** (Q13): đồ thị + vector một kho, truy xuất neo đồ thị bằng một câu Cypher; `vector.py` NexisHire chỉ giữ luật owner bắt buộc + kiểm số chiều | 11-29 · S02 | chủ dự án chốt | Qdrant (thêm container, đồng bộ 2 kho); pgvector |
 
 ## Đã thay thế
 
 | # | Bị thay bởi | Vì sao |
 | :-: | :-- | :-- |
 | D1 | D1′ | monolith thay 3 service (S01) |
+| D1′ (một phần), D8-Q12, D9 (KG/RAG tối thiểu) | D11 | chủ dự án chốt Graph RAG là lõi, Neo4j + Gemini embedding (S02); monolith giữ nguyên |

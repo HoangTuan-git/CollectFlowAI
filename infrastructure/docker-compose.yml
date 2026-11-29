@@ -32,6 +32,7 @@ services:
       CORS_ORIGINS: http://localhost:5173
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_RPM: ${GEMINI_RPM:-15}
       AGENT_MODE: ${AGENT_MODE:-rules}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-12}
     ports: ["8000:8000"]

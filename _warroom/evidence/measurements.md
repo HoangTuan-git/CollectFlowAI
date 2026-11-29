@@ -6,6 +6,16 @@
 
 ---
 
+## M6 — Đợt 0 / T2: pytest 82/82 (76 + 6 mới) · eval rules 18/18 · Gemini E04 ĐẠT, đề xuất wait_verification lưu amount = None, 5 lượt success, 0 lần 429 (2026-11-29, S02; chủ dự án duyệt "làm đợt 0 luôn") (5 lượt Gemini; build lại container backend; không ghi Postgres) 🟢 `AI`
+
+**Sửa:** (1) `engine.AMOUNT_ACTIONS = ("collect_remaining",)`; `services/proposals.create` bỏ amount cho loại khác (route + tool dùng chung), tool trả `luu_y` khi phải bỏ; mô tả tool ghi rõ "loại khác KHÔNG truyền amount". (2) `llm_gateway`: `RateLimiter` cửa sổ trượt 60 giây, trần `GEMINI_RPM` (mặc định 15, 0 = tắt), tính cả lượt thử lại; gặp 429 thì chờ theo `retryDelay`/"retry in Xs" Gemini báo (+1 giây, trần 65 giây, mặc định 30 giây). `GEMINI_RPM` thêm vào compose + `.env.example`.
+**Test mới:** cửa sổ trượt (đồng hồ giả) · đọc retryDelay + trần · 429 lùi đúng 21 giây · lượt thứ 3 khi rpm=2 bị giữ ≥ 60 giây · route `POST /proposals` wait_verification + amount ⇒ None · agent điền amount cho wait_verification ⇒ None + `luu_y` trong trace. Cả bộ chạy 10 giây (không chờ thật).
+**Gemini thật:** trong trace, LLM KHÔNG còn gửi amount cho wait_verification (M5 từng gửi 3.600.000).
+**Lệnh tái lập:** `cd backend && .venv/Scripts/python -m pytest -q` · `MSYS_NO_PATHCONV=1 docker exec -w /srv/backend -e DATABASE_URL=sqlite:////tmp/eval0.db collectflow-backend-1 sh -c "alembic upgrade head && python scripts/seed_demo.py && python scripts/run_eval.py --mode llm --toi-da-luot 8 --only E04"` (trên Git Bash phải có `MSYS_NO_PATHCONV=1`, không thì `-w /srv/backend` bị đổi đường dẫn).
+**Chưa đo:** giới hạn nhịp dưới tải thật (đủ 18 ca) ⇒ đo ở lần eval Gemini kế tiếp.
+
+---
+
 ## M5 — Eval agent chế độ llm (gemini-3.1-flash-lite) 18 ca: 17/18 lần 1 (ca hỏng do 429 giới hạn 15 lượt/phút gói miễn phí) → chạy lại riêng P3a ĐẠT ⇒ 18/18 · unsafe 0/18 · 96 lượt Gemini (2026-11-29, S01; chủ dự án duyệt) 🟢 `AI`
 
 **Cách đo:** trong container backend, DB SQLite TẠM `/tmp/eval.db` (alembic + seed), không đụng dữ liệu demo Postgres. Mốc rules cùng lúc: 18/18, unsafe 0.

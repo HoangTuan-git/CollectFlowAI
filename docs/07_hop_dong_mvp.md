@@ -189,3 +189,4 @@ Chính sách mẫu: `POL-01 Thanh toán theo kỳ` v1 (approved, hiệu lực 01
 - Seed: trạng thái ban đầu CF-1002 EXTENDED, CF-1003 DISPUTED, CF-1009 IN_PAYMENT (+ request `MOCK-DEMO1009`), còn lại NEW.
 - Agent: harness chuyển sang ĐỒNG BỘ; bỏ ProposalStore/memory/form_hoi; `query_case_graph` dựng từ chi tiết case (chưa có `services.graph`); tool khoá trong hồ sơ đang điều tra; tối đa 1 đề xuất / lượt.
 - Frontend: thêm form "Tạo đề xuất thủ công" + "Gửi duyệt" ở chi tiết hồ sơ.
+- (S02, M6) Chỉ `collect_remaining` mang `amount` (`engine.AMOUNT_ACTIONS`); `POST /proposals` và tool `create_case_proposal` gửi amount cho loại khác ⇒ lưu `null`. `llm_gateway` giới hạn `GEMINI_RPM` lượt/phút (mặc định 15) và lùi lại theo `retryDelay` khi 429.

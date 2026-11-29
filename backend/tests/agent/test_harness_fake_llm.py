@@ -71,6 +71,19 @@ def test_blocked_proposal_is_saved_as_draft(seeded, staff):
     assert p.status == "DRAFT" and p.rule_result["status"] == "BLOCK"
 
 
+def test_non_collect_proposal_from_agent_drops_amount(seeded, staff):
+    """M5: LLM điền amount cho đề xuất không thu tiền ⇒ service bỏ amount, tool báo lại cho LLM."""
+    cid, _ = _ids(seeded, staff, "CF-1004")
+    llm = ScriptedLLM([
+        turn(call("create_case_proposal", case_id=cid, type="wait_verification", amount=3_600_000, reason="Có khoản chờ xác minh")),
+        AssistantTurn(text="Đã tạo đề xuất chờ xác minh.")])
+    res = agent_runs.investigate(seeded, staff, "CF-1004", None, "llm", llm=llm)["result"]
+    p = seeded.get(Proposal, res["proposal_id"])
+    assert p.type == "wait_verification" and p.amount is None
+    tr = [t for t in _traces(seeded, p.agent_run_id) if t.tool == "create_case_proposal"][0]
+    assert "Đã bỏ amount" in str(tr.output)
+
+
 def test_submit_blocked_by_rule_engine(seeded, staff):
     cid, _ = _ids(seeded, staff, "CF-1001")
 

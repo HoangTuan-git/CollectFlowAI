@@ -20,6 +20,9 @@ Cột "Đề xuất" là phương án mặc định khi dựng khung. **Chưa ai
 | Q10 | Loại doanh nghiệp mẫu (mục 12.1) | chưa đề xuất | quyết định nội dung dữ liệu demo và chính sách | ☐ |
 | Q11 | MoMo Sandbox? (mục 12.1) | Mock xuyên suốt nếu chưa có tài khoản hợp lệ | chất lượng demo | ☐ |
 | Q12 | Có tái dùng lõi KG của NexisHire không? (mục 12.1) | Không chép mapper/ESCO; chỉ học mẫu `vector_shaper`/đối soát | miền dữ liệu khác hẳn | ☐ |
+| Q13 | Kho vector cho Graph RAG (sau D11: Neo4j + Gemini embedding) | Vector index có sẵn của Neo4j (một kho cho cả đồ thị lẫn vector; truy xuất neo đồ thị bằng một câu Cypher) | Qdrant thêm container + phải đồng bộ 2 kho; pgvector tách vector khỏi đồ thị | ☑ 29/11 chủ dự án ⇒ D12 |
+
+> **29/11 (S02):** Q7 ☑ Gemini embedding · Q12 ☑ không gắn lõi KG NexisHire, viết mới trong monolith, chép `longmem` + mẫu MERGE ⇒ **D11**. P3 dưới đây giờ là lõi (Neo4j trong monolith, không còn kg-rag-service).
 
 ## 2. Giai đoạn (mục 12)
 

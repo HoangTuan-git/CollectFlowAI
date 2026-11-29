@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # Dùng ở lớp agent (H03), khai báo sẵn theo hợp đồng §0
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    # Trần lượt gọi Gemini mỗi phút (gói miễn phí: 15). 0 ⇒ tắt giới hạn.
+    gemini_rpm: int = 15
     agent_mode: str = "rules"
     agent_max_steps: int = 12
 

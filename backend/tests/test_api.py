@@ -96,6 +96,12 @@ def _propose(client, h, code, typ, amount):
     return r.json()
 
 
+def test_non_collect_proposal_drops_amount(client, staff_h):
+    """M5: chỉ collect_remaining mang số tiền; loại khác gửi kèm amount ⇒ lưu None (route và tool dùng chung service)."""
+    p = _propose(client, staff_h, "CF-1004", "wait_verification", 3_600_000)
+    assert p["amount"] is None and p["type"] == "wait_verification"
+
+
 def test_tc10_staff_approve_over_limit_403_and_audit(client, db, staff_h, admin_h):
     p = _propose(client, staff_h, "CF-1010", "collect_remaining", 12_000_000)
     assert p["rule_result"]["status"] == "PASS"

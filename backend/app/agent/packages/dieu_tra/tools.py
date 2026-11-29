@@ -117,7 +117,10 @@ def _create_case_proposal(args: dict, ctx: RunContext) -> dict:
     p = proposal_service.create(ctx.db, ctx.user, _case_ref(ctx), args["type"], args.get("amount"), args["reason"],
                                 args.get("evidence_refs") or [], agent_run_id=ctx.run_id)
     ctx.proposal_ids.append(p.id)
-    return _proposal_dict(p)
+    out = _proposal_dict(p)
+    if args.get("amount") is not None and p.amount is None:
+        out["luu_y"] = f"Đã bỏ amount: loại {p.type} không thu tiền, không mang số tiền."
+    return out
 
 
 def _submit_for_approval(args: dict, ctx: RunContext) -> dict:
@@ -152,9 +155,10 @@ def build_tools() -> list[Tool]:
              {"type": "object", "properties": {"case_id": _STR, "action": {**_STR, "enum": list(engine.ACTIONS)},
                                                "amount": {"type": "integer"}}, "required": ["case_id"]}, "read", _check_rules),
         Tool("create_case_proposal", "Tạo đề xuất xử lý (bản nháp DRAFT) cho hồ sơ. Rule Engine tự kiểm; đề xuất bị BLOCK không gửi duyệt được. "
-             "Với collect_remaining, amount phải đúng bằng số dư.",
+             "Chỉ collect_remaining mang amount (phải đúng bằng số dư); loại khác KHÔNG truyền amount.",
              {"type": "object", "properties": {
-                 "case_id": _STR, "type": {**_STR, "enum": list(engine.ACTIONS)}, "amount": {"type": "integer"}, "reason": _STR,
+                 "case_id": _STR, "type": {**_STR, "enum": list(engine.ACTIONS)},
+                 "amount": {"type": "integer", "description": "chỉ dùng khi type = collect_remaining"}, "reason": _STR,
                  "evidence_refs": {"type": "array", "items": {"type": "object", "properties": {
                      "type": _STR, "id": _STR, "note": _STR}}}},
               "required": ["case_id", "type", "reason"]}, "write", _create_case_proposal, max_per_turn=1),

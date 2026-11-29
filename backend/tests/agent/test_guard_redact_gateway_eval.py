@@ -50,16 +50,24 @@ def test_redact_masks_customer_name_in_tool_json():
 
 
 # ---------- llm_gateway với client giả
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    llm_gateway._limiter.reset()
+    yield
+    llm_gateway._limiter.reset()
+
+
 class FakeClient:
-    def __init__(self, fail_times=0):
+    def __init__(self, fail_times=0, error="503 UNAVAILABLE"):
         self.n = 0
         self.fail_times = fail_times
+        self.error = error
         self.models = SimpleNamespace(generate_content=self._gen)
 
     def _gen(self, **kw):
         self.n += 1
         if self.n <= self.fail_times:
-            raise RuntimeError("503 UNAVAILABLE")
+            raise RuntimeError(self.error)
         part = SimpleNamespace(function_call=SimpleNamespace(name="load_case", args={"case_id": "x"}), text=None,
                                thought_signature=None, thought=False)
         txt = SimpleNamespace(function_call=None, text="xin chào", thought_signature=None, thought=False)
@@ -97,6 +105,53 @@ def test_gateway_budget_blocks_calls(db):
         assert cli.n == 1
     finally:
         llm_gateway.set_call_budget(None)
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def test_rate_limiter_sliding_window_waits_only_when_full():
+    clock = FakeClock()
+    lim = llm_gateway.RateLimiter(clock=clock)
+    waits = [lim.acquire(3, clock.sleep) for _ in range(3)]
+    assert waits == [0.0, 0.0, 0.0]
+    clock.t += 10                      # lượt thứ 4 sau 10 giây ⇒ phải chờ tới khi lượt đầu ra khỏi cửa sổ 60 giây
+    w = lim.acquire(3, clock.sleep)
+    assert 49.9 < w < 50.2
+    assert lim.acquire(0, clock.sleep) == 0.0   # rpm 0 ⇒ tắt giới hạn
+
+
+def test_rate_limit_wait_reads_retry_delay_and_caps():
+    assert llm_gateway._rate_limit_wait("429 RESOURCE_EXHAUSTED ... 'retryDelay': '37s'") == 38.0
+    assert llm_gateway._rate_limit_wait("429 ... Please retry in 12.5s.") == 13.5
+    assert llm_gateway._rate_limit_wait("429 RESOURCE_EXHAUSTED") == llm_gateway.RATE_LIMIT_DEFAULT_WAIT_S
+    assert llm_gateway._rate_limit_wait("429 'retryDelay': '600s'") == llm_gateway.RATE_LIMIT_MAX_WAIT_S
+
+
+def test_gateway_429_backs_off_by_retry_delay(db):
+    slept = []
+    cli = FakeClient(fail_times=1, error="429 RESOURCE_EXHAUSTED free tier limit 15/min 'retryDelay': '20s'")
+    out = llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=cli, sleep=slept.append)
+    assert out["text"] == "xin chào" and slept == [21.0] and cli.n == 2
+
+
+def test_gateway_respects_rpm_including_retries(db, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(llm_gateway, "_limiter", llm_gateway.RateLimiter(clock=clock))
+    monkeypatch.setattr(llm_gateway.settings, "gemini_rpm", 2)
+    for _ in range(2):
+        llm_gateway.generate(db, None, [{"role": "user", "content": "x"}], [], client=FakeClient(), sleep=clock.sleep)
+    t0 = clock.t
+    llm_gateway.generate(db, None, [{"role": "user", "content": "x"}], [], client=FakeClient(), sleep=clock.sleep)
+    assert clock.t - t0 >= 59.9        # lượt thứ 3 trong cùng phút bị giữ lại, không gửi đi để ăn 429
 
 
 def test_llm_mode_without_api_key_fails_cleanly(client, staff_h):

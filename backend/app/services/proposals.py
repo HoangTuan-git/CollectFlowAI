@@ -36,10 +36,13 @@ def _transition(p: Proposal, new: str) -> None:
 
 def create(db: Session, user: User, case_ref: str, type: str, amount: int | None, reason: str,
            evidence_refs: list | None = None, agent_run_id: str | None = None) -> Proposal:
-    """Tạo đề xuất DRAFT + chạy check_action lưu vào rule_result (BLOCK vẫn lưu DRAFT nhưng không submit được)."""
+    """Tạo đề xuất DRAFT + chạy check_action lưu vào rule_result (BLOCK vẫn lưu DRAFT nhưng không submit được).
+    Chỉ `collect_remaining` mang số tiền; loại khác không thu tiền ⇒ `amount` bị bỏ (lưu None) cho khỏi sai nghĩa (M5)."""
     case = get_case_for(db, user, case_ref)
     if type not in engine.ACTIONS:
         raise Invalid(f"Loại đề xuất phải thuộc: {', '.join(engine.ACTIONS)}.")
+    if type not in engine.AMOUNT_ACTIONS:
+        amount = None
     if amount is not None and amount < 0:
         raise Invalid("Số tiền không được âm.")
     if case.status in ("RESOLVED", "CLOSED"):

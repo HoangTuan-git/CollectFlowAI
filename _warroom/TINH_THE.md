@@ -25,11 +25,14 @@
 
 **Khoảng cách lớn nhất:** bộ 18 ca được thiết kế theo đúng Rule Engine và cờ "khách khai đã trả" do staff tick ⇒ rules 18/18 = Gemini 18/18 ⇒ CHƯA chứng minh AI hơn luật (PDF mục 6.1, 11.2 bắt buộc).
 
-**Bước kế tiếp (đề xuất, chờ chủ dự án chốt):**
-1. Bộ 6–10 ca **phản hồi tự do** (khách viết bằng lời, KHÔNG tick cờ sẵn) ⇒ so rules vs Gemini (tốn lượt Gemini, hỏi trước).
-2. Sửa 2 điểm từ M5: tool `create_case_proposal` bỏ `amount` khi type ≠ collect_remaining; giãn nhịp gọi Gemini ≤ 15 lượt/phút (gói miễn phí).
-3. Rà giao diện bằng trình duyệt; đưa demo online (P4: HTTPS, tài khoản thử).
-4. P3 KG/RAG thật nếu còn thời gian.
+**Hướng đã chốt (S02, D11):** lõi sản phẩm = **AI Agent + Graph RAG**: Neo4j làm KG (bản chiếu từ Postgres), Gemini embedding, viết mới trong monolith và chép `longmem` của NexisHire. P3 không còn là phần "nếu còn thời gian" mà là lõi.
+
+**Bước kế tiếp (kế hoạch S02):**
+0. ~~Đợt 0 (T2)~~ ✅ M6 (82 test; Gemini E04 đạt; chưa commit).
+1. Đợt 1: thiết kế Graph RAG vào `docs/07` §8 (lược đồ nút/cạnh + provenance, đồng bộ Postgres→Neo4j qua outbox, truy xuất neo đồ thị bằng vector index Neo4j (D12), tool mới). **Chờ mốc nộp bài.**
+2. Đợt 2: T1, UC08 phản hồi tự do (ưu tiên theo chủ dự án) + kho văn bản giả lập + đường nạp UC03.
+3. Đợt 3–4: tầng đồ thị Neo4j + truy xuất lai + trích dẫn.
+4. Đợt 5: so A (luật + từ khoá) với B (Agent + Graph RAG) đủ chỉ số PDF 11.2. Đợt 6: UI đồ thị/trích dẫn, P4.
 
 **Trạng thái máy:** Docker collectflow (postgres 5433, backend 8000, frontend 5173) đang chạy; `infrastructure/.env` đã có mật khẩu sinh ngẫu nhiên + GEMINI_API_KEY (chủ dự án dán; KHÔNG đọc/in). Repo đã có 3 commit trên `main`, remote `origin` gắn sẵn, chủ dự án tự push.
 
@@ -50,6 +53,10 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **29/11 (S02, tiếp):** Q13 ☑ vector index Neo4j ⇒ D12. Đợt 0 / T2 xong ⇒ M6 (82/82 test, rules 18/18, Gemini E04 đạt, 5 lượt). Build lại container backend. Chưa commit.
+
+- **29/11 (S02):** nạp ngữ cảnh + đọc PDF v1.0. Chủ dự án chốt hướng Agent + Graph RAG, Neo4j, Gemini embedding, viết mới trong monolith và chép `longmem` ⇒ D11; Q7, Q12 ☑; mở Q13 (kho vector). Đọc (không import) file định chép: `embedder.py` gọi thẳng SDK ⇒ phải nối qua `llm_gateway`; `vector.py` viết cho Qdrant ⇒ chỉ giữ luật owner nếu chọn vector index của Neo4j; `chunking.py` chỉ dùng được `split_long` (phần còn lại tách hội thoại). Chưa sửa code.
 
 - **29/11 (S01, cuối):** chủ dự án duyệt commit + Docker + eval Gemini ⇒ M4 (Postgres end-to-end đạt; sửa ghim pydantic; thêm .gitattributes) · M5 (Gemini 18/18 sau chạy lại 1 ca dính 429, 96 lượt). Đánh giá MVP so với thực tế + bước kế tiếp ghi ở §0. Chủ dự án chuyển việc CollectFlow sang session khác.
 

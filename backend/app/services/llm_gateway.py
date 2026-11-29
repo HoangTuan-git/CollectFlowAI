@@ -5,6 +5,8 @@ tạo ra lượt gọi vô hình (AGENTS.md).
 
 - Chỉ Gemini; khoá từ `settings.gemini_api_key`, model từ `settings.gemini_model`.
 - Hạn mức lượt cho một lần chạy eval: `set_call_budget(n)`; hết ⇒ `BudgetExceeded` (không gọi API nữa).
+- Giãn nhịp: tối đa `settings.gemini_rpm` lượt trong mọi cửa sổ 60 giây (tính cả lượt thử lại), chờ trước khi gọi
+  thay vì để Gemini trả 429. Gặp 429 vẫn lùi lại theo `retryDelay` Gemini báo (trần `RATE_LIMIT_MAX_WAIT_S`).
 - Ghi log KHÔNG BAO GIỜ làm hỏng lượt gọi: lỗi DB chỉ log rồi bỏ qua.
 - Hàm đồng bộ (services của dự án đồng bộ); route đồng bộ chạy trong threadpool của FastAPI.
 """
@@ -14,8 +16,11 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
+import threading
 import time
-from typing import Any
+from collections import deque
+from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
@@ -28,9 +33,60 @@ HTTP_TIMEOUT_S = 60
 TRANSIENT_BACKOFF_S = (2.0, 5.0)   # thử lại tối đa 2 lần khi 429/503/mất kết nối
 _TRANSIENT_MARKERS = ("429", "500", "503", "504", "unavailable", "overloaded", "resource_exhausted", "timed out",
                       "timeout", "connection")
+_RATE_MARKERS = ("429", "resource_exhausted", "rate limit", "quota")
+RATE_LIMIT_DEFAULT_WAIT_S = 30.0
+RATE_LIMIT_MAX_WAIT_S = 65.0
+_RETRY_DELAY_RE = re.compile(r"retry(?:_?delay| in)?[\"'\s:=]*[\"']?(\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
 
 _client: Any = None
 _budget: dict[str, int | None] = {"left": None}
+
+
+class RateLimiter:
+    """Cửa sổ trượt 60 giây: `acquire()` chờ tới khi số lượt trong 60 giây gần nhất < rpm rồi ghi nhận một lượt.
+    `clock`/`sleep` tiêm được để test không phải chờ thật. rpm ≤ 0 ⇒ không giới hạn."""
+
+    WINDOW_S = 60.0
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._calls: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._calls.clear()
+
+    def acquire(self, rpm: int, sleep: Callable[[float], Any] = time.sleep) -> float:
+        """Trả số giây đã chờ (0 nếu không phải chờ)."""
+        waited = 0.0
+        if rpm <= 0:
+            return waited
+        while True:
+            with self._lock:
+                now = self._clock()
+                while self._calls and now - self._calls[0] >= self.WINDOW_S:
+                    self._calls.popleft()
+                if len(self._calls) < rpm:
+                    self._calls.append(now)
+                    return waited
+                wait = self.WINDOW_S - (now - self._calls[0]) + 0.05
+            sleep(wait)
+            waited += wait
+
+
+_limiter = RateLimiter()
+
+
+def _is_rate_limited(low: str) -> bool:
+    return any(k in low for k in _RATE_MARKERS)
+
+
+def _rate_limit_wait(msg: str) -> float:
+    """Thời gian chờ sau 429: theo `retryDelay`/"retry in Xs" Gemini báo nếu có, không thì mặc định; có trần."""
+    m = _RETRY_DELAY_RE.search(msg)
+    wait = float(m.group(1)) + 1.0 if m else RATE_LIMIT_DEFAULT_WAIT_S
+    return min(wait, RATE_LIMIT_MAX_WAIT_S)
 
 
 class BudgetExceeded(RuntimeError):
@@ -183,16 +239,23 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
         attempt = 0
         while True:
             _take_budget()
+            _limiter.acquire(settings.gemini_rpm, sleep)
             try:
                 resp = cli.models.generate_content(model=model, contents=contents, config=config)
                 break
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
-                low = str(exc).lower()
+                msg = str(exc)
+                low = msg.lower()
                 if attempt >= len(TRANSIENT_BACKOFF_S) or not any(k in low for k in _TRANSIENT_MARKERS):
                     raise
-                sleep(TRANSIENT_BACKOFF_S[attempt])
+                if _is_rate_limited(low):
+                    wait = _rate_limit_wait(msg)
+                    logger.warning("llm_gateway: Gemini 429, chờ %.0f giây rồi thử lại (lần %d)", wait, attempt + 1)
+                else:
+                    wait = TRANSIENT_BACKOFF_S[attempt]
+                sleep(wait)
                 attempt += 1
     except Exception as exc:  # noqa: BLE001
         log_llm_call(db, run_id=run_id, model=model, status="failed", error=f"{type(exc).__name__}: {exc}",

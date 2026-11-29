@@ -17,9 +17,9 @@
 | # | Việc | Ai | Trạng thái |
 | :-: | :-- | :-- | :-- |
 | T1 | Bộ ca phản hồi tự do để chứng minh AI > luật | Claude, cần duyệt lượt Gemini | ☐ |
-| T2 | `create_case_proposal` bỏ amount khi không thu tiền; giãn nhịp Gemini ≤ 15/phút | Claude | ☐ |
+| T2 | `create_case_proposal` bỏ amount khi không thu tiền; giãn nhịp Gemini ≤ 15/phút | Claude | ☑ M6 |
 | T3 | Rà UI bằng trình duyệt; demo online (P4) | Claude + chủ dự án | ☐ |
-| T4 | P3 KG/RAG thật (Neo4j/embedding) | — | ☐ |
+| T4 | **Lõi** Graph RAG: Neo4j + Gemini embedding (D11); chờ Q13 kho vector | Claude | ☐ |
 | T5 | Push lên GitHub | chủ dự án | ☐ |
 
 ## 3. BUG đã phát hiện
@@ -33,7 +33,8 @@
 | Mã | Đo gì | Kết quả | Chi tiết |
 | :-- | :-- | :-- | :-- |
 | M1–M5 | backend, frontend, agent, Postgres, eval Gemini | xem từng mục | [measurements.md](evidence/measurements.md) |
+| M6 | Đợt 0 / T2: bỏ amount sai nghĩa + giãn nhịp Gemini | 82/82 test, rules 18/18, Gemini E04 đạt (5 lượt) | [measurements.md](evidence/measurements.md) |
 
 ## 5. QUYẾT ĐỊNH
 
-Đã chốt: [decisions/LOG.md](decisions/LOG.md) (D1–D4, D1′, D5–D10). Q1–Q12 đã chốt hết.
+Đã chốt: [decisions/LOG.md](decisions/LOG.md) (D1–D4, D1′, D5–D11). Q1–Q12 đã chốt hết; **Q13 (kho vector) đang mở**.

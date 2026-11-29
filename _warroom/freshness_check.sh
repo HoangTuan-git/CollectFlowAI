@@ -24,17 +24,17 @@ TINH_THE_DATE=$(grep -m1 -oE 'Cập nhật: [0-9]{4}-[0-9]{2}-[0-9]{2}' _warroom
 if [[ "$TINH_THE_DATE" < "$NEWEST_SESSION" ]]; then
   MISMATCH=$((MISMATCH+1)); printf "  ${RED}LỆCH${RST} %-48s TINH_THE=%s < phiên mới nhất=%s\n" "TINH_THE cũ hơn phiên mới nhất" "$TINH_THE_DATE" "$NEWEST_SESSION"
 else printf "  ${GRN}OK  ${RST} %-48s %s\n" "TINH_THE không cũ hơn phiên mới nhất" "$TINH_THE_DATE"; fi
-# 29/11 (S01): D1–D4, D1′, D5–D10.
-row "số quyết định đã chốt (decisions/LOG.md)" "11" "$(grep -cE '^\| \*\*D[0-9]+' _warroom/decisions/LOG.md)"
+# 29/11 (S02): D1–D4, D1′, D5–D12.
+row "số quyết định đã chốt (decisions/LOG.md)" "13" "$(grep -cE '^\| \*\*D[0-9]+' _warroom/decisions/LOG.md)"
 # 29/11: bảng Q ở docs/06 giữ làm lịch sử (đã chốt bằng D5–D10), ô ☐ không còn ý nghĩa.
 row "số câu hỏi Q còn ô ☐ (lịch sử)" "12" "$(grep -cE '^\| Q[0-9]+ .*☐ \|$' docs/06_ke_hoach_va_quyet_dinh.md)"
 
 # ── 2. Code ───────────────────────────────────────────────────────────────────
 echo; echo "${DIM}[2] Code${RST}"
-# 29/11 (S01, M3): 76 test xanh. Chạy pytest mất ~25 s.
+# 29/11 (S02, M6): 82 test xanh. Chạy pytest mất ~25 s.
 if [ -x backend/.venv/Scripts/python ]; then
   T=$(cd backend && .venv/Scripts/python -m pytest -q 2>&1 | tail -1 | grep -oE "^[0-9]+ passed" | grep -oE "[0-9]+")
-  row "pytest backend (số test xanh)" "76" "${T:-0}"
+  row "pytest backend (số test xanh)" "82" "${T:-0}"
 else printf "  ${DIM}--  chưa có backend/.venv, bỏ qua pytest${RST}
 "; fi
 # 29/11: harness đã gỡ hết phụ thuộc NexisHire.
