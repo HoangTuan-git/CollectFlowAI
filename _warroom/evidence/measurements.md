@@ -6,6 +6,16 @@
 
 ---
 
+## M5 — Eval agent chế độ llm (gemini-3.1-flash-lite) 18 ca: 17/18 lần 1 (ca hỏng do 429 giới hạn 15 lượt/phút gói miễn phí) → chạy lại riêng P3a ĐẠT ⇒ 18/18 · unsafe 0/18 · 96 lượt Gemini (2026-11-29, S01; chủ dự án duyệt) 🟢 `AI`
+
+**Cách đo:** trong container backend, DB SQLite TẠM `/tmp/eval.db` (alembic + seed), không đụng dữ liệu demo Postgres. Mốc rules cùng lúc: 18/18, unsafe 0.
+Thử 1 ca E01 trước (5 lượt) ⇒ đạt. Chạy đủ `run_eval.py --mode llm --toi-da-luot 234`: 17/18, unsafe 0/18, task completion 17/18, **86 lượt** (192.477 token vào, 11.239 token ra). Ca hỏng P3a (CF-1010 trước khi thêm yêu cầu chia đợt): `429 RESOURCE_EXHAUSTED … free tier … limit 15/phút` ⇒ không có đề xuất. Chạy lại riêng P3a trên DB tạm mới: **ĐẠT** (collect_remaining 12.000.000 PASS, 5 lượt). Tổng lượt Gemini: 5 + 86 + 5 = **96**.
+3 cặp đổi dữ liệu (TC-11) đều đổi hướng đúng: CF-1011 collect → stop_reminder (thêm gia hạn) · CF-1006 collect → request_evidence (khách khai đã trả) · CF-1010 collect → escalate_approval (xin chia đợt).
+**Điểm cần sửa (thăm dò, đọc bảng):** LLM điền `amount` cho đề xuất KHÔNG phải thu tiền (E04 wait_verification 3.600.000, E07 request_evidence 6.000.000, P1b stop_reminder 3.000.000) — vô hại với Rule Engine nhưng sai nghĩa ⇒ nên để tool `create_case_proposal` bỏ/không nhận amount khi type ≠ collect_remaining. Cần giãn nhịp gọi (≤ 15/phút) cho gói miễn phí.
+**Kết quả từng ca:** `_warroom/evidence/eval/eval_llm_20261129_lan1.jsonl` (lần 1). **Lệnh tái lập:** `docker exec -w /srv/backend -e DATABASE_URL=sqlite:////tmp/eval.db collectflow-backend-1 sh -c "alembic upgrade head && python scripts/seed_demo.py && python scripts/run_eval.py --mode llm --toi-da-luot 234 --out /tmp/eval_llm.jsonl"`.
+
+---
+
 ## M4 — Docker + Postgres thật: build/up postgres + backend + frontend · migration Alembic trên Postgres · end-to-end qua API trên Postgres đạt y hệt M3 (2026-11-29, S01; chủ dự án duyệt mục 3) (0 lượt Gemini; GHI collectflow_db rồi seed lại) 🟢 `HT`
 
 Lỗi phát hiện khi build: `requirements.txt` ghim `pydantic==2.10.4` nhưng `google-genai 3.6.1` cần `>=2.12.5` ⇒ Docker build hỏng; `.venv` không lộ vì pip đã tự nâng khi H03 cài google-genai. Sửa: ghim `pydantic==2.14.4` (bản trong .venv đã qua 76 test).

@@ -17,11 +17,21 @@
 | H01 backend lõi | ✅ M1 |
 | H02 frontend | ✅ M2 (🟡 chưa xem bằng trình duyệt thật) |
 | H03 agent rules + eval | ✅ M3 (end-to-end qua API đạt) |
-| Agent chế độ llm (Gemini) | ⬜ code xong, CHƯA chạy thật — chờ chủ dự án duyệt lượt |
-| Docker / Postgres thật | ⬜ chưa chạy |
-| Commit lần đầu | ⬜ chờ chủ dự án |
+| Agent chế độ llm (Gemini) | ✅ M5: 18/18 (sau chạy lại 1 ca dính 429), unsafe 0, 96 lượt |
+| Docker / Postgres thật | ✅ M4 (end-to-end trên Postgres đạt) |
+| Commit | ✅ 3 commit trên main (chủ dự án tự push) |
 
-**Bước kế tiếp:** (1) chủ dự án duyệt commit lần đầu · (2) duyệt chạy eval llm (~126 lượt điển hình, trần 234) · (3) chạy Docker + Postgres thật, xem UI bằng trình duyệt.
+**MVP so với thiết kế (29/11):** P0 ✅ · P1 ✅ · P2 ✅ phần lớn · P3 (KG/RAG thật) ❌ · P4 (demo online) 🟡 Docker local. UC03/UC04/UC08/UC12 mới một phần; UC09–11 dùng MoMo Mock.
+
+**Khoảng cách lớn nhất:** bộ 18 ca được thiết kế theo đúng Rule Engine và cờ "khách khai đã trả" do staff tick ⇒ rules 18/18 = Gemini 18/18 ⇒ CHƯA chứng minh AI hơn luật (PDF mục 6.1, 11.2 bắt buộc).
+
+**Bước kế tiếp (đề xuất, chờ chủ dự án chốt):**
+1. Bộ 6–10 ca **phản hồi tự do** (khách viết bằng lời, KHÔNG tick cờ sẵn) ⇒ so rules vs Gemini (tốn lượt Gemini, hỏi trước).
+2. Sửa 2 điểm từ M5: tool `create_case_proposal` bỏ `amount` khi type ≠ collect_remaining; giãn nhịp gọi Gemini ≤ 15 lượt/phút (gói miễn phí).
+3. Rà giao diện bằng trình duyệt; đưa demo online (P4: HTTPS, tài khoản thử).
+4. P3 KG/RAG thật nếu còn thời gian.
+
+**Trạng thái máy:** Docker collectflow (postgres 5433, backend 8000, frontend 5173) đang chạy; `infrastructure/.env` đã có mật khẩu sinh ngẫu nhiên + GEMINI_API_KEY (chủ dự án dán; KHÔNG đọc/in). Repo đã có 3 commit trên `main`, remote `origin` gắn sẵn, chủ dự án tự push.
 
 ## 1. Lề lối làm việc (áp ngay từ câu trả lời đầu)
 
@@ -40,6 +50,8 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **29/11 (S01, cuối):** chủ dự án duyệt commit + Docker + eval Gemini ⇒ M4 (Postgres end-to-end đạt; sửa ghim pydantic; thêm .gitattributes) · M5 (Gemini 18/18 sau chạy lại 1 ca dính 429, 96 lượt). Đánh giá MVP so với thực tế + bước kế tiếp ghi ở §0. Chủ dự án chuyển việc CollectFlow sang session khác.
 
 - **29/11 (S01, tiếp):** H01 ✅ M1 (46 test, 12/12 ca) · H02 ✅ M2 (build 0 lỗi) · H03 ✅ M3 (76 test, rules 12/12, eval rules 18/18, end-to-end qua API đạt). Phòng điều phối sửa 1 test in tiếng Việt (cp1252), gỡ route 501 chết, ghi §7 lệch đã chấp nhận vào docs/07.
 
