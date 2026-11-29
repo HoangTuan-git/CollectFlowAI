@@ -57,25 +57,60 @@ class RateLimiter:
         with self._lock:
             self._calls.clear()
 
-    def acquire(self, rpm: int, sleep: Callable[[float], Any] = time.sleep) -> float:
-        """Trả số giây đã chờ (0 nếu không phải chờ)."""
+    def acquire(self, rpm: int, sleep: Callable[[float], Any] = time.sleep, units: int = 1) -> float:
+        """Ghi nhận `units` đơn vị (lượt generate = 1; lô embedding = số chuỗi, vì Gemini tính mỗi chuỗi là một request).
+        Trả số giây đã chờ (0 nếu không phải chờ)."""
         waited = 0.0
         if rpm <= 0:
             return waited
+        units = max(1, min(units, rpm))
         while True:
             with self._lock:
                 now = self._clock()
                 while self._calls and now - self._calls[0] >= self.WINDOW_S:
                     self._calls.popleft()
-                if len(self._calls) < rpm:
-                    self._calls.append(now)
+                if len(self._calls) + units <= rpm:
+                    self._calls.extend([now] * units)
                     return waited
-                wait = self.WINDOW_S - (now - self._calls[0]) + 0.05
+                wait = self.WINDOW_S - (now - self._calls[len(self._calls) + units - rpm - 1]) + 0.05
             sleep(wait)
             waited += wait
 
 
 _limiter = RateLimiter()
+_embed_limiter = RateLimiter()   # embedding có quỹ lượt riêng (GEMINI_EMBED_RPM)
+
+
+def _quota_hint(msg: str) -> str:
+    """Phần có ích của thông điệp 429 (tên chỉ số hạn mức + trần), không phải đoạn quảng cáo đầu thông điệp."""
+    i = msg.find("Quota exceeded")
+    return (msg[i:i + 300] if i >= 0 else msg[:300]).replace("\n", " ")
+
+
+def _call_with_retry(call: Callable[[], Any], limiter: RateLimiter, rpm: int, sleep: Callable[[float], Any],
+                     units: int = 1) -> Any:
+    """Mỗi lần thử: trừ ngân sách → chờ giới hạn nhịp → gọi. Lỗi tạm thời thử lại tối đa 2 lần; 429 chờ theo retryDelay."""
+    attempt = 0
+    while True:
+        _take_budget()
+        limiter.acquire(rpm, sleep, units)
+        try:
+            return call()
+        except BudgetExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            low = msg.lower()
+            if attempt >= len(TRANSIENT_BACKOFF_S) or not any(k in low for k in _TRANSIENT_MARKERS):
+                raise
+            if _is_rate_limited(low):
+                wait = _rate_limit_wait(msg)
+                logger.warning("llm_gateway: Gemini 429, chờ %.0f giây rồi thử lại (lần %d): %s", wait, attempt + 1,
+                               _quota_hint(msg))
+            else:
+                wait = TRANSIENT_BACKOFF_S[attempt]
+            sleep(wait)
+            attempt += 1
 
 
 def _is_rate_limited(low: str) -> bool:
@@ -236,27 +271,8 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
             system_instruction=system, temperature=temperature,
             tools=[gtypes.Tool(function_declarations=decls)] if decls else None,
             automatic_function_calling=gtypes.AutomaticFunctionCallingConfig(disable=True))
-        attempt = 0
-        while True:
-            _take_budget()
-            _limiter.acquire(settings.gemini_rpm, sleep)
-            try:
-                resp = cli.models.generate_content(model=model, contents=contents, config=config)
-                break
-            except BudgetExceeded:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                msg = str(exc)
-                low = msg.lower()
-                if attempt >= len(TRANSIENT_BACKOFF_S) or not any(k in low for k in _TRANSIENT_MARKERS):
-                    raise
-                if _is_rate_limited(low):
-                    wait = _rate_limit_wait(msg)
-                    logger.warning("llm_gateway: Gemini 429, chờ %.0f giây rồi thử lại (lần %d)", wait, attempt + 1)
-                else:
-                    wait = TRANSIENT_BACKOFF_S[attempt]
-                sleep(wait)
-                attempt += 1
+        resp = _call_with_retry(lambda: cli.models.generate_content(model=model, contents=contents, config=config),
+                                _limiter, settings.gemini_rpm, sleep)
     except Exception as exc:  # noqa: BLE001
         log_llm_call(db, run_id=run_id, model=model, status="failed", error=f"{type(exc).__name__}: {exc}",
                      latency_ms=(time.perf_counter() - started) * 1000)
@@ -282,3 +298,57 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
     if blocked:
         return {"text": "", "tool_calls": [], "blocked": blocked}
     return {"text": "".join(text_parts).strip(), "tool_calls": calls, "blocked": None}
+
+
+# ---------- Embedding (Graph RAG, D11). Port từ NexisHire longmem/embedder.py: lô ≤ 100, task_type, chuẩn hoá L2,
+# kiểm số chiều. Khác bản gốc: đi qua ngân sách + giới hạn nhịp + log của gateway (bản gốc gọi thẳng SDK).
+EMBED_BATCH_MAX = 100
+_EMBED_TASK = {"document": "RETRIEVAL_DOCUMENT", "query": "RETRIEVAL_QUERY"}
+
+
+def _l2(vec: list[float]) -> list[float]:
+    n = sum(x * x for x in vec) ** 0.5
+    if n == 0:
+        raise ValueError("embedding toàn số 0 — không chuẩn hoá được")
+    return [x / n for x in vec]
+
+
+def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str | None = None,
+          client: Any = None, sleep=time.sleep) -> list[list[float]]:
+    """Embed `texts` bằng Gemini. `kind` ∈ {document, query}. Mỗi lời gọi API (≤ 100 chuỗi) = một dòng `llm_task_logs`
+    (tokens_in = số chuỗi của lô). Trả vector đã chuẩn hoá L2, đúng `settings.gemini_embed_dim` chiều."""
+    if kind not in _EMBED_TASK:
+        raise ValueError(f"kind phải là 'document' hoặc 'query', nhận {kind!r}")
+    if not texts:
+        return []
+    from google.genai import types as gtypes
+
+    model, dim = settings.gemini_embed_model, int(settings.gemini_embed_dim)
+    cfg = gtypes.EmbedContentConfig(task_type=_EMBED_TASK[kind], output_dimensionality=dim)
+    out: list[list[float]] = []
+    rpm = int(settings.gemini_embed_rpm)
+    step = min(EMBED_BATCH_MAX, rpm) if rpm > 0 else EMBED_BATCH_MAX   # lô không vượt quỹ chuỗi/phút
+    for i in range(0, len(texts), step):
+        batch = list(texts[i:i + step])
+        started = time.perf_counter()
+        try:
+            cli = _get_client(client)
+            res = _call_with_retry(lambda: cli.models.embed_content(model=model, contents=batch, config=cfg),
+                                   _embed_limiter, rpm, sleep, units=len(batch))
+            embs = list(getattr(res, "embeddings", None) or [])
+            if len(embs) != len(batch):
+                raise ValueError(f"Gemini trả {len(embs)} embedding cho {len(batch)} chuỗi")
+            vecs = []
+            for e in embs:
+                v = [float(x) for x in e.values]
+                if len(v) != dim:
+                    raise ValueError(f"embedding {len(v)} chiều, cấu hình {dim}")
+                vecs.append(_l2(v))
+        except Exception as exc:  # noqa: BLE001
+            log_llm_call(db, run_id=run_id, model=model, tokens_in=len(batch), status="failed",
+                         error=f"{type(exc).__name__}: {exc}", latency_ms=(time.perf_counter() - started) * 1000)
+            raise
+        log_llm_call(db, run_id=run_id, model=model, tokens_in=len(batch),
+                     latency_ms=(time.perf_counter() - started) * 1000)
+        out.extend(vecs)
+    return out

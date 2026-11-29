@@ -30,7 +30,7 @@
 **Bước kế tiếp (kế hoạch S02):**
 0. ~~Đợt 0 (T2)~~ ✅ M6 (82 test; Gemini E04 đạt; chưa commit).
 1. ~~Đợt 1~~ ✅ thiết kế `docs/07` §8, duyệt (D13).
-2. Đợt 2: T1, UC08 phản hồi tự do (ưu tiên theo chủ dự án) + kho văn bản giả lập + đường nạp UC03.
+2. Đợt 2: **2a ✅ M7** (tài liệu/đoạn/embedding/kho văn bản; 103 test; chưa commit) · **2b T1 UC08 phản hồi tự do: chờ chủ dự án chốt thiết kế ý định khách ↔ Rule Engine.** Migration 0002 chưa chạy trên Postgres demo (chờ duyệt).
 3. Đợt 3–4: tầng đồ thị Neo4j + truy xuất lai + trích dẫn.
 4. Đợt 5: so A (luật + từ khoá) với B (Agent + Graph RAG) đủ chỉ số PDF 11.2. Đợt 6: UI đồ thị/trích dẫn, P4.
 
@@ -53,6 +53,8 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **29/11 (S02, tiếp 3):** commit `12c9138` (thiết kế, D13). Đợt 2a ⇒ M7: migration 0002, `app/rag/`, services documents/chunks, `llm_gateway.embed`, route /documents, seed 20 tài liệu/117 đoạn, embed Gemini thật đạt. Tìm ra: gói miễn phí embedding tính theo chuỗi ⇒ sửa limiter. 14 lượt Gemini. Hỏi chủ dự án: thiết kế T1 + migrate Postgres demo.
 
 - **29/11 (S02, tiếp 2):** commit `62aeeda` (Đợt 0). Đợt 1: viết `docs/07` §8 thiết kế Graph RAG (bất biến, bảng documents/chunks/graph_outbox, đồng bộ bằng sự kiện before_flush + worker, lược đồ nút/cạnh, nạp UC03, truy xuất neo đồ thị, 3 tool, test/eval). Chủ dự án duyệt cả 4 điểm ⇒ D13.
 

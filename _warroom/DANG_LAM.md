@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**29/11 (A, S02) — XONG, ĐÃ NHẢ phần 2a (M7; 14 lượt Gemini; image backend đã build nhưng container đang chạy vẫn image cũ; Postgres demo KHÔNG đụng) (Đợt 2): backend (models, alembic migration mới, services documents/chunks/embeddings, llm_gateway.embed, policies, cases.add_response, snapshots, agent dieu_tra, seed), data/documents/, tests. Migration chỉ chạy trên SQLite test/tạm — KHÔNG đụng Postgres demo khi chưa hỏi. Lượt Gemini: ≤ 15 (kiểm embed thật + vài ca).**
+
 **29/11 (A, S02) — XONG, ĐÃ NHẢ (M6; 5 lượt Gemini; container backend đã build lại và đang chạy) (Đợt 0 / T2): file `backend/app/agent/packages/dieu_tra/tools.py`, `backend/app/services/llm_gateway.py` (+ test liên quan); lượt Gemini ≤ 10 (kiểm chứng 1 ca, DB SQLite tạm trong container, không đụng Postgres demo); build lại + khởi động lại container `backend` (Postgres giữ nguyên).**
 
 **29/11 (A) — XONG, ĐÃ NHẢ (M4, M5; 96 lượt Gemini; Docker collectflow còn chạy): build/up Docker collectflow (postgres, backend, frontend); GHI DB collectflow_db (migrate + seed); lượt Gemini eval 18 ca gemini-3.1-flash-lite (~126, trần 234) — chạy khi chủ dự án dán khoá.**

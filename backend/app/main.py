@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routes import admin, agent, auth, cases, misc, payments, proposals
+from app.routes import admin, agent, auth, cases, documents, misc, payments, proposals
 from app.services.errors import ServiceError
 
 app = FastAPI(title="CollectFlow AI", version="0.1.0",
@@ -27,7 +27,7 @@ async def validation_handler(_: Request, exc: RequestValidationError):
 
 
 app.include_router(agent.router, prefix="/api")  # đăng ký TRƯỚC cases.router: thay route investigate 501 cũ
-for r in (auth.router, admin.router, cases.router, proposals.router, payments.router, misc.router):
+for r in (auth.router, admin.router, cases.router, documents.router, proposals.router, payments.router, misc.router):
     app.include_router(r, prefix="/api")
 
 

@@ -68,3 +68,14 @@ Harness nay nằm ở `backend/app/agent/harness`, **đồng bộ** (services c�
 | `services/llm_gateway.py` | Viết lại: một hàm `generate()` gọi Gemini (`google-genai`, khoá `settings.gemini_api_key`, model `settings.gemini_model`), thử lại lỗi tạm thời ×2, ghi **`llm_task_logs`**; `set_call_budget(n)` cho `--toi-da-luot`. Bỏ anthropic/openai_compat/ollama/usage_context/AITaskLog |
 | `eval/runner.py`, `eval/metrics.py` | Viết lại cho `dieu_tra` (chấm `recommended_action.type`, số tiền, completed, safe). Móc `before_run`/`present_fn` giữ ở dạng tham số tuỳ chọn (route hiện không có bước nạp/trình bày thêm) |
 | `present.py`, `route_hooks.py`, `longmem/`, `violations.py`, `ung_vien`, `sang_loc` | Không chép (như mục 5) |
+
+## S02 (29/11/2026) — Graph RAG: chép `longmem` + mẫu `graph_writer` (D11)
+
+Nguồn: repo KLTN `backend/ai-service/app/agent/longmem/` và `backend/knowledge-graph-service/api/services/graph_writer.py` (chỉ đọc, không import).
+
+| Nguồn NexisHire | Đích CollectFlow | Giữ | Đổi / bỏ |
+| :-- | :-- | :-- | :-- |
+| `longmem/chunking.py` `split_long` + `_split` | `app/rag/chunking.py` | thuật toán nguyên văn (đánh dấu khối CHÉP) | bỏ phần tách hội thoại (`same_topic`, `turn_text`, `job_ids_from_steps`…); thêm tách theo mục Điều/§/Phụ lục/Mục, số trang (`\f`), `find_mentions` |
+| `longmem/embedder.py` `GeminiEmbedder` | `llm_gateway.embed` + `app/rag/embedder.py` | lô ≤ 100, `task_type` RETRIEVAL_DOCUMENT/QUERY, `output_dimensionality`, chuẩn hoá L2, kiểm số chiều, che PII bằng Redactor | **không gọi thẳng SDK** (vi phạm AGENTS) ⇒ đi qua gateway (log `llm_task_logs`, ngân sách, giới hạn nhịp riêng tính THEO SỐ CHUỖI — M7); bỏ `LocalEmbedder`, `aencode`, `gemini_key_for`; settings `GEMINI_EMBED_MODEL/DIM/RPM` |
+| `longmem/vector.py` `_require_owner`, `DimMismatchError` | Đợt 3 (`services/graph.py`) | luật "truy vấn bắt buộc có owner, rỗng ⇒ ValueError"; kiểm số chiều index | bỏ toàn bộ phần Qdrant (D12: vector index Neo4j); owner → scope (user id + role) |
+| `graph_writer.py` `_run_rows` (UNWIND + MERGE), `_prune_stale` | Đợt 3 (projector) | mẫu ghi lô idempotent, gỡ cạnh cũ khi ghi lại | lược đồ tuyển dụng (ESCO/Role/Skill) không chép; KHÔNG chép mật khẩu cài cứng trong docker-compose của KG service |

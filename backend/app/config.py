@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     # Trần lượt gọi Gemini mỗi phút (gói miễn phí: 15). 0 ⇒ tắt giới hạn.
     gemini_rpm: int = 15
+    # Embedding cho Graph RAG (D11): model, số chiều (vector index Neo4j theo số này), trần CHUỖI/phút riêng
+    # (gói miễn phí tính mỗi chuỗi trong lô là một request — đo ở M7)
+    gemini_embed_model: str = "gemini-embedding-001"
+    gemini_embed_dim: int = 768
+    gemini_embed_rpm: int = 90
     agent_mode: str = "rules"
     agent_max_steps: int = 12
 

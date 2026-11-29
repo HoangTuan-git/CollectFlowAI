@@ -266,3 +266,11 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
 Đợt 4: `graph_rag.retrieve` + 3 tool + eval truy xuất ·
 Đợt 5: eval A vs B đủ chỉ số §11.2 ·
 Đợt 6: UI đường đi đồ thị + trích dẫn.
+
+### 8.10 Hiện thực Đợt 2a (S02, M7) — lệch / chi tiết đã chốt khi code
+- Migration `0002`: `documents`, `chunks` (cột thêm `mentions` JSON; `embedding` JSON `none_as_null`), `graph_outbox` (chưa có gì ghi vào — Đợt 3).
+- API: `POST /documents` (multipart: file, kind, title, code?, case?, contract?, customer?, effective_from?, effective_to?) · `GET /documents?case=&status=` · `GET /documents/{id|code}` (kèm đoạn) · `POST /documents/{id}/approve|revoke` (admin). Không đặt dưới `/admin` vì staff được tải chứng cứ.
+- Staff tải được `email`/`receipt`/`minutes`/`other` **gắn hồ sơ của mình** và được duyệt luôn; `contract_text`/`appendix` chỉ admin (403 + audit). Staff thấy tài liệu gắn hồ sơ mình + hợp đồng/khách của hồ sơ mình.
+- Tách đoạn: duyệt tài liệu, duyệt bản chính sách, ghi phản hồi khách ⇒ đoạn active ngay; thu hồi ⇒ `active = false`. **Không gọi Gemini lúc đó**: embed bằng `scripts/embed_pending.py --toi-da-luot N` (sau này worker Đợt 3) ⇒ seed/test/duyệt không tốn lượt ẩn, thiếu khoá vẫn chạy.
+- Giới hạn embedding tính **theo số chuỗi/phút** (`GEMINI_EMBED_RPM`, mặc định 90), lô ≤ min(100, quỹ): gói miễn phí tính mỗi chuỗi trong lô là một request (M7: lô 100 ⇒ 429).
+- Seed: 12 hợp đồng dựng từ `data/documents/hop_dong_mau.md` + 8 chứng từ theo `manifest.csv`, đi qua `documents.upload/approve`; tổng 20 tài liệu, 117 đoạn active (21 đoạn chính sách, 4 thuộc bản v0 thu hồi ⇒ không active). Nội dung khớp dữ liệu có cấu trúc ⇒ 12 ca §6 giữ nguyên kỳ vọng.

@@ -15,12 +15,12 @@ sys.path.insert(0, str(BACKEND))
 from sqlalchemy import delete, select, update  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.models import (Adjustment, Agreement, Approval, Contract, Customer, CustomerResponse, DebtCase,  # noqa: E402
-                        Dispute, Evidence, Invoice, LlmTaskLog, Payment, PaymentRequest, PolicyDocument,
-                        PolicyVersion, Proposal, ToolTrace, AgentRun, User)
+from app.models import (Adjustment, Agreement, Approval, Chunk, Contract, Customer, CustomerResponse,  # noqa: E402
+                        DebtCase, Dispute, Document, Evidence, Invoice, LlmTaskLog, Payment, PaymentRequest,
+                        PolicyDocument, PolicyVersion, Proposal, ToolTrace, AgentRun, User)
 from app.rules import engine  # noqa: E402
 from app.security import hash_password  # noqa: E402
-from app.services import imports  # noqa: E402
+from app.services import chunks, documents, imports  # noqa: E402
 
 DATA_DIR = BACKEND.parent / "data"
 USERS = [
@@ -63,6 +63,21 @@ def delete_demo(db: Session) -> None:
     cust_ids = list(db.scalars(select(Customer.id).where(Customer.code.in_(DEMO_CUSTOMER_CODES))))
     con_ids = list(db.scalars(select(Contract.id).where(Contract.customer_id.in_(cust_ids)))) if cust_ids else []
     inv_ids = list(db.scalars(select(Invoice.id).where(Invoice.contract_id.in_(con_ids)))) if con_ids else []
+    # Graph RAG: tài liệu gắn khách demo + đoạn của tài liệu/phản hồi/chính sách demo (xoá TRƯỚC khách/hồ sơ vì khoá ngoại)
+    src_ids: list[str] = []
+    if cust_ids:
+        demo_docs = list(db.scalars(select(Document.id).where(Document.customer_id.in_(cust_ids))))
+        src_ids += demo_docs
+        if inv_ids:
+            src_ids += list(db.scalars(select(CustomerResponse.id).join(DebtCase, DebtCase.id == CustomerResponse.case_id)
+                                       .where(DebtCase.invoice_id.in_(inv_ids))))
+        if demo_docs:
+            db.execute(delete(Document).where(Document.id.in_(demo_docs)))
+    pol_doc_ids = list(db.scalars(select(PolicyDocument.id).where(PolicyDocument.code.in_(list(POLICY_FILES)))))
+    if pol_doc_ids:
+        src_ids += list(db.scalars(select(PolicyVersion.id).where(PolicyVersion.document_id.in_(pol_doc_ids))))
+    if src_ids:
+        db.execute(delete(Chunk).where(Chunk.source_id.in_(src_ids)))
     if inv_ids:
         case_ids = list(db.scalars(select(DebtCase.id).where(DebtCase.invoice_id.in_(inv_ids))))
         prop_ids = list(db.scalars(select(Proposal.id).where(Proposal.case_id.in_(case_ids)))) if case_ids else []
@@ -126,6 +141,36 @@ def _policies(db: Session) -> None:
     db.flush()
 
 
+def _documents(db: Session, admin: User) -> int:
+    """Kho văn bản giả lập (Graph RAG §8.5): hợp đồng dựng từ mẫu cho mọi hợp đồng demo + chứng từ trong manifest.
+    Đi qua ĐÚNG service upload → approve (kiểm tệp, checksum, tách đoạn) như admin làm trên giao diện. Không gọi Gemini."""
+    import csv
+
+    ddir = DATA_DIR / "documents"
+    tpl = (ddir / "hop_dong_mau.md").read_text(encoding="utf-8")
+    n = 0
+    for con in db.scalars(select(Contract).join(Customer, Customer.id == Contract.customer_id)
+                          .where(Customer.code.in_(DEMO_CUSTOMER_CODES)).order_by(Contract.code)):
+        cus = db.get(Customer, con.customer_id)
+        inv = db.scalar(select(Invoice).where(Invoice.contract_id == con.id).order_by(Invoice.invoice_no))
+        body = tpl.format(contract_code=con.code, customer_name=cus.name, customer_code=cus.code,
+                          start_date=con.start_date.strftime("%d/%m/%Y"),
+                          end_date=con.end_date.strftime("%d/%m/%Y") if con.end_date else "khi hai bên chấm dứt",
+                          terms_version=con.terms_version or "v1", invoice_no=inv.invoice_no if inv else "(chưa có)")
+        d = documents.upload(db, admin, filename=f"{con.code}.md", data=body.encode("utf-8"), kind="contract_text",
+                             title=f"Hợp đồng dịch vụ {con.code} - {cus.code}", code=con.code, contract_code=con.code)
+        documents.approve(db, admin, d.id)
+        n += 1
+    with (ddir / "manifest.csv").open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            d = documents.upload(db, admin, filename=row["file"], data=(ddir / row["file"]).read_bytes(),
+                                 kind=row["kind"], title=row["title"], code=row["code"], case_ref=row["case"] or None,
+                                 contract_code=row["contract"] or None, customer_code=row["customer"] or None)
+            documents.approve(db, admin, d.id)
+            n += 1
+    return n
+
+
 def seed(db: Session, password: str) -> dict:
     delete_demo(db)
     users = _upsert_users(db, password)
@@ -169,7 +214,9 @@ def seed(db: Session, password: str) -> dict:
                           provider_ref="MOCK-DEMO1009", issued_by=staff.id))
     _policies(db)
     db.commit()
-    return {"users": len(users), "cases": len(cases)}
+    n_docs = _documents(db, admin)
+    n_chunks = chunks.reindex_all(db)   # tách đoạn chính sách + tài liệu + phản hồi (chưa embed: scripts/embed_pending.py)
+    return {"users": len(users), "cases": len(cases), "documents": n_docs, "chunks": n_chunks}
 
 
 def main() -> int:
@@ -182,7 +229,8 @@ def main() -> int:
     from app.db import SessionLocal
     with SessionLocal() as db:
         res = seed(db, password)
-    print(f"Đã nạp dữ liệu demo: {res['users']} người dùng, {res['cases']} hồ sơ, 4 bản chính sách.")
+    print(f"Đã nạp dữ liệu demo: {res['users']} người dùng, {res['cases']} hồ sơ, 4 bản chính sách, "
+          f"{res['documents']} tài liệu, đoạn {res['chunks']} (chưa embed).")
     return 0
 
 

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_as_of
 from app.models import PolicyDocument, PolicyVersion, User
-from app.services import audit
+from app.services import audit, chunks
 from app.services.access import require_admin
 from app.services.errors import Conflict, Invalid, NotFound
 
@@ -63,6 +63,11 @@ def _set_status(db: Session, user: User, version_id: str, new: str, allowed_from
         raise Conflict(f"Phiên bản đang ở trạng thái {v.status}, không thể chuyển sang {new}.")
     before = v.status
     v.status = new
+    # Graph RAG (§8.5): bản duyệt ⇒ tách đoạn (active); thu hồi ⇒ tắt đoạn, truy xuất bỏ qua ngay
+    if new == "approved":
+        chunks.index_source(db, "policy_version", v.id, v.content)
+    else:
+        chunks.deactivate_source(db, "policy_version", v.id)
     audit.log(db, user, new, "policy_version", v.id, before={"status": before}, after={"status": new})
     db.commit()
     return v

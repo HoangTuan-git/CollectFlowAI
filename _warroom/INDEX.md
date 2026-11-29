@@ -34,8 +34,9 @@
 | Mã | Đo gì | Kết quả | Chi tiết |
 | :-- | :-- | :-- | :-- |
 | M1–M5 | backend, frontend, agent, Postgres, eval Gemini | xem từng mục | [measurements.md](evidence/measurements.md) |
+| M7 | Đợt 2a Graph RAG phía Postgres | 103/103 test, 20 tài liệu/117 đoạn, embed Gemini đạt (14 lượt) | [measurements.md](evidence/measurements.md) |
 | M6 | Đợt 0 / T2: bỏ amount sai nghĩa + giãn nhịp Gemini | 82/82 test, rules 18/18, Gemini E04 đạt (5 lượt) | [measurements.md](evidence/measurements.md) |
 
 ## 5. QUYẾT ĐỊNH
 
-Đã chốt: [decisions/LOG.md](decisions/LOG.md) (D1–D4, D1′, D5–D11). Q1–Q12 đã chốt hết; **Q13 (kho vector) đang mở**.
+Đã chốt: [decisions/LOG.md](decisions/LOG.md) (D1–D4, D1′, D5–D14). Q1–Q13 đã chốt hết.

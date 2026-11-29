@@ -1,0 +1,9 @@
+code,kind,title,file,case,contract,customer
+PL-1002,appendix,Phụ lục 01 HD-02: gia hạn INV-1002 đến 15/12/2026,PL-1002_phu_luc_gia_han.md,CF-1002,,
+BB-1003,minutes,Biên bản làm việc về khiếu nại dịch vụ CF-1003,BB-1003_bien_ban_lam_viec.md,CF-1003,,
+EM-1003,email,Email khách KH-03 khiếu nại hạng mục sao lưu,EM-1003_email_khieu_nai.md,CF-1003,,
+EM-1004,email,Email khách KH-04 báo đã chuyển khoản (đang chờ ngân hàng),EM-1004_email_bao_chuyen_khoan.md,CF-1004,,
+UNC-1001,receipt,Ủy nhiệm chi 3.000.000đ cho INV-1001,UNC-1001_uy_nhiem_chi.md,CF-1001,,
+UNC-1005,receipt,Ủy nhiệm chi 1.800.000đ cho INV-1005,UNC-1005_uy_nhiem_chi.md,CF-1005,,
+EM-1007,email,Email khách KH-07 khai đã chuyển khoản,EM-1007_email_khach_khai_da_tra.md,CF-1007,,
+EM-1008,email,Email khách KH-08 xin chia 3 đợt,EM-1008_email_xin_chia_dot.md,CF-1008,,

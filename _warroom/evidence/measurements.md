@@ -6,6 +6,16 @@
 
 ---
 
+## M7 — Đợt 2a Graph RAG phía Postgres: pytest 103/103 (82 + 21 mới) · seed 20 tài liệu / 117 đoạn active, 0 lượt LLM · embed Gemini thật 117 đoạn × 768 chiều, truy vấn thử trả đúng nguồn (2026-11-29, S02; chủ dự án duyệt Đợt 2) (14 lượt Gemini kể cả 5 lượt 429; chỉ SQLite tạm trong container dùng một lần; KHÔNG migrate Postgres demo) 🟢 `AI`
+
+**Làm:** migration 0002 (`documents`, `chunks`, `graph_outbox`) · `app/rag/{chunking,extract,embedder}.py` · `services/{documents,chunks}.py` · `llm_gateway.embed` · route `/documents` · chính sách duyệt/thu hồi và phản hồi khách tự tách đoạn · seed kho văn bản · `scripts/embed_pending.py`.
+**Lỗi tìm ra khi đo (đã sửa):** (1) "Phụ lục có hiệu lực…" bị nhận là tiêu đề ⇒ siết regex; (2) đoạn vắt qua 2 trang PDF chỉ ghi trang đầu ⇒ tách khối tại ``; (3) **gói miễn phí embedding tính mỗi chuỗi là một request**: lô 100 chuỗi ⇒ 429 hai lần (chờ 49 + 59 giây), lô 17 ngay sau cũng 429 ⇒ giới hạn đếm theo chuỗi, lô ≤ 90. Lần đo cuối: 4 lượt success, 0 lần 429, limiter tự chờ 58 giây trước lô 2.
+**Truy vấn thử (cosine, top 1):** "khách xin gia hạn thanh toán, hạn mới là ngày nào" ⇒ POL-02 §1.1 (0,768), kế là PL-1002 Điều 1 · "dịch vụ chưa nghiệm thu nên chưa trả tiền" ⇒ phản hồi CF-1003 (0,846), BB-1003 Mục III hạng 3 · "phụ lục gia hạn hóa đơn INV-1002" ⇒ PL-1002 cả 3 hạng đầu (0,859) · "mã giao dịch ngân hàng đang chờ xử lý" ⇒ hạng 1 SAI (phản hồi "Chưa trả, xin chờ thêm.", 0,694), EM-1004 hạng 2 ⇒ vector thuần chưa đủ, cần neo đồ thị/mã tham chiếu (Đợt 4).
+**Lệnh tái lập:** `cd backend && .venv/Scripts/python -m pytest -q` · `cd infrastructure && docker compose build backend && MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -e DATABASE_URL=sqlite:////tmp/emb.db backend sh -c "alembic upgrade head && DEMO_PASSWORD=<tạm> python scripts/seed_demo.py && python scripts/embed_pending.py --toi-da-luot 5 --thu '<câu hỏi>'"`.
+**Chưa làm:** container backend đang chạy vẫn image CŨ; khởi động lại nó sẽ tự `alembic upgrade` Postgres demo lên 0002 (chỉ thêm bảng) ⇒ chờ chủ dự án duyệt. T1 (UC08 phản hồi tự do) chờ chốt thiết kế.
+
+---
+
 ## M6 — Đợt 0 / T2: pytest 82/82 (76 + 6 mới) · eval rules 18/18 · Gemini E04 ĐẠT, đề xuất wait_verification lưu amount = None, 5 lượt success, 0 lần 429 (2026-11-29, S02; chủ dự án duyệt "làm đợt 0 luôn") (5 lượt Gemini; build lại container backend; không ghi Postgres) 🟢 `AI`
 
 **Sửa:** (1) `engine.AMOUNT_ACTIONS = ("collect_remaining",)`; `services/proposals.create` bỏ amount cho loại khác (route + tool dùng chung), tool trả `luu_y` khi phải bỏ; mô tả tool ghi rõ "loại khác KHÔNG truyền amount". (2) `llm_gateway`: `RateLimiter` cửa sổ trượt 60 giây, trần `GEMINI_RPM` (mặc định 15, 0 = tắt), tính cả lượt thử lại; gặp 429 thì chờ theo `retryDelay`/"retry in Xs" Gemini báo (+1 giây, trần 65 giây, mặc định 30 giây). `GEMINI_RPM` thêm vào compose + `.env.example`.

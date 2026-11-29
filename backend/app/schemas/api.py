@@ -392,3 +392,41 @@ class DashboardOut(BaseModel):
     cases_by_status: dict[str, int]
     pending_proposals: int
     cases_by_recommended: dict[str, int]
+
+
+# ---------- Tài liệu (Graph RAG §8.5)
+class DocumentOut(ORM):
+    id: str
+    code: str
+    kind: str
+    title: str
+    customer_id: str | None = None
+    contract_id: str | None = None
+    case_id: str | None = None
+    filename: str
+    mime: str
+    size: int
+    pages: int
+    status: str
+    effective_from: date | None = None
+    effective_to: date | None = None
+    uploaded_by: str
+    approved_by: str | None = None
+    approved_at: datetime | None = None
+    created_at: datetime
+
+
+class ChunkOut(ORM):
+    id: str
+    ord: int
+    section: str
+    page: int | None = None
+    text: str
+    mentions: list[str] = []
+    active: bool
+    embedded: bool = False
+
+
+class DocumentDetail(DocumentOut):
+    content: str
+    chunks: list[ChunkOut] = []
