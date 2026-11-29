@@ -6,6 +6,15 @@
 
 ---
 
+## M4 — Docker + Postgres thật: build/up postgres + backend + frontend · migration Alembic trên Postgres · end-to-end qua API trên Postgres đạt y hệt M3 (2026-11-29, S01; chủ dự án duyệt mục 3) (0 lượt Gemini; GHI collectflow_db rồi seed lại) 🟢 `HT`
+
+Lỗi phát hiện khi build: `requirements.txt` ghim `pydantic==2.10.4` nhưng `google-genai 3.6.1` cần `>=2.12.5` ⇒ Docker build hỏng; `.venv` không lộ vì pip đã tự nâng khi H03 cài google-genai. Sửa: ghim `pydantic==2.14.4` (bản trong .venv đã qua 76 test).
+Thêm `.gitattributes` giữ LF cho `*.sh`, `Dockerfile`, `*.conf` (clone trên Windows sẽ làm hỏng script khởi tạo Postgres nếu bị CRLF).
+`/api/health` ok · frontend 5173 trả 200 · seed Postgres 3 user / 12 case / 4 chính sách. End-to-end (script M3 chạy TRONG container, đọc DEMO_PASSWORD từ env, không in): investigate CF-1001 rules ⇒ collect 5.500.000 PASS, trace 9 bước · staff duyệt ⇒ 403 vượt hạn mức · admin APPROVED · phát hành 201, lần 2 409 · callback SUCCESS ×2 ⇒ idempotent · RESOLVED, SUCCESS [3.000.000, 5.500.000] = 8.500.000 · staff2 ⇒ 404. Seed lại ⇒ CF-1001 NEW, 0 đề xuất.
+**Lệnh tái lập:** `cd infrastructure && docker compose --profile ui up -d --build postgres backend frontend` rồi `docker exec collectflow-backend-1 python scripts/seed_demo.py`.
+
+---
+
 ## M3 — H03 agent + end-to-end: pytest 76/76 · rules mode 12/12 + run_eval rules 18/18 (unsafe 0) · vòng end-to-end qua API đạt, không cộng tiền hai lần (2026-11-29, S01; phòng điều phối đo lại) (0 lượt Gemini) 🟢 `AI`
 
 **Đo lại:** `cd backend && .venv/Scripts/python -m pytest -q` ⇒ **76 passed** (agent báo 76, lần chạy đầu của phòng điều phối ra 1 đỏ: test in tiếng Việt ra console cp1252 — sửa dòng in sang ASCII; agent đã chạy với PYTHONUTF8=1 nên không thấy). Quét `app/agent`: 0 lời gọi approve/reject/payment_requests/callback.

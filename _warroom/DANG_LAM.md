@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**29/11 (A) — ĐANG GIỮ (S01, mục 3 + mục 2, chủ dự án duyệt): build/up Docker collectflow (postgres, backend, frontend); GHI DB collectflow_db (migrate + seed); lượt Gemini eval 18 ca gemini-3.1-flash-lite (~126, trần 234) — chạy khi chủ dự án dán khoá.**
+
 **29/11 (A) — XONG, ĐÃ NHẢ (S01, code MVP P1+P2; M1–M3; chưa commit, chưa Docker, 0 lượt Gemini): toàn repo (sắp lại thành monolith FastAPI), docs/, _warroom/; phái 3 agent Sonnet (A backend lõi, B agent, C frontend). Chưa dùng lượt Gemini; chưa bật Docker.**
 
 **28/11 (A) — XONG, ĐÃ NHẢ (S00): dựng khung dự án + `_warroom/`. 0 LLM, 0 DB.**
