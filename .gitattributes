@@ -1,0 +1,5 @@
+# Giu LF cho file chay trong container Linux (script khoi tao Postgres, Dockerfile, nginx) — clone tren Windows khong bi doi CRLF
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+*.mako text eol=lf
