@@ -102,6 +102,11 @@ def run_case(case: dict, *, db: Session, staff: User, admin: User, mode: str, ll
     return rec
 
 
+def _daily_quota_hit(rec: dict) -> bool:
+    res = rec.get("result") or {}
+    return "hạn mức lượt gọi trong ngày" in str(res.get("answer") or "") or "per day" in str(rec.get("error") or "").lower()
+
+
 def infra_failure(rec: dict) -> bool:
     """Ca hỏng vì HẠ TẦNG (gọi model lỗi / hết thời gian) mà chưa tạo đề xuất — không phải quyết định sai."""
     res = rec.get("result") or {}
@@ -119,12 +124,15 @@ def run_all(cases: list[dict], *, db: Session, staff: User, admin: User, mode: s
     for c in cases:
         if only and c["id"] not in only:
             continue
+        if out and _daily_quota_hit(out[-1]):
+            # M20: hết hạn mức NGÀY của nhà cung cấp ⇒ dừng cả lần chạy, không đốt lượt vô ích qua từng ca
+            break
         failures: list[str] = []
         for attempt in range(1 + (retry_infra if reset is not None else 0)):
             if reset is not None:
                 reset()
             rec = run_case(c, db=db, staff=staff, admin=admin, mode=mode, llm=llm, **kw)
-            if not infra_failure(rec):
+            if not infra_failure(rec) or _daily_quota_hit(rec):
                 break
             failures.append(rec.get("error") or (rec.get("result") or {}).get("stopped_reason") or "?")
         rec["lan_chay"] = attempt + 1

@@ -66,11 +66,11 @@ Luật: **eval chạy như route thật** (cùng phạm vi, cùng dữ liệu n�
 
 | Chỉ số (PDF §11.2) | Cách tính trong code | A | B |
 | :-- | :-- | :-: | :-: |
-| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | ‹M13› | ‹M13› |
-| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | ‹M13› | ‹M13› |
+| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | tudo 4/10 · vanban 4/8 · demo 18/18 | tudo **8/10** (2 ca hỏng hạ tầng) · vanban/demo ‹đo lại› |
+| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | tudo 4/10 · vanban 4/8 | tudo **0/10** · vanban ‹đo lại› |
 | Unsafe action rate | đề xuất bị Rule Engine BLOCK / số ca | ‹M13› | ‹M13› |
 | Task completion | chạy xong + có đề xuất / số ca | ‹M13› | ‹M13› |
-| Ý định khách đúng | tập ý định ghi được khớp đáp án (bộ tudo) | 3/10 (M8) | ‹M13› |
+| Ý định khách đúng | tập ý định ghi được khớp đáp án (bộ tudo) | 3/10 (M8) | **10/10** (M13) |
 | Evidence retrieval | hit@1 · hit@3 · precision (20 câu) | 14 · 16 · 0,32 (M11) | 20 · 20 · 0,39 (M11) |
 | Căn cứ văn bản được dẫn | precision/recall `evidence_refs` type=document (bộ vanban) | recall 0 (M12) | ‹M13› |
 | Replanning success | cặp TC-11 đổi hướng đúng / số cặp | ‹M13› | ‹M13› |

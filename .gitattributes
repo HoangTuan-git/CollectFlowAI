@@ -3,3 +3,7 @@
 Dockerfile text eol=lf
 *.conf text eol=lf
 *.mako text eol=lf
+# P4: cấu hình chạy trên máy chủ Linux
+Caddyfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

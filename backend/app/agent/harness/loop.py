@@ -186,6 +186,10 @@ def run_agent(package: AgentPackage, messages: list[dict], ctx: RunContext, llm:
             fresh += 1
             result, step = call_tool(registry, call.name, call.arguments, ctx)
             emit(step)
+            if isinstance(result, dict) and result.get("error"):
+                # M18: lời gọi bị từ chối (vd chua_ra_van_ban) được GỌI LẠI y tham số sau khi đã làm bước còn thiếu —
+                # không tính là gọi trùng (trước đây bị bỏ qua ⇒ lượt chạy kết thúc không có đề xuất)
+                seen_calls.discard(key)
             content = _dumps(result)
             sources.append(content)
             work.append({"role": "tool", "tool_name": call.name, "content": content})

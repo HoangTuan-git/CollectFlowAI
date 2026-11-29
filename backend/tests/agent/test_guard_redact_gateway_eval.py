@@ -251,3 +251,43 @@ def test_reset_demo_keeps_llm_usage_for_daily_cap(seeded, staff):
     before = seeded.scalar(select(func.count()).select_from(LlmTaskLog))
     seed(seeded, "pw-test")
     assert seeded.scalar(select(func.count()).select_from(LlmTaskLog)) == before
+
+
+def test_gateway_overload_backs_off_longer(db):
+    """M19: 503 high demand ⇒ chờ 6 rồi 12 giây (lỗi tạm thời khác vẫn 2 rồi 5)."""
+    slept = []
+    cli = FakeClient(fail_times=2, error="503 UNAVAILABLE. This model is currently experiencing high demand.")
+    llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=cli, sleep=slept.append)
+    assert slept == [6.0, 12.0]
+    slept.clear()
+    llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=FakeClient(fail_times=1, error="connection reset"),
+                         sleep=slept.append)
+    assert slept == [2.0]
+
+
+def test_provider_daily_quota_fails_fast(db):
+    """M20: 429 'per day' (free tier 500/ngày) ⇒ không thử lại, báo rõ — trước đây chờ 65 giây × 2 mỗi lượt."""
+    slept = []
+    msg = ("429 RESOURCE_EXHAUSTED Quota exceeded for metric: generate_content_free_tier_requests, limit: 500 "
+           "Generate content requests per day limit exceeded. Please retry in 13h51m10s")
+    cli = FakeClient(fail_times=9, error=msg)
+    with pytest.raises(llm_gateway.ProviderDailyQuota):
+        llm_gateway.generate(db, None, [{"role": "user", "content": "x"}], [], client=cli, sleep=slept.append)
+    assert cli.n == 1 and slept == []
+
+
+def test_runner_stops_after_daily_quota(seeded, staff, admin):
+    from app.agent.eval import runner
+    from scripts.seed_demo import seed
+
+    class QuotaLLM:
+        n = 0
+
+        def chat(self, messages, tools, *, temperature=0.0):
+            QuotaLLM.n += 1
+            raise llm_gateway.ProviderDailyQuota("Khoá Gemini đã hết hạn mức lượt gọi trong ngày của nhà cung cấp; x")
+
+    cases = [{"id": f"Q{i}", "case": "CF-1006", "expect": {"type": "collect_remaining"}} for i in range(3)]
+    res = runner.run_all(cases, db=seeded, staff=staff, admin=admin, mode="llm", llm=QuotaLLM(),
+                         reset=lambda: seed(seeded, "pw-test"), retry_infra=1)
+    assert len(res) == 1 and QuotaLLM.n == 1                     # dừng ngay, không chạy lại, không sang ca sau

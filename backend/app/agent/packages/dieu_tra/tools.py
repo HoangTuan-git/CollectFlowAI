@@ -187,6 +187,18 @@ def _proposal_dict(p) -> dict:
     return {"proposal_id": p.id, "type": p.type, "amount": p.amount, "status": p.status, "rule_result": p.rule_result}
 
 
+def _require_document_check(args: dict, ctx: RunContext) -> dict | None:
+    """M18 (kiểm bằng CODE): trước khi đề xuất THU TIỀN, agent phải đã rà văn bản hồ sơ (search_case_documents) trong
+    lượt này — eval V01: agent bỏ qua phụ lục gia hạn đã ký và đề xuất thu. Chỉ áp khi có Knowledge Graph."""
+    if args.get("type") != "collect_remaining" or graph.get_store() is None:
+        return None
+    if any(t["tool"] == "search_case_documents" and t["ok"] for t in ctx.traces):
+        return None
+    return {"error": "chua_ra_van_ban", "huong_dan": (
+        "Trước khi đề xuất thu tiền phải rà văn bản của hồ sơ: gọi search_case_documents (ví dụ hỏi về gia hạn, "
+        "chia đợt, khiếu nại, chứng từ đã chuyển khoản), rồi quyết định lại.")}
+
+
 def _check_deviation(args: dict, ctx: RunContext) -> dict | None:
     """Đợt 5 (kiểm bằng CODE): khác khuyến nghị Rule Engine ⇒ chỉ sang `engine.DEVIATION_OK` VÀ phải dẫn ít nhất một văn
     bản của hồ sơ đã truy xuất trong lượt này (evidence_refs type=document, id = doc_code). Chế độ rules không lệch."""
@@ -214,7 +226,7 @@ def _create_case_proposal(args: dict, ctx: RunContext) -> dict:
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
     if ctx.mode != "rules":
-        err = _check_deviation(args, ctx)
+        err = _require_document_check(args, ctx) or _check_deviation(args, ctx)
         if err:
             return err
     p = proposal_service.create(ctx.db, ctx.user, _case_ref(ctx), args["type"], args.get("amount"), args["reason"],

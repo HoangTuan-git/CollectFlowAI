@@ -136,3 +136,16 @@ def test_runner_retries_infra_failure_once(seeded, staff, admin):
                          reset=lambda: seed(seeded, "pw-test"), retry_infra=1)
     assert res[0]["lan_chay"] == 2 and res[0]["loi_ha_tang"] == ["error"]
     assert metrics.aggregate(res)["ha_tang_chay_lai"] == 1
+
+
+def test_collect_requires_document_check_when_graph_exists(seeded, staff, kg):
+    """M18: có Knowledge Graph ⇒ đề xuất THU TIỀN bị từ chối nếu lượt này chưa gọi search_case_documents."""
+    cid = _cid(seeded, staff, "CF-1010")
+    out = _run(seeded, staff, "CF-1010", [
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=12_000_000, reason="Quá hạn")),
+        turn(call("search_case_documents", query="khách xin gia hạn chia đợt khiếu nại chứng từ")),
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=12_000_000, reason="Quá hạn")),
+        AssistantTurn(text="Xong.")])
+    tr = [t.output for t in agent_runs.get_run(seeded, staff, out["run_id"])["tool_traces"] if t.tool == "create_case_proposal"]
+    assert tr[0]["error"] == "chua_ra_van_ban" and tr[1].get("proposal_id")
+    assert out["result"]["recommended_action"]["type"] == "collect_remaining"

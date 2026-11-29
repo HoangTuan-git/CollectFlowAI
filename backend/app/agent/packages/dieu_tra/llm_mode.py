@@ -20,7 +20,8 @@ def run_llm(ctx: RunContext, package: AgentPackage, llm: LLMAdapter, question: s
     if res.stopped_reason == "error":
         answer = "Không gọi được mô hình ngôn ngữ nên chưa đủ bằng chứng để kết luận. Xem vết tool để biết các bước đã chạy."
         last = next((s for s in reversed(res.steps) if s.get("type") == "llm" and not s.get("ok")), None)
-        if last and "hết" in str(last.get("error") or "") and "lượt gọi mô hình" in str(last.get("error") or ""):
+        err_txt = str((last or {}).get("error") or "")
+        if last and "hết" in err_txt and ("lượt gọi mô hình" in err_txt or "hạn mức lượt gọi" in err_txt):
             answer = str(last["error"])   # P4: trần lượt/ngày của bản demo — nói đúng lý do
     result = result_mod.build_result(ctx, ToolRegistry(package.tools), answer=answer, from_proposal=True)
     result["stopped_reason"] = res.stopped_reason

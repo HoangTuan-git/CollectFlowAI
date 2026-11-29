@@ -18,7 +18,7 @@
 
 **30/11 (A, S02) — XONG, ĐÃ NHẢ (Đợt 6 UI, song song với eval Đợt 5): frontend/src (AgentWorkspace, Cases detail, Admin Policies/DataSources, api), build + khởi động lại container frontend. Không dùng Gemini, không ghi DB.**
 
-**30/11 (A, S02) — ĐANG GIỮ (eval B Đợt 5, chủ dự án duyệt): lượt Gemini (a) vanban trần 120 + (b) tudo trần 120 + demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ (không đụng Neo4j demo). Lần chạy lại trên image Đợt 4 đã DỪNG (bị thay bởi lần này).**
+**30/11 (A, S02) — XONG, ĐÃ NHẢ (M13; hết hạn mức NGÀY Gemini giữa bộ demo — M20) (eval B Đợt 5, chủ dự án duyệt): lượt Gemini (a) vanban trần 120 + (b) tudo trần 120 + demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ (không đụng Neo4j demo). Lần chạy lại trên image Đợt 4 đã DỪNG (bị thay bởi lần này).**
 
 **30/11 (A, S02) — XONG, ĐÃ NHẢ (Đợt 5 code, song song với lần chạy lại eval): backend agent (tools, prompt, result, eval runner/metrics, run_eval), rules/engine (hằng DEVIATION_OK), bộ ca mới, tests. KHÔNG dùng Gemini tới khi chủ dự án duyệt lượt cho eval Đợt 5.**
 

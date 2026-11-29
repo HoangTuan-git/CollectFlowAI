@@ -31,6 +31,10 @@ logger = logging.getLogger(__name__)
 
 HTTP_TIMEOUT_S = 60
 TRANSIENT_BACKOFF_S = (2.0, 5.0)   # thử lại tối đa 2 lần khi 429/503/mất kết nối
+# M19: 503 "high demand" của Gemini thường kéo dài vài giây–chục giây (eval 29–30/11 hỏng ~1/3 ca vì nó) ⇒ chờ lâu hơn,
+# tổng 18 giây vẫn nằm gọn trong hạn 80 giây của một lượt điều tra
+OVERLOAD_BACKOFF_S = (6.0, 12.0)
+_OVERLOAD_MARKERS = ("503", "unavailable", "overloaded", "high demand")
 _TRANSIENT_MARKERS = ("429", "500", "503", "504", "unavailable", "overloaded", "resource_exhausted", "timed out",
                       "timeout", "connection")
 _RATE_MARKERS = ("429", "resource_exhausted", "rate limit", "quota")
@@ -116,12 +120,15 @@ def _call_with_retry(call: Callable[[], Any], limiter: RateLimiter, rpm: int, sl
             low = msg.lower()
             if attempt >= len(TRANSIENT_BACKOFF_S) or not any(k in low for k in _TRANSIENT_MARKERS):
                 raise
+            if _is_rate_limited(low) and _is_daily_quota(msg):
+                raise ProviderDailyQuota("Khoá Gemini đã hết hạn mức lượt gọi trong ngày của nhà cung cấp; "
+                                         "dùng chế độ Quy tắc hoặc thử lại sau khi hạn mức đặt lại.") from exc
             if _is_rate_limited(low):
                 wait = _rate_limit_wait(msg)
                 logger.warning("llm_gateway: Gemini 429, chờ %.0f giây rồi thử lại (lần %d): %s", wait, attempt + 1,
                                _quota_hint(msg))
             else:
-                wait = TRANSIENT_BACKOFF_S[attempt]
+                wait = (OVERLOAD_BACKOFF_S if any(k in low for k in _OVERLOAD_MARKERS) else TRANSIENT_BACKOFF_S)[attempt]
             sleep(wait)
             attempt += 1
 
@@ -153,6 +160,16 @@ def _take_budget() -> None:
     if left <= 0:
         raise BudgetExceeded("Hết số lượt Gemini được phép (--toi-da-luot).")
     _budget["left"] = left - 1
+
+
+class ProviderDailyQuota(BudgetExceeded):
+    """Gemini báo hết hạn mức THEO NGÀY của khoá (vd free tier 500 lượt/ngày) — thử lại vô ích tới khi hạn mức đặt lại."""
+
+
+def _is_daily_quota(msg: str) -> bool:
+    """M20: 429 'requests per day' hoặc retryDelay tính bằng giờ ⇒ không thử lại (trước đây chờ 65 giây × 2 mỗi lượt)."""
+    low = msg.lower()
+    return "per day" in low or "perday" in low or bool(re.search(r"retry in \d+h", low))
 
 
 class DailyCapExceeded(BudgetExceeded):

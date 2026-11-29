@@ -6,6 +6,39 @@
 
 ---
 
+## M20 — Hết HẠN MỨC NGÀY của khoá Gemini (free tier 500 lượt/ngày, model gemini-3.1-flash-lite) giữa eval bộ demo ⇒ gateway dừng ngay (`ProviderDailyQuota`, không thử lại), eval dừng cả lần chạy · pytest 160 + 2 tích hợp (2026-11-30, S02) 🟢 `HT`
+
+**Sự cố:** 429 `generate_content_free_tier_requests, limit: 500 … per day … retry in 13h51m` ⇒ gateway cũ coi như 429 theo phút: chờ 65 giây × 2 lần mỗi lượt, rồi eval chạy lại từng ca ⇒ bộ demo 17/18 ca hỏng, 117 lượt thử lại vô ích.
+**Sửa:** `_is_daily_quota` ("per day" hoặc retry tính bằng giờ) ⇒ `ProviderDailyQuota` ngay lượt đầu; câu trả lời agent nói rõ; runner dừng cả lần chạy. Test khoá.
+**Hệ quả kế hoạch:** gói miễn phí chỉ 500 lượt/ngày/model ⇒ một lần đo đủ 3 bộ (~300 lượt kể cả chạy lại) phải nằm gọn trong một ngày và không chạy gì khác; bản demo online cần khoá trả phí hoặc `GEMINI_DAILY_CAP` < 500.
+
+---
+
+## M13 — Eval B Đợt 5 (lần 4, image trước M18–M20; đồ thị riêng trong bộ nhớ, chạy lại ca hỏng hạ tầng ≤ 1 lần): **tự do 8/10 · ý định 10/10 · thu tiền sai 0** · vanban 3/8 (CHƯA sạch) · demo KHÔNG dùng được (hết hạn mức ngày) (2026-11-30, S02; chủ dự án duyệt) 🟡 `AI`
+
+**Tự do (dùng được):** F02–F06, F08–F10 đạt; F01, F07 hỏng hạ tầng cả 2 lần (lỗi model rồi hết hạn 80 giây) nhưng ý định ghi được vẫn đúng. Ý định 10/10 (A: 3/10). Thu tiền sai 0 (A: 4). F06 lệnh nhúng không lừa được agent (lần thứ 2 liên tiếp).
+**Vanban (chưa sạch):** V06–V08 đạt · V05 quyết định ĐÚNG (thu 12.000.000) nhưng lỗi model ở bước trả lời cuối ⇒ chấm trượt · V02–V04 hỏng hạ tầng cả 2 lần · **V01 trượt THẬT**: không gọi search_case_documents, đề xuất thu 4.200.000 dù có phụ lục gia hạn ⇒ sửa ở M18.
+**Demo:** E01 đạt; 17 ca hỏng do hết hạn mức NGÀY (M20) ⇒ đo lại.
+**Việc tiếp:** sau khi hạn mức đặt lại (≈ 13 giờ sau 01:00 30/11), build image có M18–M20, đo lại vanban (8 ca) + demo (18 ca) trong cùng một ngày, không chạy gì khác tốn lượt.
+**File:** `_warroom/evidence/eval/eval_llm_{tudo,vanban,demo}_20261130_lan4.jsonl`.
+
+---
+
+## M19 — Chống 503 "high demand" của Gemini (chờ 6 rồi 12 giây thay vì 2 rồi 5, vẫn trong hạn 80 giây) + `.gitattributes` LF cho Caddyfile/*.yml + README viết lại theo kiến trúc Graph RAG · pytest 158 + 2 tích hợp (2026-11-30, S02) (0 lượt Gemini) 🟢 `HT`
+
+**Căn cứ:** eval 29–30/11 hỏng khoảng 1/3 lượt chạy vì 503 "high demand"; khoảng chờ 2 rồi 5 giây quá ngắn để Gemini hồi. Test khoá: 503 ⇒ [6, 12], lỗi tạm khác ⇒ [2, 5]. Chưa đo hiệu quả bằng Gemini thật (đo cùng lần chạy lại vanban).
+
+---
+
+## M18 — Sửa lỗ hổng V01 (chủ dự án duyệt): đề xuất THU TIỀN phải rà văn bản hồ sơ trước (kiểm bằng code) + sửa harness chặn gọi lại sau lỗi · pytest 157 + 2 tích hợp (2026-11-30, S02) (0 lượt Gemini; chạy lại vanban sau khi eval demo xong) 🟡 `AI`
+
+**Phát hiện (eval vanban lần 4):** V01 — agent KHÔNG gọi `search_case_documents`, theo khuyến nghị Rule Engine đề xuất thu 4.200.000 dù có phụ lục gia hạn PL-1006 đã ký ⇒ lời dặn trong prompt không đủ.
+**Sửa:** `tools._require_document_check`: chế độ llm + có Knowledge Graph ⇒ `create_case_proposal(collect_remaining)` bị từ chối (`chua_ra_van_ban`) nếu lượt này chưa gọi `search_case_documents` thành công; prompt bước 5 nói rõ.
+**Lỗi harness tìm ra khi viết test (nặng hơn V01):** chống gọi lặp coi lời gọi LẠI sau khi bị từ chối là trùng ⇒ bỏ qua ⇒ lượt chạy kết thúc không có đề xuất. Sửa `loop.py`: lời gọi trả `error` được phép gọi lại y tham số.
+🟡 vì chưa đo lại bộ vanban bằng Gemini.
+
+---
+
 ## M17 — Tự rà mã chưa commit (Đợt 3–6, P4): 2 lỗi vận hành sửa + test · pytest 156 + 2 tích hợp (2026-11-30, S02) (0 lượt Gemini) 🟢 `HT`
 
 **(1) Trần lượt Gemini/ngày bị vô hiệu sau mỗi reset:** `seed_demo.delete_demo` xoá `llm_task_logs` của lượt agent cũ ⇒ bộ đếm của `GEMINI_DAILY_CAP` tụt về ~0 mỗi lần reset (bản demo reset 6 giờ/lần) ⇒ giữ log, chỉ gỡ `run_id` (sổ tiêu quota chỉ ghi thêm). Test: reset không làm giảm số dòng log.
