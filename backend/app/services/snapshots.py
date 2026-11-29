@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.config import get_as_of
 from app.models import (Adjustment, Agreement, CustomerResponse, DebtCase, Dispute, Invoice, Payment,
                         PaymentRequest)
-from app.rules.engine import AgreementRow, Evaluation, PaymentRow, Snapshot, evaluate
+from app.rules.engine import INTENTS, AgreementRow, Evaluation, PaymentRow, Snapshot, evaluate
 from app.services.errors import NotFound
 
 
@@ -28,10 +28,13 @@ def build_snapshot(db: Session, invoice_id: str, as_of: date | None = None) -> S
     latest = db.scalar(select(CustomerResponse).join(DebtCase, DebtCase.id == CustomerResponse.case_id)
                        .where(DebtCase.invoice_id == invoice_id)
                        .order_by(CustomerResponse.received_at.desc(), CustomerResponse.id.desc()).limit(1))
-    claims = bool(latest and latest.claims_paid)
+    # D14: ý định rút từ văn bản (agent/keyword/staff) của CHÍNH phản hồi gần nhất; cờ staff `claims_paid` giữ nguyên.
+    intents = set((latest.intents or []) if latest else [])
+    claims = bool(latest and (latest.claims_paid or "claims_paid" in intents))
     if claims and any(p.status == "SUCCESS" and p.verified_at is not None and p.verified_at >= latest.received_at
                       for p in payments):
         claims = False
+        intents.discard("claims_paid")   # đã có giao dịch xác minh sau lời khai ⇒ lời khai không còn ý nghĩa
 
     return Snapshot(
         invoice_amount=inv.amount, due_date=inv.due_date,
@@ -40,6 +43,7 @@ def build_snapshot(db: Session, invoice_id: str, as_of: date | None = None) -> S
         agreements=[AgreementRow(a.type, a.status, a.new_due_date) for a in agreements],
         open_disputes=int(open_disputes), open_payment_requests=int(open_reqs),
         customer_claims_paid=claims, as_of=as_of or get_as_of(),
+        customer_intents=frozenset(i for i in intents if i in INTENTS),
     )
 
 

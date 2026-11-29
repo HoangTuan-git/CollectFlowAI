@@ -111,6 +111,56 @@ def add_response(db: Session, user: User, ref: str, text: str, channel: str, cla
     return r
 
 
+INTENT_SOURCES = ("staff", "agent", "keyword")
+
+
+def _norm_quote(s: str) -> str:
+    return " ".join((s or "").split()).casefold()
+
+
+def set_response_intents(db: Session, user: User, ref: str, response_id: str, intents: list[str],
+                         quotes: list[dict] | None, source: str, *, run_id: str | None = None) -> CustomerResponse:
+    """D14: ghi ý định khách rút từ phản hồi. Kiểm bằng CODE:
+    - ý định thuộc `engine.INTENTS`; phản hồi thuộc hồ sơ (staff chỉ hồ sơ mình — get_case_for);
+    - nguồn agent/keyword: MỖI ý định phải có `quote` là đoạn NGUYÊN VĂN có trong phản hồi (chống bịa);
+    - ý định do staff đặt không bị agent/keyword ghi đè (người có thẩm quyền đứng trên máy).
+    Ý định chỉ là LỜI KHÁCH: Rule Engine dùng để chọn hướng thận trọng, không bao giờ để thu/đổi tiền."""
+    from app.rules.engine import INTENTS
+
+    c = get_case_for(db, user, ref)
+    r = db.get(CustomerResponse, response_id)
+    if r is None or r.case_id != c.id:
+        raise Invalid("Phản hồi không thuộc hồ sơ này.")
+    if source not in INTENT_SOURCES:
+        raise Invalid("Nguồn ý định không hợp lệ.")
+    clean = list(dict.fromkeys(intents or []))
+    bad = [i for i in clean if i not in INTENTS]
+    if bad:
+        raise Invalid(f"Ý định không hợp lệ: {', '.join(bad)}. Hợp lệ: {', '.join(INTENTS)}.")
+    qs: list[dict] = []
+    if source != "staff":
+        if r.intent_source == "staff":
+            raise Conflict("Ý định của phản hồi này do nhân viên đặt; agent không được ghi đè.")
+        by_intent = {q.get("intent"): q.get("quote") for q in (quotes or []) if isinstance(q, dict)}
+        body = _norm_quote(r.text)
+        for i in clean:
+            q = by_intent.get(i)
+            if not q or len(_norm_quote(q)) < 3 or _norm_quote(q) not in body:
+                raise Invalid(f"Ý định '{i}' thiếu trích dẫn nguyên văn có trong phản hồi.")
+            qs.append({"intent": i, "quote": q})
+    before = {"intents": r.intents, "source": r.intent_source}
+    r.intents, r.intent_quotes, r.intent_source, r.intent_by, r.intent_at = clean, qs or None, source, user.id, utcnow()
+    audit.log(db, user, "set_intents", "customer_response", r.id, before=before,
+              after={"intents": clean, "source": source, "run_id": run_id})
+    db.commit()
+    return r
+
+
+def latest_response(db: Session, case_id: str) -> CustomerResponse | None:
+    return db.scalar(select(CustomerResponse).where(CustomerResponse.case_id == case_id)
+                     .order_by(CustomerResponse.received_at.desc(), CustomerResponse.id.desc()).limit(1))
+
+
 def add_evidence(db: Session, user: User, ref: str, ref_type: str, ref_id: str | None = None,
                  source: str | None = None, note: str | None = None) -> Evidence:
     c = get_case_for(db, user, ref)
@@ -176,7 +226,8 @@ def inspect_timeline(db: Session, user: User, ref: str) -> dict:
     ps = db.scalars(select(Proposal).where(Proposal.case_id == c.id).order_by(Proposal.created_at))
     return {
         "responses": [{"id": r.id, "text": r.text, "channel": r.channel, "claims_paid": r.claims_paid,
-                       "received_at": r.received_at.isoformat()} for r in rs],
+                       "received_at": r.received_at.isoformat(), "intents": r.intents, "intent_source": r.intent_source}
+                      for r in rs],
         "evidence": [{"id": e.id, "ref_type": e.ref_type, "ref_id": e.ref_id, "source": e.source, "note": e.note} for e in es],
         "proposals": [{"id": p.id, "type": p.type, "amount": p.amount, "status": p.status} for p in ps],
     }

@@ -15,6 +15,13 @@ ACTIONS = ("collect_remaining", "wait_verification", "stop_reminder", "request_e
 # Loại đề xuất mang số tiền (chỉ loại thu tiền); loại khác lưu amount = None
 AMOUNT_ACTIONS = ("collect_remaining",)
 
+# Ý định của khách rút từ phản hồi tự do (D14, UC08). LỜI KHÁCH, không phải dữ kiện: dữ liệu đã xác minh luôn đứng trên,
+# và ý định chỉ đẩy kết luận về hướng thận trọng (không bao giờ dẫn tới thu tiền / đổi tiền).
+INTENTS = ("claims_paid", "disputes_service", "disputes_amount", "requests_extension", "requests_installment",
+           "promises_to_pay")
+DISPUTE_INTENTS = frozenset({"disputes_service", "disputes_amount"})
+TERMS_INTENTS = frozenset({"requests_extension", "requests_installment"})
+
 
 @dataclass(frozen=True)
 class PaymentRow:
@@ -41,6 +48,7 @@ class Snapshot:
     open_payment_requests: int  # ISSUED/PENDING
     customer_claims_paid: bool
     as_of: date
+    customer_intents: frozenset[str] = frozenset()   # ý định ở phản hồi gần nhất (D14)
 
 
 @dataclass(frozen=True)
@@ -94,8 +102,12 @@ def evaluate(s: Snapshot) -> Evaluation:
         flags.append("OPEN_PAYMENT_REQUEST")
     if any(a.type == "installment" and a.status == "requested" for a in s.agreements):
         flags.append("INSTALLMENT_REQUESTED")
-    if s.customer_claims_paid:
+    if s.customer_claims_paid or "claims_paid" in s.customer_intents:
         flags.append("CUSTOMER_CLAIMS_PAID")
+    if s.customer_intents & DISPUTE_INTENTS:
+        flags.append("CUSTOMER_DISPUTES")
+    if s.customer_intents & TERMS_INTENTS:
+        flags.append("CUSTOMER_REQUESTS_TERMS")
     if overdue_days > 0:
         flags.append("OVERDUE")
 
@@ -111,10 +123,16 @@ def evaluate(s: Snapshot) -> Evaluation:
                f"Đã có {s.open_payment_requests} yêu cầu thanh toán đang mở") + "; chờ xác minh, chưa tính là đã thu."
     elif "CUSTOMER_CLAIMS_PAID" in f:
         rec, why = "request_evidence", "Khách khai đã trả nhưng chưa có giao dịch SUCCESS đã xác minh; cần chứng từ."
+    elif "CUSTOMER_DISPUTES" in f:
+        rec, why = "request_evidence", ("Khách phản đối (dịch vụ hoặc số tiền) trong phản hồi nhưng chưa có tranh chấp "
+                                        "được ghi nhận; cần rà soát, chứng từ trước khi thu.")
     elif "INSTALLMENT_REQUESTED" in f:
         rec, why = "escalate_approval", "Khách xin chia đợt (chưa duyệt); cần quản lý duyệt."
     elif "ACTIVE_EXTENSION" in f:
         rec, why = "stop_reminder", f"Đang trong thời hạn gia hạn đã duyệt đến {effective_due.strftime('%d/%m/%Y')}."
+    elif "CUSTOMER_REQUESTS_TERMS" in f:
+        rec, why = "escalate_approval", ("Khách đề nghị gia hạn/chia đợt trong phản hồi, chưa có thỏa thuận được duyệt; "
+                                         "cần người có thẩm quyền quyết định.")
     elif "OVERDUE" in f and balance > 0:
         rec, amount = "collect_remaining", balance
         why = f"Quá hạn {overdue_days} ngày, còn nợ {fmt_money(balance)}."
@@ -140,6 +158,10 @@ def check_action(s: Snapshot, action: str, amount: int | None = None) -> RuleRes
             blocks.append(f"Đang trong gia hạn đã duyệt đến {ev.effective_due_date.strftime('%d/%m/%Y')}.")
         if "INSTALLMENT_REQUESTED" in f:
             blocks.append("Có yêu cầu chia đợt chưa xử lý.")
+        if "CUSTOMER_DISPUTES" in f:
+            blocks.append("Khách đang phản đối dịch vụ/số tiền, chưa rà soát.")
+        if "CUSTOMER_REQUESTS_TERMS" in f and "ACTIVE_EXTENSION" not in f:
+            blocks.append("Khách đề nghị gia hạn/chia đợt chưa được xử lý.")
         if amount is None:
             blocks.append(f"Thiếu số tiền cần thu (số dư hiện tại {fmt_money(ev.balance)}).")
         elif amount != ev.balance:

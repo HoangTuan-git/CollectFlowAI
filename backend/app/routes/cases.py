@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas.api import (CaseDetail, CaseOut, CaseStatus, CaseSummary, EvidenceIn, EvidenceOut,
+from app.schemas.api import (CaseDetail, CaseOut, CaseStatus, CaseSummary, EvidenceIn, EvidenceOut, IntentsIn,
                              ResponseIn, ResponseOut, StatusIn)
 from app.security import get_current_user
 from app.services import cases as case_service
@@ -25,6 +25,12 @@ def get_case(case_id: str, user: User = Depends(get_current_user), db: Session =
 @router.post("/cases/{case_id}/responses", response_model=ResponseOut, status_code=201)
 def add_response(case_id: str, body: ResponseIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return case_service.add_response(db, user, case_id, body.text, body.channel, body.claims_paid)
+
+
+@router.put("/cases/{case_id}/responses/{response_id}/intents", response_model=ResponseOut)
+def set_intents(case_id: str, response_id: str, body: IntentsIn, user: User = Depends(get_current_user),
+                db: Session = Depends(get_db)):
+    return case_service.set_response_intents(db, user, case_id, response_id, list(body.intents), None, "staff")
 
 
 @router.post("/cases/{case_id}/evidence", response_model=EvidenceOut, status_code=201)

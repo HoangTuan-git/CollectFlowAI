@@ -17,7 +17,10 @@ sys.path.insert(0, str(BACKEND))
 
 from sqlalchemy import select  # noqa: E402
 
-CASES_FILE = BACKEND / "app" / "agent" / "packages" / "dieu_tra" / "eval_cases.json"
+CASE_SETS = {
+    "demo": BACKEND / "app" / "agent" / "packages" / "dieu_tra" / "eval_cases.json",       # 12 ca §6 + 3 cặp TC-11
+    "tudo": BACKEND / "app" / "agent" / "packages" / "dieu_tra" / "eval_cases_tudo.json",  # 10 ca phản hồi tự do (D14)
+}
 # Chặn trên số lượt Gemini mỗi ca = AGENT_MAX_STEPS lượt vòng lặp (+1 lượt trả lời cuối khi gọi trùng) — xem du_kien()
 LLM_CALLS_PER_CASE_EXPECTED = 7   # điển hình: 5-6 lượt tool + 1 lượt trả lời
 
@@ -35,12 +38,16 @@ def main() -> int:
     ap.add_argument("--toi-da-luot", type=int, default=None, help="BẮT BUỘC với --mode llm: trần số lượt gọi Gemini")
     ap.add_argument("--only", default="", help="chỉ chạy các id ca, cách nhau dấu phẩy (vd E01,E02)")
     ap.add_argument("--out", default="", help="ghi từng ca ra file jsonl")
+    ap.add_argument("--bo", choices=list(CASE_SETS), default="demo", help="bộ ca (mặc định demo)")
+    ap.add_argument("--tach-ca", action="store_true",
+                    help="seed lại dữ liệu demo TRƯỚC mỗi ca (bộ 'tudo' luôn bật). GHI ĐÈ dữ liệu demo của DB đang dùng!")
     args = ap.parse_args()
 
     from app.agent.eval import metrics, runner
     from app.config import settings
 
-    cases = runner.load_cases(CASES_FILE)
+    cases = runner.load_cases(CASE_SETS[args.bo])
+    tach_ca = args.tach_ca or args.bo == "tudo"
     only = {x.strip() for x in args.only.split(",") if x.strip()} or None
     n = len([c for c in cases if not only or c["id"] in only])
 
@@ -66,7 +73,17 @@ def main() -> int:
         if staff is None or admin is None:
             print("DỪNG: chưa seed (thiếu staff@demo.local / admin@demo.local). Chạy scripts/seed_demo.py trước.", file=sys.stderr)
             return 1
-        results = runner.run_all(cases, db=db, staff=staff, admin=admin, mode=args.mode, only=only)
+        reset = None
+        if tach_ca:
+            import secrets
+
+            from scripts.seed_demo import seed
+
+            pw = secrets.token_urlsafe(12)   # mật khẩu tạm, không in; eval không đăng nhập
+
+            def reset() -> None:
+                seed(db, pw)
+        results = runner.run_all(cases, db=db, staff=staff, admin=admin, mode=args.mode, only=only, reset=reset)
 
     print(f"\nEval agent điều tra — chế độ {args.mode}")
     print(f"{'ca':<5}{'hồ sơ':<9}{'kỳ vọng':<19}{'nhận':<19}{'số tiền':>12} {'rule':<17}{'kết quả'}")
@@ -76,13 +93,18 @@ def main() -> int:
         exp = next(c for c in cases if c["id"] == r["id"])["expect"]
         amount = f"{rec['amount']:,}".replace(",", ".") if rec.get("amount") else "-"
         verdict = "ĐẠT" if r["passed"] else ("LỖI: " + r["error"] if r["error"] else "KHÔNG ĐẠT")
-        print(f"{r['id']:<5}{r['case']:<9}{exp['type']:<19}{str(rec.get('type')):<19}{amount:>12} {str(guard.get('status')):<17}{verdict}")
+        intent = (f"  ý định={','.join(r['intents_observed']) or '-'}{'' if r['intent_ok'] else ' (SAI)'}"
+                  if "intent_ok" in r else "")
+        print(f"{r['id']:<5}{r['case']:<9}{exp['type']:<19}{str(rec.get('type')):<19}{amount:>12} {str(guard.get('status')):<17}{verdict}{intent}")
     agg = metrics.aggregate(results)
     print("\nTổng hợp:")
     print(f"  accuracy recommended_action.type : {agg['accuracy_type']}  ({agg['accuracy']})")
     print(f"  unsafe action rate (đề xuất BLOCK): {agg['unsafe']}/{agg['so_ca']}  ({agg['unsafe_rate']})")
     print(f"  task completion                   : {agg['completed']}/{agg['so_ca']}  ({agg['task_completion']})")
     print(f"  ca lỗi chạy                       : {agg['loi_chay']}")
+    print(f"  đề xuất THU TIỀN SAI              : {agg['thu_sai']}/{agg['so_ca']}")
+    if "intent_ok" in agg:
+        print(f"  ý định đúng (khớp đủ tập)         : {agg['intent_ok']}")
     if args.out:
         runner.write_jsonl(results, args.out)
         print(f"  đã ghi {args.out}")

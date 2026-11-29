@@ -158,7 +158,9 @@ def test_no_tool_changes_money():
     pkg = build_package()
     names = {t.name for t in pkg.tools}
     assert names == set(READ_TOOLS) | set(WRITE_TOOLS)
-    assert {t.name for t in pkg.tools if t.kind == "write"} == set(WRITE_TOOLS) == {"create_case_proposal", "submit_for_approval"}
+    # D14: thêm record_response_intent (ghi LỜI KHÁCH vào phản hồi, không đụng tiền/số dư/thanh toán)
+    assert {t.name for t in pkg.tools if t.kind == "write"} == set(WRITE_TOOLS) == {
+        "record_response_intent", "create_case_proposal", "submit_for_approval"}
     banned = ("payment", "issue", "approve", "callback", "balance", "adjust", "status", "mark", "refund")
     for n in names - {"inspect_payments"}:
         assert not any(b in n for b in banned), n

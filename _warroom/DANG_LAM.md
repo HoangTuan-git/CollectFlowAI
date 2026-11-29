@@ -12,6 +12,10 @@
 
 ## Phiên A — điều phối chính
 
+**29/11 (A, S02) — ĐANG GIỮ (eval B + migrate 0003): lượt Gemini (a) tudo trần 140 + (b) demo trần 250 — chủ dự án duyệt; build + khởi động lại container backend (alembic 0003 trên collectflow_db); eval chạy SQLite tạm trong container dùng một lần.**
+
+**29/11 (A, S02) — XONG, ĐÃ NHẢ (M8; 0 lượt Gemini; Postgres demo ở 0002 + seed lại; container backend chạy image 2a) (migrate + 2b): GHI DB collectflow_db (alembic 0002 + seed lại); khởi động lại container backend; file backend (rules/engine, snapshots, agent dieu_tra, services cases, eval), tests. Lượt Gemini 2b: ước ≤ 40 (chờ báo trước khi chạy eval).**
+
 **29/11 (A, S02) — XONG, ĐÃ NHẢ phần 2a (M7; 14 lượt Gemini; image backend đã build nhưng container đang chạy vẫn image cũ; Postgres demo KHÔNG đụng) (Đợt 2): backend (models, alembic migration mới, services documents/chunks/embeddings, llm_gateway.embed, policies, cases.add_response, snapshots, agent dieu_tra, seed), data/documents/, tests. Migration chỉ chạy trên SQLite test/tạm — KHÔNG đụng Postgres demo khi chưa hỏi. Lượt Gemini: ≤ 15 (kiểm embed thật + vài ca).**
 
 **29/11 (A, S02) — XONG, ĐÃ NHẢ (M6; 5 lượt Gemini; container backend đã build lại và đang chạy) (Đợt 0 / T2): file `backend/app/agent/packages/dieu_tra/tools.py`, `backend/app/services/llm_gateway.py` (+ test liên quan); lượt Gemini ≤ 10 (kiểm chứng 1 ca, DB SQLite tạm trong container, không đụng Postgres demo); build lại + khởi động lại container `backend` (Postgres giữ nguyên).**

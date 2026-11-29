@@ -183,6 +183,16 @@ class ResponseOut(ORM):
     channel: str
     received_at: datetime
     claims_paid: bool
+    intents: list[str] | None = None
+    intent_quotes: list[dict] | None = None
+    intent_source: str | None = None
+    intent_at: datetime | None = None
+
+
+class IntentsIn(BaseModel):
+    """Staff đặt/sửa ý định của một phản hồi (D14). Ghi đè ý định do agent/từ khoá rút; agent không ghi đè lại."""
+    intents: list[Literal["claims_paid", "disputes_service", "disputes_amount", "requests_extension",
+                          "requests_installment", "promises_to_pay"]]
 
 
 class EvidenceIn(BaseModel):

@@ -30,7 +30,7 @@
 **Bước kế tiếp (kế hoạch S02):**
 0. ~~Đợt 0 (T2)~~ ✅ M6 (82 test; Gemini E04 đạt; chưa commit).
 1. ~~Đợt 1~~ ✅ thiết kế `docs/07` §8, duyệt (D13).
-2. Đợt 2: **2a ✅ M7** (tài liệu/đoạn/embedding/kho văn bản; 103 test; chưa commit) · **2b T1 UC08 phản hồi tự do: chờ chủ dự án chốt thiết kế ý định khách ↔ Rule Engine.** Migration 0002 chưa chạy trên Postgres demo (chờ duyệt).
+2. Đợt 2: **2a ✅ M7** (tài liệu/đoạn/embedding/kho văn bản; 103 test; chưa commit) · **2b 🟡 M8** (D14 phương án A; code + baseline A xong: A = 4/10 trên bộ tự do; **chờ duyệt lượt Gemini để đo B**; migration 0003 chưa chạy Postgres demo; chưa commit). Postgres demo đã ở 0002 + seed lại (20 tài liệu, chưa embed).
 3. Đợt 3–4: tầng đồ thị Neo4j + truy xuất lai + trích dẫn.
 4. Đợt 5: so A (luật + từ khoá) với B (Agent + Graph RAG) đủ chỉ số PDF 11.2. Đợt 6: UI đồ thị/trích dẫn, P4.
 
@@ -53,6 +53,8 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **29/11 (S02, tiếp 4):** D14 (T1 phương án A). Commit `78b6b5e` (2a). Postgres demo migrate 0001→0002 + seed lại. Đợt 2b ⇒ M8: Rule Engine nhận ý định khách, tool `record_response_intent`, baseline từ khoá, route staff sửa ý định, bộ 10 ca tự do; 123 test; A = 4/10. Chờ duyệt lượt Gemini cho B.
 
 - **29/11 (S02, tiếp 3):** commit `12c9138` (thiết kế, D13). Đợt 2a ⇒ M7: migration 0002, `app/rag/`, services documents/chunks, `llm_gateway.embed`, route /documents, seed 20 tài liệu/117 đoạn, embed Gemini thật đạt. Tìm ra: gói miễn phí embedding tính theo chuỗi ⇒ sửa limiter. 14 lượt Gemini. Hỏi chủ dự án: thiết kế T1 + migrate Postgres demo.
 

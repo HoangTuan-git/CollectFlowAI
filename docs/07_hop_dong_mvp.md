@@ -99,6 +99,8 @@ def check_approval(s: Snapshot, action, amount, approver_role, approver_limit) -
 | 7 | OVERDUE, balance > 0 | `collect_remaining` (amount = balance) | TC-01, TC-05 |
 | 8 | còn lại | `stop_reminder` | |
 
+**(S02, D14) Ý định khách** — `Snapshot.customer_intents` (của phản hồi GẦN NHẤT; `engine.INTENTS` = claims_paid, disputes_service, disputes_amount, requests_extension, requests_installment, promises_to_pay). Cờ mới: `CUSTOMER_CLAIMS_PAID` (cờ staff **hoặc** ý định claims_paid), `CUSTOMER_DISPUTES` (disputes_*), `CUSTOMER_REQUESTS_TERMS` (requests_*). Bảng ưu tiên chèn: **4b** CUSTOMER_DISPUTES ⇒ `request_evidence` (sau #4) · **6b** CUSTOMER_REQUESTS_TERMS ⇒ `escalate_approval` (sau #6, nên gia hạn đã duyệt vẫn thắng). `collect_remaining` thêm BLOCK khi CUSTOMER_DISPUTES, hoặc CUSTOMER_REQUESTS_TERMS mà không có gia hạn hiệu lực. Dữ liệu đã xác minh (#1–#3) luôn đứng trước lời khách; giao dịch SUCCESS xác minh SAU lời khai xoá claims_paid. promises_to_pay không đổi kết luận.
+
 `check_action`:
 - `collect_remaining`: BLOCK nếu PAID_IN_FULL / OPEN_DISPUTE / PENDING_PAYMENT / OPEN_PAYMENT_REQUEST / ACTIVE_EXTENSION / INSTALLMENT_REQUESTED; BLOCK nếu amount ≠ balance; ngược lại PASS.
 - `wait_verification`: PASS nếu PENDING_PAYMENT hoặc OPEN_PAYMENT_REQUEST hoặc CUSTOMER_CLAIMS_PAID, ngược lại BLOCK.
@@ -148,6 +150,7 @@ Chép từ NexisHire (đã có trong `app/agent/harness`, `app/agent/eval`, `app
 | `retrieve_policy(query, as_of?)` | services.policies.search | ≤ 3 đoạn: {doc_code, version, section, text}; CHỈ version approved và effective_from ≤ as_of < effective_to; không có ⇒ `{"results": [], "ly_do": "khong_co_dieu_khoan_hieu_luc"}` (TC-12). Tìm bằng từ khoá (đếm từ trùng, bỏ dấu) |
 | `query_case_graph(case_id)` | services.graph (KG-lite từ quan hệ SQL) | nút/cạnh customer–contract–invoice–payment–case–evidence |
 | `check_rules(case_id, action?, amount?)` | rules.engine qua services | evaluation + (nếu có action) RuleResult |
+| `record_response_intent(response_id, intents, quotes)` *(S02, D14)* | services.cases.set_response_intents | chỉ phản hồi GẦN NHẤT; mỗi ý định kèm trích NGUYÊN VĂN (code kiểm); không ghi đè ý định do staff đặt; nguồn `agent` (llm) / `keyword` (rules) |
 | `create_case_proposal(case_id, type, amount?, reason, evidence_refs)` | services.proposals.create | proposal DRAFT + rule_result |
 | `submit_for_approval(proposal_id)` | services.proposals.submit | |
 KHÔNG có tool tạo payment request, sửa số dư, đổi trạng thái payment.
@@ -274,3 +277,10 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
 - Tách đoạn: duyệt tài liệu, duyệt bản chính sách, ghi phản hồi khách ⇒ đoạn active ngay; thu hồi ⇒ `active = false`. **Không gọi Gemini lúc đó**: embed bằng `scripts/embed_pending.py --toi-da-luot N` (sau này worker Đợt 3) ⇒ seed/test/duyệt không tốn lượt ẩn, thiếu khoá vẫn chạy.
 - Giới hạn embedding tính **theo số chuỗi/phút** (`GEMINI_EMBED_RPM`, mặc định 90), lô ≤ min(100, quỹ): gói miễn phí tính mỗi chuỗi trong lô là một request (M7: lô 100 ⇒ 429).
 - Seed: 12 hợp đồng dựng từ `data/documents/hop_dong_mau.md` + 8 chứng từ theo `manifest.csv`, đi qua `documents.upload/approve`; tổng 20 tài liệu, 117 đoạn active (21 đoạn chính sách, 4 thuộc bản v0 thu hồi ⇒ không active). Nội dung khớp dữ liệu có cấu trúc ⇒ 12 ca §6 giữ nguyên kỳ vọng.
+
+### 8.11 Hiện thực Đợt 2b — T1/UC08 phản hồi tự do (S02, D14, M8)
+- Migration `0003`: `customer_responses.{intents, intent_quotes, intent_source, intent_by, intent_at}`.
+- Route `PUT /cases/{id}/responses/{rid}/intents` {intents} (staff/admin của hồ sơ) ⇒ nguồn `staff`, khoá không cho agent/keyword ghi đè. `ResponseOut` + `inspect_timeline` trả thêm ý định.
+- Chế độ `rules` (baseline A): sau `inspect_timeline`, rút ý định phản hồi gần nhất bằng `intent_keywords.classify` (cụm từ cố định, bỏ dấu, KHÔNG xử lý phủ định — cố ý, không vá cho thắng/thua eval) rồi ghi qua CÙNG tool ⇒ trace A/B đối xứng. Chế độ `llm`: lời dặn bước 2b + mô tả tool.
+- Eval: bộ `eval_cases_tudo.json` (10 ca: 6 `kho` + 4 `doi_chung`), `run_eval.py --bo tudo` (seed lại trước mỗi ca), chỉ số mới `ý định đúng` và `đề xuất THU TIỀN SAI` (collect_remaining khi đáp án không phải thu — Rule Engine không chặn được nếu đọc sai ý định).
+- Cờ staff `claims_paid` giữ nguyên (tương thích); bộ ca demo 18 không đổi kỳ vọng.

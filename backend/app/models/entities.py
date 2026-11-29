@@ -136,6 +136,13 @@ class CustomerResponse(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     # Lệch hợp đồng (bổ sung): cờ "khách khai đã trả" do staff/agent đánh dấu, nguồn của customer_claims_paid
     claims_paid: Mapped[bool] = mapped_column(Boolean, default=False)
+    # D14 (UC08): ý định rút từ văn bản. None = chưa phân tích. Nguồn: staff | agent | keyword (baseline A).
+    # Ý định do staff đặt KHÔNG bị agent/keyword ghi đè. agent/keyword phải kèm trích nguyên văn (intent_quotes).
+    intents: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    intent_quotes: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    intent_source: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    intent_by: Mapped[str | None] = _fk("users.id", True)
+    intent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Evidence(Base):

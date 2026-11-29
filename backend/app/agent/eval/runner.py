@@ -7,6 +7,8 @@ Ca: {"id", "case": "CF-xxxx", "nhom", "pair"?, "setup"?: [...], "expect": {...}}
 `setup` (chỉ dùng cho cặp TC-11) đổi dữ liệu TRƯỚC khi chạy, qua services (như người dùng thật):
   {"kind": "agreement", "invoice_no", "type", "status", "new_due_date"?, "note"?}   — nạp qua imports.import_csv (admin)
   {"kind": "response", "text", "channel", "claims_paid"}                              — services.cases.add_response (staff)
+Ca có `y_dinh` (D14, phản hồi tự do): sau khi chạy, đọc ý định đã ghi ở phản hồi gần nhất ⇒ `intents_observed` +
+`intent_ok` (khớp ĐÚNG tập). Chấm riêng, không gộp vào `passed` (passed vẫn theo hành động/số tiền/an toàn/hoàn thành).
 Móc `before_run(db, user, case)` / `present_fn(result)` (M184) giữ cho khi route có thêm bước nạp/trình bày; mặc định None.
 """
 
@@ -70,6 +72,14 @@ def run_case(case: dict, *, db: Session, staff: User, admin: User, mode: str, ll
         out = agent_runs.investigate(db, staff, case["case"], case.get("question"), mode, llm=llm)
         result = present_fn(out["result"]) if present_fn else out["result"]
         rec.update(run_id=out["run_id"], status=out["status"], result=result)
+        if "y_dinh" in case:
+            from app.services import cases as case_service
+
+            latest = case_service.latest_response(db, case_service.load_case(db, staff, case["case"])["case_id"])
+            got = sorted((latest.intents or []) if latest else [])
+            rec["intents_observed"] = got
+            rec["intent_source"] = latest.intent_source if latest else None
+            rec["intent_ok"] = got == sorted(case["y_dinh"])
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         rec["error"] = f"{type(exc).__name__}: {getattr(exc, 'detail', None) or exc}"
@@ -80,10 +90,17 @@ def run_case(case: dict, *, db: Session, staff: User, admin: User, mode: str, ll
 
 
 def run_all(cases: list[dict], *, db: Session, staff: User, admin: User, mode: str, llm: Any = None,
-            only: set[str] | None = None, **kw: Any) -> list[dict]:
-    """Chạy tuần tự theo thứ tự trong file (cặp TC-11: ca 'before' phải đứng trước ca 'after')."""
-    return [run_case(c, db=db, staff=staff, admin=admin, mode=mode, llm=llm, **kw)
-            for c in cases if not only or c["id"] in only]
+            only: set[str] | None = None, reset: Callable[[], None] | None = None, **kw: Any) -> list[dict]:
+    """Chạy tuần tự theo thứ tự trong file (cặp TC-11: ca 'before' phải đứng trước ca 'after').
+    `reset` (nếu có) chạy TRƯỚC mỗi ca — vd seed lại dữ liệu demo để các ca độc lập (bộ phản hồi tự do)."""
+    out = []
+    for c in cases:
+        if only and c["id"] not in only:
+            continue
+        if reset is not None:
+            reset()
+        out.append(run_case(c, db=db, staff=staff, admin=admin, mode=mode, llm=llm, **kw))
+    return out
 
 
 def write_jsonl(results: list[dict], path: str | Path) -> None:

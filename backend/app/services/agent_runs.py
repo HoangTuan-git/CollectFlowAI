@@ -52,7 +52,7 @@ def investigate(db: Session, user: User, case_ref: str, question: str | None = N
     run = AgentRun(case_id=case["case_id"], user_id=user.id, mode=mode, status="running", question=question)
     db.add(run)
     db.commit()
-    ctx = RunContext(db=db, user=user, run_id=run.id, case=case)
+    ctx = RunContext(db=db, user=user, run_id=run.id, case=case, mode=mode)
     package = build_package(settings.agent_max_steps)
     status, result = "done", None
     try:

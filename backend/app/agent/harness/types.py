@@ -33,6 +33,7 @@ class RunContext:
     outputs: dict[str, dict] = field(default_factory=dict)   # kết quả tool OK gần nhất theo tên tool
     proposal_ids: list[str] = field(default_factory=list)    # đề xuất tạo trong lượt này
     call_counts: dict[str, int] = field(default_factory=dict)
+    mode: str = "llm"           # llm | rules — tool ghi ý định khách ghi nguồn agent | keyword (D14)
 
 
 @dataclass
