@@ -9,6 +9,7 @@
 | :-- | :-- | :-: | :-- |
 | Kiến trúc tổng thể | MONOLITH FastAPI + React + Postgres (D1′ thay D1) | S01 | [docs/00](../docs/00_tong_quan.md), [D1′](decisions/LOG.md) |
 | Rule Engine ở đâu | Một bản `backend/app/rules/engine.py`, chạy lại ở tạo/gửi/duyệt/phát hành (D5, M1) | S01 | [docs/07 §2](../docs/07_hop_dong_mvp.md) |
+| Graph RAG | Neo4j là bản chiếu từ Postgres; đồ thị không mang tiền; văn bản chỉ dẫn tới đề xuất xác minh; lọc quyền trước truy xuất | S02 | [docs/07 §8](../docs/07_hop_dong_mvp.md) |
 | Code tái dùng từ NexisHire | harness + eval + llm_gateway đã gỡ phụ thuộc, chạy được (H03) | S01 | [docs/PORTING.md](../docs/PORTING.md) |
 | MVP P1+P2 | monolith FastAPI + React; 76 test; rules 18/18; Gemini 18/18; Postgres end-to-end đạt | S01 | [M1–M5](evidence/measurements.md), [docs/07](../docs/07_hop_dong_mvp.md) |
 
@@ -19,7 +20,7 @@
 | T1 | Bộ ca phản hồi tự do để chứng minh AI > luật | Claude, cần duyệt lượt Gemini | ☐ |
 | T2 | `create_case_proposal` bỏ amount khi không thu tiền; giãn nhịp Gemini ≤ 15/phút | Claude | ☑ M6 |
 | T3 | Rà UI bằng trình duyệt; demo online (P4) | Claude + chủ dự án | ☐ |
-| T4 | **Lõi** Graph RAG: Neo4j + Gemini embedding (D11); chờ Q13 kho vector | Claude | ☐ |
+| T4 | **Lõi** Graph RAG: Neo4j + vector index + Gemini embedding (D11, D12); thiết kế `docs/07` §8 chờ duyệt | Claude | ☐ |
 | T5 | Push lên GitHub | chủ dự án | ☐ |
 
 ## 3. BUG đã phát hiện

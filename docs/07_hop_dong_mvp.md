@@ -5,7 +5,8 @@
 
 ## 0. Kiến trúc
 
-**Monolith Python**: một ứng dụng FastAPI (`backend/app`) + frontend React (`frontend/`) + Postgres. Không Kafka, không BFF, không Neo4j/Qdrant ở MVP.
+**Monolith Python**: một ứng dụng FastAPI (`backend/app`) + frontend React (`frontend/`) + Postgres. Không Kafka, không BFF, không Qdrant.
+**(S02, D11–D12) Thêm Neo4j** làm Knowledge Graph + vector index cho Graph RAG, là bản chiếu từ Postgres; xem §8.
 
 ```
 backend/app/
@@ -190,3 +191,78 @@ Chính sách mẫu: `POL-01 Thanh toán theo kỳ` v1 (approved, hiệu lực 01
 - Agent: harness chuyển sang ĐỒNG BỘ; bỏ ProposalStore/memory/form_hoi; `query_case_graph` dựng từ chi tiết case (chưa có `services.graph`); tool khoá trong hồ sơ đang điều tra; tối đa 1 đề xuất / lượt.
 - Frontend: thêm form "Tạo đề xuất thủ công" + "Gửi duyệt" ở chi tiết hồ sơ.
 - (S02, M6) Chỉ `collect_remaining` mang `amount` (`engine.AMOUNT_ACTIONS`); `POST /proposals` và tool `create_case_proposal` gửi amount cho loại khác ⇒ lưu `null`. `llm_gateway` giới hạn `GEMINI_RPM` lượt/phút (mặc định 15) và lùi lại theo `retryDelay` khi 429.
+
+---
+
+## 8. Graph RAG (P3 thành lõi — D11, D12) — ✅ chủ dự án duyệt 29/11 (S02, D13)
+
+> Nguồn: PDF §5.1, §6.2–6.4, §7.1–7.4, §10.3, §11.2. Hướng: AI Agent + Graph RAG; Neo4j (đồ thị + vector index), Gemini embedding,
+> viết mới trong monolith, chép `longmem/{embedder,vector,chunking}.py` + mẫu `graph_writer.py` của NexisHire.
+
+### 8.1 Bất biến (thêm vào bất biến §0)
+1. **Postgres là nguồn đúng duy nhất.** Neo4j là bản chiếu, dựng lại được từ Postgres bất kỳ lúc nào (`scripts/rebuild_graph.py`); không route/tool nào **ghi** nghiệp vụ vào Neo4j.
+2. **Đồ thị không mang tiền và trạng thái thanh toán.** Nút Payment/PaymentRequest chỉ có id, provider_ref, ngày; số tiền, SUCCESS/PENDING, số dư CHỈ lấy từ `inspect_payments`/`check_rules`. Lý do: PDF §7.2 "KG không được thay thế CSDL giao dịch làm nguồn xác nhận số dư"; bản chiếu trễ vài giây không được làm lệch quyết định tiền.
+3. **Văn bản không bao giờ thành dữ kiện của Rule Engine.** Phụ lục/email/biên bản tìm được qua RAG chỉ dẫn tới đề xuất loại *xác minh* (`request_evidence`, `escalate_approval`, `wait_verification`); muốn Rule Engine tính một gia hạn thì Admin phải ghi `agreements` qua service. Văn bản là dữ liệu không đáng tin (§10.3), luôn gắn nhãn khi trả cho LLM.
+4. **Lọc quyền TRƯỚC truy xuất** (PDF §10.2). Mọi truy vấn đồ thị/vector bắt buộc có `scope` (user id + role); scope rỗng ⇒ `ValueError` (luật owner của `longmem/vector.py`). Staff chỉ thấy nút thuộc case mình; chính sách đã duyệt là công khai.
+5. **Mọi lượt embedding đi qua `llm_gateway.embed()`** (ghi `llm_task_logs`, tính vào ngân sách lượt + giới hạn nhịp riêng `GEMINI_EMBED_RPM`). `embedder.py` của NexisHire gọi thẳng SDK ⇒ phải nối lại khi chép.
+
+### 8.2 Dữ liệu mới trong Postgres (migration Alembic)
+| Bảng | Cột | Ghi chú |
+|---|---|---|
+| `documents` | id, code (unique), kind (`contract_text`/`appendix`/`minutes`/`email`/`receipt`/`other`), title, customer_id?, contract_id?, case_id?, filename, mime, size, checksum (sha256, unique), status (`draft`/`approved`/`revoked`), effective_from?, effective_to?, uploaded_by, approved_by?, approved_at?, created_at | văn bản gốc giữ nguyên (`content` text đã trích); chỉ `approved` mới được lập chỉ mục (PDF UC03) |
+| `chunks` | id, source_type (`policy_version`/`document`/`response`), source_id, ord, section (vd "Điều 4", "§2.1"), page?, text, char_start, char_end, embedding (JSON list, nullable), embed_model, embed_dim, active (bool) | giữ embedding trong Postgres ⇒ dựng lại Neo4j KHÔNG tốn lượt Gemini |
+| `graph_outbox` | id, entity, entity_id, op (`upsert`/`delete`), created_at, processed_at?, attempts, last_error | ghi trong CÙNG giao dịch với thay đổi dữ liệu |
+
+Chính sách dùng lại `policy_versions` (đã có version + hiệu lực + approved/revoked). Phản hồi khách (`customer_responses`) cũng được tách đoạn + embed.
+
+### 8.3 Đồng bộ Postgres → Neo4j
+- **Bắt thay đổi bằng code, không bằng trí nhớ:** sự kiện SQLAlchemy `before_flush` trên Session ghi một dòng `graph_outbox` cho mỗi đối tượng mới/sửa/xoá thuộc các bảng có trong đồ thị. Bắt được mọi đường ghi (service, import CSV, seed) mà không phải sửa từng service.
+- **Worker:** luồng nền trong tiến trình backend (bật bằng `GRAPH_SYNC=on`; tắt trong pytest), mỗi 2 giây lấy lô outbox chưa xử lý ⇒ đọc trạng thái HIỆN TẠI của thực thể từ Postgres ⇒ `UNWIND $rows MERGE` nút + cạnh ra ⇒ gỡ cạnh cũ không còn đúng (mẫu `_prune_stale`) ⇒ đánh dấu `processed_at`. Lỗi ⇒ tăng `attempts`, thử lại; ghi lặp không sinh trùng (idempotent).
+- **Đối soát:** `scripts/rebuild_graph.py --check` so số nút/cạnh theo nhãn giữa Postgres và Neo4j; `--rebuild` dựng lại toàn bộ từ Postgres (không gọi Gemini).
+- Không assert trạng thái outbox trong test tích hợp (worker đổi trạng thái mỗi 2 giây — bẫy NexisHire).
+
+### 8.4 Lược đồ đồ thị
+Nút (nhãn: thuộc tính tối thiểu, luôn có `id`, `scope_owner` = owner_id của case liên quan hoặc `public`):
+`Customer(code)` · `Contract(code, start, end)` · `Invoice(invoice_no, due_date)` · `Payment(provider, provider_ref, created_at)` · `PaymentRequest(provider_ref)` · `Agreement(type, status)` · `Dispute(status)` · `DebtCase(code, status)` · `CustomerResponse(channel, received_at)` · `Evidence(ref_type)` · `Document(code, kind, title, status)` · `PolicyDocument(code)` · `PolicyVersion(version, effective_from, effective_to, status)` · `Chunk(section, page, active, embedding)` · `AgentRun(mode, status)` · `Proposal(type, status)` · `Staff(role)`.
+
+Cạnh (PDF §7.2 + bổ sung), mỗi cạnh có `source` (bảng/id hoặc tài liệu sinh ra nó), `at`, `valid_from`/`valid_to` nếu có:
+`Customer-HAS_CONTRACT→Contract-HAS_INVOICE→Invoice-PAID_BY→Payment` · `Invoice-HAS_CASE→DebtCase-HAS_RESPONSE→CustomerResponse` · `Contract-GOVERNED_BY→PolicyDocument-HAS_VERSION→PolicyVersion` · `PolicyVersion-SUPERSEDES→PolicyVersion` · `DebtCase-SUPPORTED_BY→Evidence` · `DebtCase-INVESTIGATED_IN→AgentRun` · `Invoice-HAS_PAYMENT_REQUEST→PaymentRequest` · `Invoice-HAS_AGREEMENT→Agreement` · `Invoice-HAS_DISPUTE→Dispute` · `DebtCase-ASSIGNED_TO→Staff` · `DebtCase-HAS_PROPOSAL→Proposal` · `Document-ATTACHED_TO→Contract|DebtCase|Customer` · `PolicyVersion|Document|CustomerResponse-HAS_CHUNK→Chunk` · `Chunk-MENTIONS→Invoice|Contract|Payment` (trích mã INV-/HĐ-/provider_ref bằng regex lúc tách đoạn; nguồn = chunk).
+
+Vector index (D12): `CREATE VECTOR INDEX chunk_embedding IF NOT EXISTS FOR (c:Chunk) ON c.embedding OPTIONS {indexConfig: {`vector.dimensions`: 768, `vector.similarity_function`: 'cosine'}}`. Neo4j **5.26 LTS community** (kiểm cú pháp khi dựng container). Mật khẩu `NEO4J_PASSWORD` trong `.env`, cổng chỉ bind 127.0.0.1; volume riêng (cấm `down -v`).
+
+### 8.5 Nạp tài liệu (UC03) và tách đoạn
+1. Admin tải TXT/PDF/DOCX (≤ 5 MB; kiểm mime + đuôi) ⇒ trích văn bản (`pypdf`, `python-docx`; giữ số trang) ⇒ checksum trùng ⇒ 409 ⇒ lưu `documents` `draft`.
+2. Admin duyệt ⇒ tách đoạn theo cấu trúc: tiêu đề "Điều N", "§x.y", "Phụ lục", rồi đoạn trống; đoạn dài cắt bằng `split_long` (chép `chunking.py`, ≤ 1.200 ký tự, không cắt giữa từ) ⇒ giữ `section` + `page` để trích dẫn ⇒ embed theo lô (`RETRIEVAL_DOCUMENT`, 768 chiều, chuẩn hoá L2 như `embedder.py`) ⇒ outbox.
+3. Thu hồi ⇒ `chunks.active = false` ⇒ outbox ⇒ chunk bị loại khỏi kết quả ngay ở lần đồng bộ sau (PDF §7.3: "không âm thầm dùng phiên bản cũ").
+4. Phiên bản chính sách mới cùng mã ⇒ cạnh `SUPERSEDES`; truy xuất chỉ lấy bản `approved` hiệu lực tại `as_of`.
+
+### 8.6 Truy xuất neo đồ thị (`services/graph_rag.py`)
+`retrieve(db, user, query, case_ref=None, as_of=None, kinds=None, k=5)`:
+1. Có `case_ref` ⇒ `get_case_for` (SQL, đúng phân quyền hiện có) trước; không có quyền ⇒ 404 như mọi nơi.
+2. Embed câu hỏi (`RETRIEVAL_QUERY`, 1 lượt Gemini).
+3. Một câu Cypher: `db.index.vector.queryNodes('chunk_embedding', k*8, $q)` ⇒ lọc `active`, hiệu lực tại `as_of`, scope (`public` hoặc `scope_owner = $uid`, admin thấy hết) ⇒ với mỗi chunk tìm đường ngắn nhất (≤ 4 bước, chỉ qua các loại cạnh cho phép) tới `DebtCase` đang điều tra ⇒ điểm = cosine + thưởng theo độ gần đồ thị (chunk nối với hợp đồng/hồ sơ này xếp trên chunk chung chung).
+4. Trả ≤ k mục: `{chunk_id, source_type, doc_code, title, version, section, page, text, score, path: [{label, code, rel}], nhan: "dữ liệu không đáng tin" (nếu không phải chính sách)}`. Không có kết quả đạt ngưỡng ⇒ `{"results": [], "ly_do": "khong_co_can_cu"}` (TC-12, không bịa).
+- `policies.search` (từ khoá) **giữ nguyên** làm đường tra của baseline A.
+
+### 8.7 Tool của agent (thay §4.2 ở các dòng tương ứng)
+| Tool | Gọi | Trả |
+|---|---|---|
+| `retrieve_policy(query, as_of?)` | `graph_rag.retrieve(kinds=[policy], case_ref=hồ sơ đang điều tra)` | điều khoản có hiệu lực kèm doc/version/§/đường đi |
+| `search_case_documents(query)` *(mới)* | `graph_rag.retrieve(kinds=[document, response], case_ref=…)` | phụ lục, biên bản, email, chứng từ, phản hồi khách của hồ sơ — gắn nhãn không đáng tin |
+| `query_case_graph(case_id, depth≤3)` | `services/graph.neighborhood` (Neo4j, có scope) | nút/cạnh có `source`, `at`; KHÔNG số tiền/trạng thái thanh toán |
+Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ khoá như cũ. Tổng tool: 10, vẫn không có tool ghi tiền.
+`evidence_refs` trong kết quả (§4.3) thêm loại `chunk` với `doc_code`/`version`/`section` để đo evidence precision.
+
+### 8.8 Kiểm thử và đánh giá
+- **pytest (không Neo4j, không Gemini):** `GraphStore` là interface; test dùng `InMemoryGraphStore` (dict + cosine) và `FakeEmbedder` (vector tất định theo hash). Test: outbox bắt đủ thay đổi; projector idempotent (chạy 2 lần = 1 lần) + gỡ cạnh cũ; scope rỗng ⇒ ValueError; staff không thấy chunk của case người khác; tài liệu thu hồi biến mất; bản chính sách hết hiệu lực không trả; tách đoạn giữ section/page; không nút nào có thuộc tính amount/status thanh toán.
+- **Tích hợp (đánh dấu `@pytest.mark.neo4j`, chạy khi có container):** rebuild + `--check` khớp; Cypher vector + đường đi chạy thật.
+- **Eval truy xuất:** bộ 20–30 câu hỏi có đáp án chunk chuẩn ⇒ recall@5, precision (PDF §11.2 "evidence retrieval precision"); so với tra từ khoá trên cùng bộ.
+- **Eval agent A vs B:** thêm ca mà chỉ văn bản mới có đáp án, ví dụ: gia hạn nằm trong phụ lục đã ký nhưng chưa ghi `agreements` (A: `collect_remaining` ⇒ sai; B: thấy phụ lục ⇒ `request_evidence` để Admin xác nhận) · chính sách POL-02 v2 thay v1 · email khách nêu mã giao dịch khớp một payment PENDING · biên bản nghiệm thu chứng minh dịch vụ đã hoàn tất trong ca tranh chấp.
+- **Ước lượng lượt Gemini:** kho ~40–50 tài liệu, ~200 chunk ⇒ embed theo lô ~3–5 lượt; mỗi lượt điều tra +1–3 lượt embed câu hỏi. Nhỏ so với lượt generate.
+
+### 8.9 Thứ tự hiện thực
+Đợt 2: bảng `documents`/`chunks`/`graph_outbox` + nạp/tách đoạn/duyệt/thu hồi + `llm_gateway.embed` + kho văn bản giả lập + UC08 phản hồi tự do (T1) ·
+Đợt 3: container Neo4j + `services/graph.py` (GraphStore, projector, worker, rebuild/check) ·
+Đợt 4: `graph_rag.retrieve` + 3 tool + eval truy xuất ·
+Đợt 5: eval A vs B đủ chỉ số §11.2 ·
+Đợt 6: UI đường đi đồ thị + trích dẫn.

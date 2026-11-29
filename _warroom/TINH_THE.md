@@ -29,7 +29,7 @@
 
 **Bước kế tiếp (kế hoạch S02):**
 0. ~~Đợt 0 (T2)~~ ✅ M6 (82 test; Gemini E04 đạt; chưa commit).
-1. Đợt 1: thiết kế Graph RAG vào `docs/07` §8 (lược đồ nút/cạnh + provenance, đồng bộ Postgres→Neo4j qua outbox, truy xuất neo đồ thị bằng vector index Neo4j (D12), tool mới). **Chờ mốc nộp bài.**
+1. ~~Đợt 1~~ ✅ thiết kế `docs/07` §8, duyệt (D13).
 2. Đợt 2: T1, UC08 phản hồi tự do (ưu tiên theo chủ dự án) + kho văn bản giả lập + đường nạp UC03.
 3. Đợt 3–4: tầng đồ thị Neo4j + truy xuất lai + trích dẫn.
 4. Đợt 5: so A (luật + từ khoá) với B (Agent + Graph RAG) đủ chỉ số PDF 11.2. Đợt 6: UI đồ thị/trích dẫn, P4.
@@ -53,6 +53,8 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **29/11 (S02, tiếp 2):** commit `62aeeda` (Đợt 0). Đợt 1: viết `docs/07` §8 thiết kế Graph RAG (bất biến, bảng documents/chunks/graph_outbox, đồng bộ bằng sự kiện before_flush + worker, lược đồ nút/cạnh, nạp UC03, truy xuất neo đồ thị, 3 tool, test/eval). Chủ dự án duyệt cả 4 điểm ⇒ D13.
 
 - **29/11 (S02, tiếp):** Q13 ☑ vector index Neo4j ⇒ D12. Đợt 0 / T2 xong ⇒ M6 (82/82 test, rules 18/18, Gemini E04 đạt, 5 lượt). Build lại container backend. Chưa commit.
 
