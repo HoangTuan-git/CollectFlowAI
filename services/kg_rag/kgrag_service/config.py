@@ -12,7 +12,9 @@ class Settings(BaseSettings):
     identity_url: str = ""
     identity_jwks_url: str = ""
     llm_gateway_url: str = ""                  # embedding đi qua llm-gateway (B6)
-    monolith_url: str = ""                     # kiểm quyền hồ sơ (B8) + phát lại phép chiếu khi dựng lại
+    case_url: str = ""                         # kiểm quyền hồ sơ (B8) + phép chiếu hồ sơ khi dựng lại
+    ledger_url: str = ""                       # phép chiếu hoá đơn/giao dịch/thoả thuận/tranh chấp
+    customer_url: str = ""                     # phép chiếu khách/hợp đồng
     document_url: str = ""
     approval_url: str = ""
     payment_url: str = ""

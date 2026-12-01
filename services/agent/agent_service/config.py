@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     redis_url: str = ""
     identity_url: str = ""
     identity_jwks_url: str = ""
-    monolith_url: str = ""          # API công cụ (/api/tools/*) — sau M4: case-service/ledger, đường dẫn giữ nguyên
+    case_url: str = ""              # API công cụ (/api/tools/*) — case-service (D15 M4)
     kgrag_url: str = ""
     document_url: str = ""
     approval_url: str = ""

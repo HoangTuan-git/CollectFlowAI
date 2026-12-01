@@ -19,7 +19,7 @@ def test_full_flow_duplicate_409_and_idempotent_callback(client, staff_h, fakes)
     fakes["approval"].add("p1")
     r = _issue(client, staff_h)
     assert r.status_code == 201 and r.json()["status"] == "ISSUED"
-    assert fakes["monolith"].advanced == [("case-12", "IN_PAYMENT")]
+    assert fakes["core"].advanced == [("case-12", "IN_PAYMENT")]
     fakes["approval"].add("p2")
     assert _issue(client, staff_h, "p2").status_code == 409                   # TC-09: một request mở mỗi hoá đơn
     ref = r.json()["provider_ref"]
@@ -28,7 +28,7 @@ def test_full_flow_duplicate_409_and_idempotent_callback(client, staff_h, fakes)
     for _ in range(2):
         again = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "SUCCESS"}).json()
         assert again["idempotent"] and again["payment_id"] == first["payment_id"]
-    assert len(fakes["monolith"].payments) == 1                               # callback lặp KHÔNG ghi tiền lần hai
+    assert len(fakes["core"].payments) == 1                               # callback lặp KHÔNG ghi tiền lần hai
 
 
 def test_only_approved_collect_can_be_issued(client, staff_h, fakes):
@@ -41,14 +41,14 @@ def test_only_approved_collect_can_be_issued(client, staff_h, fakes):
 
 def test_rules_and_dependencies_checked_at_issuance(client, db, staff_h, fakes):
     fakes["approval"].add("p1")
-    fakes["monolith"].block = "Số dư đã đổi sau khi duyệt."
+    fakes["core"].block = "Số dư đã đổi sau khi duyệt."
     r = _issue(client, staff_h)
     assert r.status_code == 409 and "Rule Engine chặn" in r.json()["detail"]
-    fakes["monolith"].block = None
+    fakes["core"].block = None
     fakes["identity"].down = True
     assert _issue(client, staff_h).status_code == 503                        # không biết hạn mức ⇒ không phát hành
     fakes["identity"].down = False
-    fakes["monolith"].down = True
+    fakes["core"].down = True
     assert _issue(client, staff_h).status_code == 503
     assert db.query(PaymentRequest).count() == 0
 
@@ -58,16 +58,16 @@ def test_ledger_down_keeps_request_open_until_recorded(client, staff_h, fakes):
     request mới; sổ bật lại + callback lặp ⇒ ghi đúng một lần."""
     fakes["approval"].add("p1")
     ref = _issue(client, staff_h).json()["provider_ref"]
-    fakes["monolith"].ledger_down = True
+    fakes["core"].ledger_down = True
     r = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "SUCCESS"}).json()
     assert r["request_status"] == "SUCCEEDED" and r["ledger_ack"] is False and r["balance"] is None
     opn = client.get("/api/internal/invoices/inv-12/open-requests", headers=_svc("payment:read")).json()
     assert opn["count"] == 1                                                  # Rule Engine sẽ thấy "đang mở"
     fakes["approval"].add("p2")
     assert _issue(client, staff_h, "p2").status_code == 409
-    fakes["monolith"].ledger_down = False
+    fakes["core"].ledger_down = False
     again = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "SUCCESS"}).json()
-    assert again["ledger_ack"] is True and len(fakes["monolith"].payments) == 1
+    assert again["ledger_ack"] is True and len(fakes["core"].payments) == 1
     assert client.get("/api/internal/invoices/inv-12/open-requests", headers=_svc("payment:read")).json()["count"] == 0
 
 
@@ -77,14 +77,14 @@ def test_failed_and_pending_never_record_payment(client, staff_h, fakes):
     assert client.post("/api/payments/mock/callback", headers=staff_h,
                        json={"provider_ref": ref, "result": "PENDING"}).json()["request_status"] == "PENDING"
     r = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "FAILED"}).json()
-    assert r["request_status"] == "FAILED" and fakes["monolith"].payments == {} and fakes["monolith"].failed == [ref]
+    assert r["request_status"] == "FAILED" and fakes["core"].payments == {} and fakes["core"].failed == [ref]
 
 
 def test_payment_recorded_event_sets_ack(client, db, staff_h, fakes):
     from payment_service.main import _on_recorded
     fakes["approval"].add("p1")
     ref = _issue(client, staff_h).json()["provider_ref"]
-    fakes["monolith"].ledger_down = True
+    fakes["core"].ledger_down = True
     client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "SUCCESS"})
     _on_recorded(db, Envelope("payment.recorded", "monolith", "x", {"provider_ref": ref, "payment_id": "pay-9"}))
     db.commit()

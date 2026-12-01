@@ -58,9 +58,19 @@
 		reverse_proxy report:8000
 	}
 
-	# ---- mọi /api/* còn lại → monolith ----
+	# ---- M4: nhập CSV theo service sở hữu dữ liệu: khách/hợp đồng → customer; hoá đơn/giao dịch/thoả thuận → ledger ----
+	@customer path /api/admin/imports/customers /api/admin/imports/contracts
+	handle @customer {
+		reverse_proxy customer:8000
+	}
+	@ledger path /api/admin/imports/invoices /api/admin/imports/payments /api/admin/imports/agreements
+	handle @ledger {
+		reverse_proxy ledger:8000
+	}
+
+	# ---- mọi /api/* còn lại → case-service (hồ sơ, dashboard, mở hồ sơ, trạng thái, API công cụ — M4 thay monolith) ----
 	handle /api/* {
-		reverse_proxy backend:8000 {
+		reverse_proxy case:8000 {
 			transport http {
 				read_timeout 120s
 			}

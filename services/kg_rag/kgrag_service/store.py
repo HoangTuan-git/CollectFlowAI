@@ -26,6 +26,7 @@ class GraphStore(Protocol):
     def upsert_nodes(self, label: str, rows: list[dict]) -> None: ...
     def delete_node(self, label: str, node_id: str) -> None: ...
     def replace_edges_from_src(self, src: str, edges: list[dict]) -> None: ...
+    def add_edges(self, src: str, edges: list[dict]) -> None: ...
     def neighbors(self, keys: list[NodeKey]) -> list[dict]: ...
     def get_nodes(self, keys: list[NodeKey]) -> list[dict]: ...
     def counts(self) -> dict[str, dict[str, int]]: ...
@@ -66,6 +67,12 @@ class InMemoryGraphStore:
             del self.edges[k]
         for e in edges:
             # MERGE: chỉ nối khi cả hai đầu đã có (như MATCH … MATCH … MERGE ở Neo4j)
+            if (e["from_label"], e["from_id"]) in self.nodes and (e["to_label"], e["to_id"]) in self.nodes:
+                self.edges[_edge_key(e)] = {**(e.get("props") or {}), "src": src}
+
+    def add_edges(self, src: str, edges: list[dict]) -> None:
+        """Thêm cạnh (không xoá cạnh khác cùng nguồn) — nối bù cạnh hoãn."""
+        for e in edges:
             if (e["from_label"], e["from_id"]) in self.nodes and (e["to_label"], e["to_id"]) in self.nodes:
                 self.edges[_edge_key(e)] = {**(e.get("props") or {}), "src": src}
 
@@ -155,6 +162,9 @@ class Neo4jGraphStore:
 
     def replace_edges_from_src(self, src: str, edges: list[dict]) -> None:
         self._run("MATCH ()-[r]->() WHERE r.src = $src DELETE r", src=src)
+        self.add_edges(src, edges)
+
+    def add_edges(self, src: str, edges: list[dict]) -> None:
         by_shape: dict[tuple, list] = defaultdict(list)
         for e in edges:
             by_shape[(e["from_label"], e["rel"], e["to_label"])].append(

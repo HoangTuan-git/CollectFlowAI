@@ -27,36 +27,56 @@ def _token() -> str:
     if _tokens is None:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
                                        settings.svc_client_secret,
-                                       ["monolith:refs", "rules:check", "cases:write", "ledger:payments:write",
+                                       ["case:refs", "rules:check", "cases:write", "ledger:payments:write",
                                         "identity:users:read", "approval:read"])
     return _tokens.token()
 
 
-class HttpMonolith:
+class HttpCore:
+    """D15 M4 (thay monolith): hồ sơ/phạm vi/trạng thái ⇒ case-service; Rule Engine + ghi giao dịch ⇒ ledger-service."""
+
     def __init__(self):
-        self.h = ServiceHttp(settings.monolith_url, "monolith", service_token=_token, timeout=15.0)
+        self.case = ServiceHttp(settings.case_url, "case", service_token=_token, timeout=15.0)
+        self.ledger = ServiceHttp(settings.ledger_url, "ledger", service_token=_token, timeout=15.0)
 
     def resolve_case(self, user: Principal, case_ref: str) -> dict:
-        return self.h.as_service().post("/api/internal/refs/resolve", {"user_id": user.id, "role": user.role,
-                                                                      "case_ref": case_ref})
+        return self.case.as_service().post("/api/internal/refs/resolve", {"user_id": user.id, "role": user.role,
+                                                                         "case_ref": case_ref})
 
     def check_approval(self, invoice_id: str, action: str, amount: int | None, role: str, limit: int) -> dict:
-        return self.h.as_service().post("/api/internal/rules/check-approval", {
+        return self.ledger.as_service().post("/api/internal/rules/check-approval", {
             "invoice_id": invoice_id, "action": action, "amount": amount, "approver_role": role, "approver_limit": limit})
 
     def advance_case(self, case_id: str, target: str, actor: Principal) -> dict:
-        return self.h.as_service().post(f"/api/internal/cases/{case_id}/advance",
-                                        {"target": target, "actor_id": actor.id, "actor_role": actor.role})
+        return self.case.as_service().post(f"/api/internal/cases/{case_id}/advance",
+                                           {"target": target, "actor_id": actor.id, "actor_role": actor.role})
 
     def record_payment(self, body: dict) -> dict:
-        """Ghi giao dịch SUCCESS vào sổ (idempotent theo (provider, provider_ref)) — CHỈ payment-service có scope này."""
-        return self.h.as_service().post("/api/internal/payments/record", body, idempotency_key=body["provider_ref"])
+        """Ghi giao dịch SUCCESS vào SỔ (ledger, idempotent theo (provider, provider_ref) — CHỈ payment-service có scope),
+        rồi báo case-service đổi trạng thái hồ sơ. Ghi sổ là bước quyết định ledger_ack; báo case lỗi thì KHÔNG làm hỏng
+        (đường bền: case nhận `payment.recorded` của ledger)."""
+        out = dict(self.ledger.as_service().post("/api/internal/payments/record", body,
+                                                 idempotency_key=body["provider_ref"]))
+        out["case_status"] = self._case_result(body, "settled")
+        return out
 
     def request_failed(self, body: dict) -> dict:
-        return self.h.as_service().post("/api/internal/payments/failed", body, idempotency_key=body["provider_ref"] + ":f")
+        """Request FAILED ⇒ hồ sơ IN_PAYMENT về INVESTIGATING (case). KHÔNG ghi giao dịch (B2)."""
+        return self.case.as_service().post(f"/api/internal/cases/{body.get('case_id') or '-'}/payment-result",
+                                           {"result": "failed", "invoice_id": body["invoice_id"]},
+                                           idempotency_key=body["provider_ref"] + ":f")
+
+    def _case_result(self, body: dict, result: str) -> str | None:
+        from collectflow_common.errors import ServiceError
+        try:
+            return self.case.as_service().post(f"/api/internal/cases/{body.get('case_id') or '-'}/payment-result",
+                                               {"result": result, "invoice_id": body["invoice_id"]},
+                                               idempotency_key=body["provider_ref"] + ":" + result)["case_status"]
+        except ServiceError:
+            return None
 
     def scope(self, user_id: str) -> dict:
-        return self.h.as_service().get(f"/api/internal/scope/{user_id}")
+        return self.case.as_service().get(f"/api/internal/scope/{user_id}")
 
 
 class HttpIdentity:
@@ -76,7 +96,7 @@ class HttpApproval:
 
 
 _impl: dict[str, Any] = {}
-_FACTORY = {"monolith": HttpMonolith, "identity": HttpIdentity, "approval": HttpApproval}
+_FACTORY = {"core": HttpCore, "identity": HttpIdentity, "approval": HttpApproval}
 
 
 def get(name: str):

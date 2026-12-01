@@ -1,4 +1,4 @@
-"""Xác thực + gọi service khác cho document-service. Test thay `auth.verifier`, `set_monolith`, `set_kgrag`."""
+"""Xác thực + gọi service khác cho document-service. Test thay `auth.verifier`, `set_case`, `set_kgrag`."""
 from __future__ import annotations
 
 from typing import Any
@@ -27,15 +27,15 @@ def _token() -> str:
     global _tokens
     if _tokens is None:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
-                                       settings.svc_client_secret, ["monolith:refs", "kgrag:read"])
+                                       settings.svc_client_secret, ["case:refs", "kgrag:read"])
     return _tokens.token()
 
 
-class HttpMonolith:
-    """Liên kết + phạm vi hồ sơ do monolith (sau M4: case-service) quyết — B8: luật phạm vi chỉ nằm một chỗ."""
+class HttpCase:
+    """Liên kết + phạm vi hồ sơ do case-service quyết (D15 M4) — B8: luật phạm vi chỉ nằm một chỗ."""
 
     def __init__(self):
-        self.h = ServiceHttp(settings.monolith_url, "monolith", service_token=_token)
+        self.h = ServiceHttp(settings.case_url, "case", service_token=_token)
 
     def resolve(self, user: Principal, case_ref: str | None, contract_code: str | None, customer_code: str | None) -> dict:
         return self.h.as_service().post("/api/internal/refs/resolve", {
@@ -54,15 +54,15 @@ class HttpKgrag:
         return self.h.as_service().get("/api/internal/chunks", params={"source_type": source_type, "source_id": source_id})
 
 
-_monolith: Any = None
+_case: Any = None
 _kgrag: Any = None
 
 
-def monolith():
-    global _monolith
-    if _monolith is None:
-        _monolith = HttpMonolith()
-    return _monolith
+def case():
+    global _case
+    if _case is None:
+        _case = HttpCase()
+    return _case
 
 
 def kgrag():
@@ -72,9 +72,9 @@ def kgrag():
     return _kgrag
 
 
-def set_monolith(impl: Any) -> None:
-    global _monolith
-    _monolith = impl
+def set_case(impl: Any) -> None:
+    global _case
+    _case = impl
 
 
 def set_kgrag(impl: Any) -> None:

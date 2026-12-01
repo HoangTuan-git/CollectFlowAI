@@ -39,4 +39,19 @@ class Chunk(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class DeferredEdge(Base):
+    """Cạnh xuyên service tới TRƯỚC nút đầu kia (D15 M4: Invoice của ledger tới trước Contract của customer…). Giữ lại,
+    nối khi nút còn thiếu tới (`graph.resolve_deferred`). `src` = nguồn sở hữu cạnh: chiếu lại nguồn đó thì thay hết."""
+    __tablename__ = "deferred_edges"
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    src: Mapped[str] = mapped_column(String(120))
+    from_label: Mapped[str] = mapped_column(String(40))
+    from_id: Mapped[str] = mapped_column(String(64))
+    rel: Mapped[str] = mapped_column(String(40))
+    to_label: Mapped[str] = mapped_column(String(40))
+    to_id: Mapped[str] = mapped_column(String(64))
+    props: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 Inbox = make_inbox_model(Base)

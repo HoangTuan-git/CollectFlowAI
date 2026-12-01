@@ -1,4 +1,4 @@
-"""Xác thực + gọi service khác cho kg-rag. Test thay `auth.verifier`, `set_monolith`, `set_document`, `set_llm`."""
+"""Xác thực + gọi service khác cho kg-rag. Test thay `auth.verifier`, `set_case`, `set_document`, `set_llm`."""
 from __future__ import annotations
 
 from typing import Any
@@ -17,22 +17,22 @@ def _token() -> str:
     if _tokens is None:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
                                        settings.svc_client_secret,
-                                       ["llm:embed", "monolith:refs", "monolith:graph", "document:graph",
+                                       ["llm:embed", "case:refs", "case:graph", "ledger:graph", "customer:graph", "document:graph",
                                         "approval:graph", "payment:graph", "agent:graph"])
     return _tokens.token()
 
 
-class HttpMonolith:
+class HttpCase:
     def __init__(self):
-        self.h = ServiceHttp(settings.monolith_url, "monolith", service_token=_token, timeout=120.0)
+        self.h = ServiceHttp(settings.case_url, "case", service_token=_token, timeout=120.0)
 
     def resolve_case(self, user: Principal, case_ref: str) -> dict:
-        """Quyền xem hồ sơ do monolith (sau M4: case-service) quyết: 404 + audit nếu staff không phải chủ (B8)."""
+        """Quyền xem hồ sơ do case-service quyết: 404 + audit nếu staff không phải chủ (B8)."""
         return self.h.as_service().post("/api/internal/refs/resolve", {
             "user_id": user.id, "role": user.role, "case_ref": case_ref, "contract_code": None, "customer_code": None})
 
     def export_graph(self) -> dict:
-        """Ảnh chụp phép chiếu đồ thị của mọi thực thể monolith sở hữu (dựng lại/đối soát)."""
+        """Ảnh chụp phép chiếu của hồ sơ/phản hồi/chứng cứ/Staff (dựng lại/đối soát)."""
         return self.h.as_service().get("/api/internal/graph/export")
 
 
@@ -64,13 +64,14 @@ class HttpLlm:
 
 
 _impl: dict[str, Any] = {}
-_FACTORY = {"monolith": HttpMonolith, "document": HttpDocument, "llm": HttpLlm,
+_FACTORY = {"case": HttpCase, "ledger": lambda: HttpExport(settings.ledger_url, "ledger"),
+            "customer": lambda: HttpExport(settings.customer_url, "customer"), "document": HttpDocument, "llm": HttpLlm,
             "approval": lambda: HttpExport(settings.approval_url, "approval"),
             "payment": lambda: HttpExport(settings.payment_url, "payment"),
             "agent": lambda: HttpExport(settings.agent_url, "agent")}
-# Service SỞ HỮU nút đồ thị (D15): monolith (hồ sơ, hoá đơn, giao dịch…), document, approval (Proposal), payment (PaymentRequest),
-# agent (AgentRun — M5)
-PRODUCERS = ("monolith", "document", "approval", "payment", "agent")
+# Service SỞ HỮU nút đồ thị (D15): case (hồ sơ, phản hồi, chứng cứ, Staff), ledger (hoá đơn, giao dịch, thoả thuận, tranh
+# chấp), customer (khách, hợp đồng) — M4; document, approval (Proposal), payment (PaymentRequest), agent (AgentRun — M5)
+PRODUCERS = ("customer", "ledger", "case", "document", "approval", "payment", "agent")
 
 
 def exporters():
@@ -83,8 +84,8 @@ def _get(name: str):
     return _impl[name]
 
 
-def monolith():
-    return _get("monolith")
+def case():
+    return _get("case")
 
 
 def document():
@@ -95,8 +96,8 @@ def llm():
     return _get("llm")
 
 
-def set_monolith(x: Any) -> None:
-    _impl["monolith"] = x
+def set_case(x: Any) -> None:
+    _impl["case"] = x
 
 
 def set_document(x: Any) -> None:

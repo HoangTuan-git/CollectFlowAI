@@ -5,7 +5,7 @@ from collectflow_common.errors import NotFound
 
 from agent_service.agent.packages.dieu_tra import tools
 from agent_service.agent.harness.types import RunContext
-from app.services import cases
+from case_service import cases
 from tests.fakes import KGRAG
 
 

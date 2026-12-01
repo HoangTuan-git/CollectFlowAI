@@ -44,25 +44,25 @@ def _case_ref(ctx: RunContext) -> str:
 def _load_case(args: dict, ctx: RunContext) -> dict:
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
-    return api.monolith().load_case(_case_ref(ctx))
+    return api.case().load_case(_case_ref(ctx))
 
 
 def _inspect_payments(args: dict, ctx: RunContext) -> dict:
     if args["invoice_id"] != ctx.case["invoice"]["id"]:
         return _ngoai_pham_vi("Hóa đơn " + args["invoice_id"])
-    return api.monolith().payments(args["invoice_id"])
+    return api.case().payments(args["invoice_id"])
 
 
 def _inspect_agreements(args: dict, ctx: RunContext) -> dict:
     if args["invoice_id"] != ctx.case["invoice"]["id"]:
         return _ngoai_pham_vi("Hóa đơn " + args["invoice_id"])
-    return api.monolith().agreements(args["invoice_id"])
+    return api.case().agreements(args["invoice_id"])
 
 
 def _inspect_timeline(args: dict, ctx: RunContext) -> dict:
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
-    out = api.monolith().timeline(_case_ref(ctx))
+    out = api.case().timeline(_case_ref(ctx))
     # Văn bản phản hồi khách là DỮ LIỆU KHÔNG ĐÁNG TIN: gắn nhãn để LLM không coi là chỉ dẫn
     for r in out.get("responses", []):
         r["nhan"] = NHAN_KHACH
@@ -145,26 +145,26 @@ def _query_case_graph(args: dict, ctx: RunContext) -> dict:
         logger.warning("query_case_graph: kg-rag không dùng được, dùng KG-lite: %s", exc.detail)
     except Exception as exc:  # noqa: BLE001
         logger.warning("query_case_graph: kg-rag lỗi, dùng KG-lite: %s", exc)
-    return api.monolith().kg_lite(_case_ref(ctx))                     # KG-lite dựng từ SQL ở service sở hữu hồ sơ
+    return api.case().kg_lite(_case_ref(ctx))                     # KG-lite dựng từ SQL ở service sở hữu hồ sơ
 
 
 def _check_rules(args: dict, ctx: RunContext) -> dict:
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
-    return api.monolith().check_rules(_case_ref(ctx), args.get("action"), args.get("amount"))
+    return api.case().check_rules(_case_ref(ctx), args.get("action"), args.get("amount"))
 
 
 def _record_response_intent(args: dict, ctx: RunContext) -> dict:
     """D14: ghi ý định của PHẢN HỒI GẦN NHẤT (chỉ phản hồi này vào Rule Engine). Service kiểm trích nguyên văn
     + không ghi đè ý định do staff đặt. Không đụng tiền."""
-    latest = api.monolith().latest_response(_case_ref(ctx))
+    latest = api.case().latest_response(_case_ref(ctx))
     if latest is None:
         return {"error": "khong_co_phan_hoi", "huong_dan": "Hồ sơ chưa có phản hồi của khách; bỏ qua bước này."}
     if args["response_id"] != latest["id"]:
         return {"error": "khong_phai_phan_hoi_moi_nhat",
                 "huong_dan": f"Chỉ ghi ý định cho phản hồi gần nhất (response_id={latest['id']})."}
     try:
-        r = _approval_call(lambda: api.monolith().set_intents(_case_ref(ctx), latest["id"], args.get("intents") or [],
+        r = _approval_call(lambda: api.case().set_intents(_case_ref(ctx), latest["id"], args.get("intents") or [],
                                                               args.get("quotes") or [],
                                                               "keyword" if ctx.mode == "rules" else "agent"), ctx)
     except ServiceError as e:
@@ -232,7 +232,7 @@ def _review_note(args: dict, ctx: RunContext) -> str:
 def _check_deviation(args: dict, ctx: RunContext) -> dict | None:
     """Đợt 5 (kiểm bằng CODE): khác khuyến nghị Rule Engine ⇒ chỉ sang `meta.deviation_ok()` VÀ phải dẫn ít nhất một văn
     bản của hồ sơ đã truy xuất trong lượt này (evidence_refs type=document, id = doc_code). Chế độ rules không lệch."""
-    ev = api.monolith().check_rules(_case_ref(ctx))["evaluation"]
+    ev = api.case().check_rules(_case_ref(ctx))["evaluation"]
     rec, typ = ev["recommended"], args["type"]
     if typ == rec:
         return None

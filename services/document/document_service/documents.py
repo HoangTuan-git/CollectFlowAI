@@ -59,7 +59,7 @@ def upload(db: Session, user: Principal, *, filename: str, data: bytes, kind: st
              "customer_code": None, "customer_id": None, "owners": []}
     if case_ref or contract_code or customer_code:
         # 404/403 (staff ngoài phạm vi, kèm audit ở monolith) và 422 (khai lệch) do monolith trả, giữ nguyên thông điệp
-        links.update(remote.monolith().resolve(user, case_ref, contract_code, customer_code))
+        links.update(remote.case().resolve(user, case_ref, contract_code, customer_code))
     auto = user.role != "admin"
     d = Document(code=code, kind=kind, title=title.strip(), case_code=links["case_code"], case_id=links["case_id"],
                  contract_code=links["contract_code"], contract_id=links["contract_id"],
@@ -120,7 +120,7 @@ def visible_query(user: Principal):
     q = select(Document)
     if user.role == "admin":
         return q
-    sc = remote.monolith().scope(user.id)
+    sc = remote.case().scope(user.id)
     cases, contracts, customers = sc.get("case_codes", []), sc.get("contract_codes", []), sc.get("customer_codes", [])
     return q.where(or_(Document.case_code.in_(cases),
                        and_(Document.case_code.is_(None), Document.contract_code.in_(contracts)),
@@ -131,7 +131,7 @@ def visible_query(user: Principal):
 def list_documents(db: Session, user: Principal, case_ref: str | None = None, status: str | None = None) -> list[Document]:
     q = visible_query(user)
     if case_ref:
-        ln = remote.monolith().resolve(user, case_ref, None, None)      # 404 + audit nếu ngoài phạm vi
+        ln = remote.case().resolve(user, case_ref, None, None)      # 404 + audit nếu ngoài phạm vi
         q = q.where(or_(Document.case_code == ln["case_code"],
                         and_(Document.case_code.is_(None), Document.contract_code == ln["contract_code"]),
                         and_(Document.case_code.is_(None), Document.contract_code.is_(None),

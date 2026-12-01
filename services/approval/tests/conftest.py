@@ -21,7 +21,7 @@ AMOUNT_ACTIONS = {"collect_remaining"}
 ACTIONS = {"collect_remaining", "wait_verification", "stop_reminder", "request_evidence", "escalate_approval"}
 
 
-class FakeMonolith:
+class FakeCore:
     """Mô phỏng API nội bộ của monolith. `block[invoice_id]` = lý do Rule Engine BLOCK (đổi giữa các bước để thử
     'Rule Engine gọi lại lúc thực thi'); `approval_block[...]` cho bước duyệt."""
 
@@ -85,7 +85,7 @@ def fakes(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     monkeypatch.setattr(remote.auth, "verifier", cauth.JwtVerifier(public_keys={KID: PUB}))
-    f = {"monolith": FakeMonolith(), "identity": FakeIdentity(), "document": FakeDocument()}
+    f = {"core": FakeCore(), "identity": FakeIdentity(), "document": FakeDocument()}
     for k, v in f.items():
         remote.set_impl(k, v)
     yield f

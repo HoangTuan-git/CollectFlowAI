@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     redis_url: str = ""
     identity_url: str = ""
     identity_jwks_url: str = ""
-    monolith_url: str = ""                     # tra liên kết hồ sơ/hợp đồng/khách + phạm vi staff (B8)
+    case_url: str = ""                         # tra liên kết hồ sơ/hợp đồng/khách + phạm vi staff (B8) — case-service
     kgrag_url: str = ""                        # đọc đoạn đã tách để hiển thị chi tiết tài liệu
     svc_client_id: str = "document"
     svc_client_secret: str = ""

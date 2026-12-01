@@ -194,6 +194,27 @@ def test_seed_builds_corpus_and_is_idempotent(db):
     assert _events(db, "graph.delete")                                  # lần 2 xoá bản cũ có phát sự kiện
 
 
+
+def test_reset_also_removes_eval_documents_linked_to_demo(db):
+    """D15 M4: tài liệu eval gắn hồ sơ/hợp đồng demo (vd PL-1006 của bộ vanban) phải bị xoá khi reset — nếu không, chạy
+    lại eval trên cùng cụm bị 409 'trùng nội dung'. Tài liệu KHÔNG gắn dữ liệu demo thì giữ."""
+    import importlib.util
+    from pathlib import Path
+    from document_service.models import Document
+    spec = importlib.util.spec_from_file_location("seed_doc3", Path(__file__).resolve().parents[1] / "scripts" / "seed_demo.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.seed(db)
+    base = dict(kind="appendix", filename="x.md", mime="text/markdown", size=1, content="x", uploaded_by="u", status="approved")
+    db.add(Document(code="PL-1006", title="[TEST] phụ lục", contract_code="HD-06", checksum="c1", **base))
+    db.add(Document(code="EM-1011", title="[TEST] email", case_code="CF-1011", checksum="c2", **base))
+    db.add(Document(code="KEEP-1", title="[TEST] không gắn demo", contract_code="HD-99", checksum="c3", **base))
+    db.commit()
+    mod.seed(db)
+    codes = set(db.scalars(select(Document.code)))
+    assert "PL-1006" not in codes and "EM-1011" not in codes and "KEEP-1" in codes
+
+
 def test_policy_search_effective_dates_tc12(client, db, staff_h, admin_h):
     """Chuyển từ monolith tests/test_api.py: chỉ bản approved còn hiệu lực tại as_of; v0 đã thu hồi không bao giờ trả."""
     import importlib.util

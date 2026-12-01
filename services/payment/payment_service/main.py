@@ -20,7 +20,7 @@ if settings.redis_url:
 
     broker = RedisStreamsBroker(settings.redis_url)
     background.append(OutboxRelay(SessionLocal, Outbox, broker, PRODUCER))
-    background.append(Consumer(broker, [stream_of("monolith")], "payment", SessionLocal, Inbox,
+    background.append(Consumer(broker, [stream_of("ledger")], "payment", SessionLocal, Inbox,
                                {"payment.recorded": _on_recorded}, consumer_name="payment"))
 
 app = create_service_app("payment", [router], background=background,

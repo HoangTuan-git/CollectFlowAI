@@ -18,7 +18,7 @@ ADMIN = Principal(id="seed", role="admin")
 
 
 def seed(db) -> dict:
-    case = remote.get("monolith").resolve_case(ADMIN, "CF-1009")
+    case = remote.get("core").resolve_case(ADMIN, "CF-1009")
     stale = list(db.scalars(select(PaymentRequest.id).where(PaymentRequest.provider_ref == "MOCK-DEMO1009")))
     # mọi request của hoá đơn demo cũ (id hồ sơ/hoá đơn đổi sau mỗi lần seed monolith) ⇒ xoá theo provider_ref demo
     if stale:

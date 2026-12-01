@@ -114,11 +114,13 @@ def store(db, monkeypatch):
     from collectflow_common.events import Envelope
     st = InMemoryGraphStore()
     graph.set_store(st)
-    remote.set_monolith(FakeMonolith(MONOLITH))
+    remote.set_case(FakeMonolith(MONOLITH))
     remote.set_document(FakeDocument(DOCUMENT))
     remote._impl["approval"] = FakeDocument([])
     remote._impl["payment"] = FakeDocument([])
-    remote._impl["agent"] = FakeDocument([])          # M5: AgentRun do agent-service sở hữu
+    remote._impl["agent"] = FakeDocument([])
+    remote._impl["ledger"] = FakeDocument([])         # M4: ảnh chụp ledger/customer gộp trong FakeMonolith (MONOLITH)
+    remote._impl["customer"] = FakeDocument([])          # M5: AgentRun do agent-service sở hữu
     emb = FakeEmbedder(64)
     graph_rag.set_embedder(emb)
     monkeypatch.setattr(graph_rag, "MIN_COS", 0.05)

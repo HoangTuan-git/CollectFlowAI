@@ -31,14 +31,12 @@ row "số câu hỏi Q còn ô ☐ (lịch sử)" "12" "$(grep -cE '^\| Q[0-9]+ 
 
 # ── 2. Code ───────────────────────────────────────────────────────────────────
 echo; echo "${DIM}[2] Code${RST}"
-# 02/12 (S02, M30): monolith còn 54 test (phần còn lại chia về services/*; toàn hệ 220 — scripts/test_all.sh). Trước: 01/12 (M25) 167 test xanh (+2 tích hợp Neo4j bị bỏ qua nếu không đặt biến). Chạy pytest mất ~25 s.
-if [ -x backend/.venv/Scripts/python ]; then
-  T=$(cd backend && .venv/Scripts/python -m pytest -q 2>&1 | tail -1 | grep -oE "^[0-9]+ passed" | grep -oE "[0-9]+")
-  row "pytest backend (số test xanh)" "54" "${T:-0}"
-else printf "  ${DIM}--  chưa có backend/.venv, bỏ qua pytest${RST}
-"; fi
+# 02/12 (S02, M31): D15 M4 — backend/ (monolith) đã xoá; mọi test đơn vị nằm ở libs/ + services/* (scripts/test_all.sh,
+# ~3 phút do agent + case chạy bộ ba case/ledger/customer thật trong tiến trình). Đếm số service có thư mục tests.
+row "service có test đơn vị (services/*/tests; gateway Caddy không có)" "11" "$(ls -d services/*/tests 2>/dev/null | wc -l | tr -d ' ')"
+row "còn thư mục code backend/app (phải 0)" "0" "$(git ls-files backend | wc -l | tr -d ' ')"
 # 29/11: harness đã gỡ hết phụ thuộc NexisHire.
-row "file còn import module NexisHire" "0" "$(grep -rlE 'gemini_limiter|llm_policy|ollama_service|usage_context|agent import violations' backend/app 2>/dev/null | grep -v __pycache__ | wc -l | tr -d ' ')"
+row "file còn import module NexisHire" "0" "$(grep -rlE 'gemini_limiter|llm_policy|ollama_service|usage_context|agent import violations' services --include=*.py 2>/dev/null | grep -v __pycache__ | wc -l | tr -d ' ')"
 
 # ── 3. Hạ tầng (bỏ qua nếu Docker chưa chạy) ─────────────────────────────────
 echo; echo "${DIM}[3] Hạ tầng${RST}"

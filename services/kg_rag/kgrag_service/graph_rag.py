@@ -133,7 +133,7 @@ def retrieve(db: Session, user: User, query: str, store: GraphStore, *, case_ref
         return {"results": [], "ly_do": "cau_hoi_rong"}
     as_of = as_of or get_as_of()
     source_types = {st for kd in kinds for st in KINDS[kd]}
-    case_id = remote.monolith().resolve_case(user, case_ref)["case_id"] if case_ref else None   # 404 + audit ở monolith
+    case_id = remote.case().resolve_case(user, case_ref)["case_id"] if case_ref else None   # 404 + audit ở monolith
     case = case_id
     anchored = _anchor(store, user, case_id) if case_id else {}
     qvec = _embedder(db, run_id).encode([query], "query")[0]

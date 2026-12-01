@@ -31,7 +31,7 @@ class FakeApproval:
         return self.props[pid]
 
 
-class FakeMonolith:
+class FakeCore:
     """Sổ công nợ giả: ghi giao dịch idempotent theo provider_ref, trả số dư + trạng thái hồ sơ."""
 
     def __init__(self):
@@ -83,7 +83,7 @@ def fakes(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     monkeypatch.setattr(remote.auth, "verifier", cauth.JwtVerifier(public_keys={KID: PUB}))
-    f = {"approval": FakeApproval(), "monolith": FakeMonolith(), "identity": FakeIdentity()}
+    f = {"approval": FakeApproval(), "core": FakeCore(), "identity": FakeIdentity()}
     for k, v in f.items():
         remote.set_impl(k, v)
     yield f

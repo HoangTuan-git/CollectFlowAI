@@ -75,7 +75,7 @@ def _fresh(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     monkeypatch.setattr(remote.auth, "verifier", cauth.JwtVerifier(public_keys={KID: PUB}))
-    remote.set_monolith(FakeMonolith())
+    remote.set_case(FakeMonolith())
     remote.set_kgrag(KG)
     yield
 

@@ -1,7 +1,7 @@
 # CollectFlow AI — đang chuyển sang microservices (D15, docs/09): postgres (nhiều DB) + redis (sự kiện) + api-gateway (8080)
-# + monolith backend (8000, thu nhỏ dần) + các service đã tách + frontend (5173, gọi /api qua gateway).
-# Luật: sau khi đổi code phải build lại image (`docker compose build backend`); KHÔNG `down -v` (mất volume Postgres).
-# Chạy:  cd infrastructure && cp .env.example .env (điền giá trị) && docker compose up -d --build postgres backend
+# + 12 service (D15 M4: monolith đã tách hết thành customer + ledger + case) + frontend (5173, gọi /api qua gateway).
+# Luật: sau khi đổi code phải build lại image (`docker compose build <svc>`); KHÔNG `down -v` (mất volume Postgres).
+# collectflow_db (DB của monolith cũ) chỉ còn là NGUỒN cho các script chép dữ liệu một lần (MONOLITH_DATABASE_URL).
 name: collectflow
 
 services:
@@ -76,7 +76,7 @@ services:
     image: caddy:2.8-alpine
     volumes:
       - ./gateway/Caddyfile.dev:/etc/caddy/Caddyfile:ro
-    depends_on: [backend, identity, document, kg-rag, approval, payment, agent, report]
+    depends_on: [identity, customer, ledger, case, document, kg-rag, approval, payment, agent, report]
     ports: ["8080:8080"]
 
   # ---- D15 M1: identity-service (UC01) — đăng nhập, JWT RS256 + JWKS, token dịch vụ. Khoá ký nằm ở volume identity_keys.
@@ -90,7 +90,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       JWT_EXPIRES_MIN: ${JWT_EXPIRES_MIN:-480}
       # bí mật client dịch vụ (identity kiểm khi cấp token theo scope — danh mục scope ở identity_service/clients.py)
-      SVC_SECRET_MONOLITH: ${SVC_SECRET_MONOLITH:?thieu SVC_SECRET_MONOLITH}
+      SVC_SECRET_CASE: ${SVC_SECRET_CASE:?thieu SVC_SECRET_CASE}
+      SVC_SECRET_LEDGER: ${SVC_SECRET_LEDGER:?thieu SVC_SECRET_LEDGER}
+      SVC_SECRET_CUSTOMER: ${SVC_SECRET_CUSTOMER:?thieu SVC_SECRET_CUSTOMER}
       SVC_SECRET_DOCUMENT: ${SVC_SECRET_DOCUMENT:?thieu SVC_SECRET_DOCUMENT}
       SVC_SECRET_KG_RAG: ${SVC_SECRET_KG_RAG:?thieu SVC_SECRET_KG_RAG}
       SVC_SECRET_APPROVAL: ${SVC_SECRET_APPROVAL:?thieu SVC_SECRET_APPROVAL}
@@ -135,7 +137,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
-      MONOLITH_URL: http://backend:8000
+      CASE_URL: http://case:8000
       KGRAG_URL: http://kg-rag:8000
       SVC_CLIENT_SECRET: ${SVC_SECRET_DOCUMENT:?thieu SVC_SECRET_DOCUMENT}
       AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
@@ -157,7 +159,9 @@ services:
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
       LLM_GATEWAY_URL: http://llm-gateway:8000
-      MONOLITH_URL: http://backend:8000
+      CASE_URL: http://case:8000
+      LEDGER_URL: http://ledger:8000
+      CUSTOMER_URL: http://customer:8000
       DOCUMENT_URL: http://document:8000
       APPROVAL_URL: http://approval:8000
       PAYMENT_URL: http://payment:8000
@@ -182,7 +186,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
-      MONOLITH_URL: http://backend:8000
+      CASE_URL: http://case:8000
+      LEDGER_URL: http://ledger:8000
       SVC_CLIENT_SECRET: ${SVC_SECRET_APPROVAL:?thieu SVC_SECRET_APPROVAL}
       AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
@@ -202,7 +207,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
-      MONOLITH_URL: http://backend:8000
+      CASE_URL: http://case:8000
+      LEDGER_URL: http://ledger:8000
       SVC_CLIENT_SECRET: ${SVC_SECRET_PAYMENT:?thieu SVC_SECRET_PAYMENT}
       AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
@@ -223,7 +229,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
-      MONOLITH_URL: http://backend:8000
+      CASE_URL: http://case:8000
       KGRAG_URL: http://kg-rag:8000
       DOCUMENT_URL: http://document:8000
       APPROVAL_URL: http://approval:8000
@@ -255,33 +261,79 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 5s
       retries: 20
-  backend:
-    build: { context: .., dockerfile: backend/Dockerfile }
+  # ---- D15 M4: customer-service (UC02 phần khách/hợp đồng) — nhập CSV khách + hợp đồng, người phụ trách.
+  customer:
+    build: { context: .., dockerfile: services/customer/Dockerfile }
     depends_on:
       postgres: { condition: service_healthy }
       identity: { condition: service_healthy }
       redis: { condition: service_healthy }
     environment:
-      DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
-      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
-      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
-      CORS_ORIGINS: http://localhost:5173
-      # D15 M1: đăng nhập ở identity; LLM qua llm-gateway (monolith KHÔNG còn GEMINI_API_KEY)
+      DATABASE_URL: postgresql+psycopg://customer_user:${CUSTOMER_DB_PASSWORD:?thieu CUSTOMER_DB_PASSWORD}@postgres:5432/customer_db
+      CASE_URL: http://case:8000
+      SVC_CLIENT_SECRET: ${SVC_SECRET_CUSTOMER:?thieu SVC_SECRET_CUSTOMER}
+      REDIS_URL: redis://redis:6379/0
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
-      LLM_GATEWAY_URL: http://llm-gateway:8000
-      KGRAG_URL: http://kg-rag:8000
-      DOCUMENT_URL: http://document:8000
-      APPROVAL_URL: http://approval:8000
-      PAYMENT_URL: http://payment:8000
-      SVC_CLIENT_SECRET: ${SVC_SECRET_MONOLITH}
-      REDIS_URL: redis://redis:6379/0
-      GRAPH_SYNC: ${GRAPH_SYNC:-on}          # D15 M2: chiếu thay đổi thành sự kiện graph.* cho kg-rag
-    ports: ["8000:8000"]
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      GRAPH_SYNC: ${GRAPH_SYNC:-on}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 5s
       retries: 20
+  # ---- D15 M4: ledger-service — sổ công nợ + Rule Engine MỘT bản (B2, B3); ghi giao dịch CHỈ từ payment-service (B4).
+  ledger:
+    build: { context: .., dockerfile: services/ledger/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://ledger_user:${LEDGER_DB_PASSWORD:?thieu LEDGER_DB_PASSWORD}@postgres:5432/ledger_db
+      CASE_URL: http://case:8000
+      PAYMENT_URL: http://payment:8000
+      CUSTOMER_URL: http://customer:8000
+      SVC_CLIENT_SECRET: ${SVC_SECRET_LEDGER:?thieu SVC_SECRET_LEDGER}
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      GRAPH_SYNC: ${GRAPH_SYNC:-on}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
+  # ---- D15 M4: case-service (UC05–UC06, UC08) — hồ sơ, phản hồi + ý định, chứng cứ; CỔNG đọc theo phạm vi hồ sơ (B8).
+  case:
+    build: { context: .., dockerfile: services/case/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://case_user:${CASE_DB_PASSWORD:?thieu CASE_DB_PASSWORD}@postgres:5432/case_db
+      LEDGER_URL: http://ledger:8000
+      CUSTOMER_URL: http://customer:8000
+      APPROVAL_URL: http://approval:8000
+      PAYMENT_URL: http://payment:8000
+      KGRAG_URL: http://kg-rag:8000
+      LLM_GATEWAY_URL: http://llm-gateway:8000
+      AGENT_MODE: ${AGENT_MODE:-rules}
+      CORS_ORIGINS: http://localhost:5173
+      SVC_CLIENT_SECRET: ${SVC_SECRET_CASE:?thieu SVC_SECRET_CASE}
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      GRAPH_SYNC: ${GRAPH_SYNC:-on}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
+    ports: ["8000:8000"]
 
   # Cần frontend/Dockerfile (H02 tạo). Bật bằng: docker compose --profile ui up -d --build frontend
   frontend:

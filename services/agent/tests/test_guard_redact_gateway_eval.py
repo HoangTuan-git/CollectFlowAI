@@ -137,7 +137,7 @@ def test_llm_timeout_without_proposal_explains_why(seeded, staff, monkeypatch):
     from tests.compat import agent_runs
     from tests.helpers import ScriptedLLM, call, turn
 
-    from app.services import cases
+    from case_service import cases
 
     monkeypatch.setitem(loop.run_agent.__kwdefaults__, "deadline_s", -1.0)   # hết hạn ngay lượt đầu
     cid = cases.load_case(seeded, staff, "CF-1006")["case_id"]
@@ -170,7 +170,7 @@ def test_daily_cap_blocks_and_explains(seeded, staff, gw):
 def test_reset_demo_never_touches_llm_usage(seeded, staff, gw):
     """M17: reset (seed lại) KHÔNG được xoá nhật ký lượt LLM — nếu xoá, trần lượt/ngày bị đặt lại sau mỗi reset.
     D15: nhật ký nằm ở DB của llm-gateway ⇒ seed của monolith không được gọi tới llm-gateway chút nào."""
-    from scripts.seed_demo import seed
+    from tests.compat import reseed as seed
 
     seed(seeded, "pw-test")
     assert gw.calls == []
@@ -178,7 +178,7 @@ def test_reset_demo_never_touches_llm_usage(seeded, staff, gw):
 
 def test_runner_stops_after_daily_quota(seeded, staff, admin):
     from agent_service.agent.eval import runner
-    from scripts.seed_demo import seed
+    from tests.compat import reseed as seed
 
     class QuotaLLM:
         n = 0

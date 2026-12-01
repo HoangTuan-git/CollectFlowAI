@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     redis_url: str = ""
     identity_url: str = ""
     identity_jwks_url: str = ""
-    monolith_url: str = ""          # hồ sơ (phạm vi B8) + Rule Engine (B3) + chuyển trạng thái hồ sơ
+    case_url: str = ""              # hồ sơ (phạm vi B8) + chuyển trạng thái hồ sơ (D15 M4)
+    ledger_url: str = ""            # Rule Engine (B3) + ghi giao dịch vào sổ (B4)
     approval_url: str = ""          # đề xuất đã duyệt + người duyệt
     svc_client_id: str = "payment"
     svc_client_secret: str = ""

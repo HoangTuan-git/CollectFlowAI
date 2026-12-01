@@ -23,7 +23,7 @@ from collectflow_common.auth import Principal
 from kgrag_service import remote
 from kgrag_service.chunking import find_mentions
 from kgrag_service.config import settings
-from kgrag_service.models import Chunk
+from kgrag_service.models import Chunk, DeferredEdge
 from kgrag_service.store import GraphStore, NodeKey
 
 logger = logging.getLogger(__name__)
@@ -91,12 +91,46 @@ def _resolve(store: GraphStore, e: dict, index: dict | None = None) -> dict | No
 
 
 def apply_projection(store: GraphStore, p: dict, index: dict | None = None, *, edges: bool = True,
-                     nodes: bool = True) -> None:
+                     nodes: bool = True, db: Session | None = None) -> None:
+    """`db` (luồng sự kiện): cạnh có đầu chưa tồn tại ⇒ HOÃN (bảng deferred_edges) thay vì bỏ — các service khác nhau
+    phát lệch thứ tự (D15 M4). Nút vừa ghi ⇒ nối bù các cạnh đang chờ nó. Dựng lại (không db) ghi nút trước nên không cần."""
     label = _check_label(p["label"])
     if nodes:
         store.upsert_nodes(label, [p["node"]])
     if edges:
-        store.replace_edges_from_src(p["src"], [x for x in (_resolve(store, e, index) for e in p.get("edges") or []) if x])
+        resolved = [x for x in (_resolve(store, e, index) for e in p.get("edges") or []) if x]
+        if db is not None:
+            db.query(DeferredEdge).filter(DeferredEdge.src == p["src"]).delete()
+            have = {(n["label"], n["id"]) for n in store.get_nodes(
+                list({(e["from_label"], e["from_id"]) for e in resolved} | {(e["to_label"], e["to_id"]) for e in resolved}))}
+            for e in resolved:
+                if (e["from_label"], e["from_id"]) not in have or (e["to_label"], e["to_id"]) not in have:
+                    db.add(DeferredEdge(src=p["src"], from_label=e["from_label"], from_id=e["from_id"], rel=e["rel"],
+                                        to_label=e["to_label"], to_id=e["to_id"], props=e.get("props") or {}))
+            db.flush()
+        store.replace_edges_from_src(p["src"], resolved)
+    if nodes and db is not None:
+        resolve_deferred(db, store, label, p["id"])
+
+
+def resolve_deferred(db: Session, store: GraphStore, label: str, node_id: str) -> int:
+    """Nút (label, id) vừa tới ⇒ nối các cạnh đang chờ nó (khi đầu còn lại cũng đã có). Trả số cạnh đã nối."""
+    rows = list(db.scalars(select(DeferredEdge).where(
+        ((DeferredEdge.from_label == label) & (DeferredEdge.from_id == node_id))
+        | ((DeferredEdge.to_label == label) & (DeferredEdge.to_id == node_id)))))
+    if not rows:
+        return 0
+    have = {(n["label"], n["id"]) for n in store.get_nodes(
+        list({(r.from_label, r.from_id) for r in rows} | {(r.to_label, r.to_id) for r in rows}))}
+    n = 0
+    for r in rows:
+        if (r.from_label, r.from_id) in have and (r.to_label, r.to_id) in have:
+            store.add_edges(r.src, [{"from_label": r.from_label, "from_id": r.from_id, "rel": r.rel,
+                                     "to_label": r.to_label, "to_id": r.to_id, "props": r.props or {}}])
+            db.delete(r)
+            n += 1
+    db.flush()
+    return n
 
 
 def apply_delete(store: GraphStore, label: str, node_id: str) -> None:
@@ -180,6 +214,7 @@ def rebuild(db: Session, store: GraphStore) -> dict:
     KHÔNG gọi Gemini: embedding lấy từ bảng chunks."""
     projections = _exports()
     idx = _index(projections)
+    db.query(DeferredEdge).delete()            # dựng lại từ ảnh chụp: nút trước, cạnh sau ⇒ không còn cạnh nào phải hoãn
     store.clear()
     store.ensure_schema(LABELS, vector_dim())
     for p in projections:
@@ -258,7 +293,7 @@ def neighborhood(user: Principal, case_ref: str, store: GraphStore, depth: int =
                  skip_labels: tuple[str, ...] = ("Chunk", "Staff")) -> dict[str, Any]:
     """Nút/cạnh quanh hồ sơ trong ≤ depth bước, chỉ qua nút user được thấy. Quyền hồ sơ: monolith (404 + audit)."""
     user = require_scope(user)
-    case_id = remote.monolith().resolve_case(user, case_ref)["case_id"]
+    case_id = remote.case().resolve_case(user, case_ref)["case_id"]
     depth = max(1, min(int(depth), MAX_DEPTH))
     start: NodeKey = ("DebtCase", case_id)
     seen_nodes: dict[NodeKey, dict] = {}

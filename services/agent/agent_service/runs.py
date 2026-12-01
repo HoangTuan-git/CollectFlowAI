@@ -50,7 +50,7 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
     run = db.get(AgentRun, run_id)
     if run is None:
         raise NotFound("Không tìm thấy lượt chạy agent.")
-    api.monolith().load_case(run.case_id)        # staff chỉ xem run của hồ sơ mình (404 từ service sở hữu hồ sơ)
+    api.case().load_case(run.case_id)        # staff chỉ xem run của hồ sơ mình (404 từ service sở hữu hồ sơ)
     traces = list(db.scalars(select(ToolTrace).where(ToolTrace.run_id == run.id).order_by(ToolTrace.step)))
     return {"run": run, "tool_traces": traces}
 
@@ -59,7 +59,7 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
                 llm=None) -> dict:
     """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
     `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway."""
-    case = api.monolith().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
+    case = api.case().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
         raise Invalid("Chế độ agent phải là 'llm' hoặc 'rules'.")

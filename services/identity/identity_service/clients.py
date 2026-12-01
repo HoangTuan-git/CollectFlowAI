@@ -9,21 +9,27 @@ import hmac
 import os
 
 CLIENTS: dict[str, tuple[str, ...]] = {
-    # monolith (thu nhỏ dần qua docs/09; cuối M4 thành ledger)
-    "monolith": ("identity:users:read", "llm:generate", "llm:embed", "llm:usage", "document:read", "kgrag:read",
-                 "document:write", "approval:read", "payment:read"),   # document:write CHỈ để eval nạp tài liệu
+    # D15 M4: monolith tách thành case + ledger + customer (client "monolith" bị gỡ).
+    # case: cổng đọc theo phạm vi hồ sơ (B8) — hỏi ledger (số dư/Rule Engine), customer, approval, payment, kg-rag/llm (UC04)
+    "case": ("identity:users:read", "ledger:read", "customer:read", "approval:read", "payment:read", "kgrag:read",
+             "llm:usage"),
+    # ledger: snapshot hỏi ĐỒNG BỘ case (phản hồi gần nhất) + payment (request đang mở); owners của nút hỏi case
+    "ledger": ("case:read", "payment:read", "customer:read", "identity:users:read"),
+    # customer: owners của nút Customer/Contract hỏi case; email người phụ trách hỏi identity
+    "customer": ("case:read", "identity:users:read"),
     "llm-gateway": ("identity:users:read",),
-    # M2: document-service tra liên kết/phạm vi hồ sơ ở monolith, đọc đoạn văn ở kg-rag
-    "document": ("monolith:refs", "kgrag:read"),
-    # M2: kg-rag embed qua llm-gateway, kiểm quyền hồ sơ + lấy ảnh chụp phép chiếu ở monolith/document
-    "kg-rag": ("llm:embed", "monolith:refs", "monolith:graph", "document:graph", "approval:graph", "payment:graph", "agent:graph"),
-    # M3: approval gọi Rule Engine + chuyển trạng thái hồ sơ + hạn mức tươi + chính sách hiệu lực (KHÔNG ghi tiền)
-    "approval": ("monolith:refs", "rules:check", "cases:write", "identity:users:read", "document:read"),
-    # M3: payment là service DUY NHẤT có scope ghi giao dịch vào sổ (ledger:payments:write) — B1: agent không có
+    # M2: document-service tra liên kết/phạm vi hồ sơ ở case-service, đọc đoạn văn ở kg-rag
+    "document": ("case:refs", "kgrag:read"),
+    # M2: kg-rag embed qua llm-gateway, kiểm quyền hồ sơ ở case + lấy ảnh chụp phép chiếu của mọi service sở hữu nút
+    "kg-rag": ("llm:embed", "case:refs", "case:graph", "ledger:graph", "customer:graph", "document:graph", "approval:graph",
+               "payment:graph", "agent:graph"),
+    # M3: approval gọi Rule Engine (ledger) + chuyển trạng thái hồ sơ (case) + hạn mức tươi + chính sách hiệu lực (KHÔNG ghi tiền)
+    "approval": ("case:refs", "rules:check", "cases:write", "identity:users:read", "document:read"),
     # M5: agent gọi LLM qua llm-gateway; demo:reset CHỈ để eval đặt lại dữ liệu (service đích còn kiểm DEMO_RESET_ENABLED).
     # KHÔNG có scope ghi tiền/duyệt — tool agent gọi service khác bằng JWT NGƯỜI DÙNG (B1, B8).
     "agent": ("llm:generate", "llm:usage", "demo:reset"),
-    "payment": ("monolith:refs", "rules:check", "cases:write", "ledger:payments:write", "identity:users:read",
+    # M3: payment là service DUY NHẤT có scope ghi giao dịch vào sổ (ledger:payments:write) — B1: agent không có
+    "payment": ("case:refs", "rules:check", "cases:write", "ledger:payments:write", "identity:users:read",
                 "approval:read"),
 }
 

@@ -16,7 +16,7 @@ def _meta() -> dict:
     if _cache is None:
         from agent_service import api
 
-        _cache = api.monolith().rules_meta()
+        _cache = api.case().rules_meta()
     return _cache
 
 

@@ -43,7 +43,14 @@ def _csv(name: str) -> list[dict]:
 def delete_demo(db: Session) -> None:
     manifest = [r["code"] for r in csv.DictReader((DATA_DIR / "documents" / "manifest.csv").open(encoding="utf-8"))]
     contracts = [r["code"] for r in _csv("contracts.csv") if r["customer_code"] in DEMO_CUSTOMER_CODES]
-    for d in db.scalars(select(Document).where(Document.code.in_(manifest + contracts))):
+    from sqlalchemy import or_
+    demo_cases = [f"CF-{n}" for n in range(1001, 1013)]
+    # + tài liệu eval/người dùng gắn vào hồ sơ/hợp đồng/khách DEMO (vd bộ vanban tải PL-1006…) — chạy lại eval trên cùng
+    # cụm không bị 409 "trùng nội dung" (lỗi tìm ra ở D15 M4: reset trước đây chỉ xoá mã trong manifest)
+    for d in db.scalars(select(Document).where(or_(Document.code.in_(manifest + contracts),
+                                                   Document.case_code.in_(demo_cases),
+                                                   Document.contract_code.in_(contracts),
+                                                   Document.customer_code.in_(DEMO_CUSTOMER_CODES)))):
         events.emit_deleted(db, "Document", d.id)   # phát sự kiện TƯỜNG MINH (không dùng track_entities)
         db.delete(d)
     pol_ids = list(db.scalars(select(PolicyDocument.id).where(PolicyDocument.code.in_(list(POLICY_FILES)))))

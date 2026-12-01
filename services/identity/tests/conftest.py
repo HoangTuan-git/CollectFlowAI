@@ -4,7 +4,7 @@ import tempfile
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_KEY_DIR"] = tempfile.mkdtemp(prefix="idkeys")
 os.environ["BCRYPT_ROUNDS"] = "4"
-os.environ["SVC_SECRET_MONOLITH"] = "bi-mat-test-monolith"
+os.environ["SVC_SECRET_CASE"] = "bi-mat-test-case"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

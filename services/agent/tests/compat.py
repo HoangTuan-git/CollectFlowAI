@@ -43,21 +43,35 @@ class _AgentRuns:
 agent_runs = _AgentRuns()
 
 
+def snapshot(_db, invoice_id):
+    """Snapshot Rule Engine của ledger (hỏi case ĐỒNG BỘ phản hồi gần nhất — như trên cụm)."""
+    from ledger_service.snapshots import build_snapshot
+    fakes.CORE.led_db.expire_all()
+    return build_snapshot(fakes.CORE.led_db, invoice_id)
+
+
+def reseed(_db=None, _pw=None):
+    """Đặt lại dữ liệu demo của case + ledger + customer (thay `scripts.seed_demo.seed` của monolith cũ)."""
+    fakes.CORE.restore()
+
+
 class InProcessEnv:
-    """Setup qua services của monolith (như người dùng thật), điều tra qua agent-service thật."""
+    """Setup qua services của case/ledger (như người dùng thật), điều tra qua agent-service thật."""
 
     def __init__(self, db, staff, admin):
         self.db, self.staff, self.admin = db, staff, admin
 
     def setup(self, case: dict) -> None:
-        from app.services import cases as case_service, imports
+        from case_service import cases as case_service
+        from ledger_service import service as ledger
         for step in case.get("setup") or []:
             if step["kind"] == "agreement":
                 buf = io.StringIO()
                 w = csv.writer(buf)
                 w.writerow(["invoice_no", "type", "new_due_date", "status", "note"])
                 w.writerow([step["invoice_no"], step["type"], step.get("new_due_date", ""), step["status"], step.get("note", "")])
-                res = imports.import_csv(self.db, self.admin, "agreements", buf.getvalue().encode("utf-8"))
+                res = ledger.import_csv(fakes.CORE.led_db, principal(self.admin), "agreements",
+                                        buf.getvalue().encode("utf-8"))
                 if res["errors"]:
                     raise RuntimeError(f"setup agreement lỗi: {res['errors']}")
             elif step["kind"] == "response":
@@ -75,7 +89,7 @@ class InProcessEnv:
         return agent_runs.investigate(self.db, self.staff, case_ref, question, mode, llm=llm)
 
     def latest_response(self, case_ref):
-        from app.services import cases as case_service
+        from case_service import cases as case_service
         r = case_service.latest_response(self.db, case_service.load_case(self.db, self.staff, case_ref)["case_id"])
         return None if r is None else {"intents": r.intents, "intent_source": r.intent_source}
 

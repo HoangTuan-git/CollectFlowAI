@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 import httpx
 
-RESET_ORDER = ("monolith", "document", "approval", "payment")
+RESET_ORDER = ("customer", "ledger", "case", "document", "approval", "payment")   # theo thứ tự phụ thuộc seed
 
 
 class GatewayEnv:

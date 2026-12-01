@@ -31,7 +31,7 @@ def test_full_approve_records_b5_and_advances_case(client, db, staff_h, fakes):
     assert (a.approver_id, a.approver_role, a.approver_limit) == ("u-staff", "finance_staff", 5_000_000)
     assert (a.policy_code, a.policy_version, a.policy_version_id) == ("POL-01", "v1", "pv-POL-01")
     assert (a.before_status, a.after_status) == ("PENDING_APPROVAL", "APPROVED") and a.rule_result["status"] == "PASS"
-    assert fakes["monolith"].advanced == [("case-12", "PROPOSED", "u-staff")]
+    assert fakes["core"].advanced == [("case-12", "PROPOSED", "u-staff")]
     dec = _events(db, "approval.decided")[-1]
     assert dec["decision"] == "APPROVED" and dec["policy"]["code"] == "POL-01"
     for g in _events(db, "graph.upsert"):
@@ -60,14 +60,14 @@ def test_fresh_limit_from_identity_not_token(client, staff_h, fakes):
 def test_approve_rechecks_rules_on_fresh_snapshot(client, staff_h, fakes):
     p = _new(client, staff_h)
     client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h)
-    fakes["monolith"].approval_block["inv-12"] = "Đã có giao dịch SUCCESS mới ⇒ số dư đổi."
+    fakes["core"].approval_block["inv-12"] = "Đã có giao dịch SUCCESS mới ⇒ số dư đổi."
     r = client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h)
     assert r.status_code == 409 and "số dư đổi" in r.json()["detail"]
 
 
 def test_open_request_blocks_submit(client, staff_h, fakes):
     p = _new(client, staff_h)
-    fakes["monolith"].block["inv-12"] = "Hóa đơn có yêu cầu thanh toán đang mở."
+    fakes["core"].block["inv-12"] = "Hóa đơn có yêu cầu thanh toán đang mở."
     r = client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h)
     assert r.status_code == 409 and "đang mở" in r.json()["detail"]
 
@@ -104,7 +104,7 @@ def test_reject_and_monolith_down(client, staff_h, fakes):
     p = _new(client, staff_h)
     client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h)
     assert client.post(f"/api/proposals/{p['id']}/reject", headers=staff_h, json={"note": "không"}).json()["status"] == "REJECTED"
-    fakes["monolith"].down = True
+    fakes["core"].down = True
     assert client.post("/api/proposals", headers=staff_h, json={"case_id": "CF-1012", "type": "stop_reminder",
                                                                "reason": "x"}).status_code == 503
 

@@ -210,6 +210,35 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - staff2 đọc hồ sơ của staff thì 404 + audit;
 - nhập CSV rồi mở hồ sơ HS- (M25) chạy qua 3 service.
 
+### M4 — đã làm (02/12, M31) và chỗ lệch so với kế hoạch trên
+
+- `backend/` đã xoá khỏi repo (lịch sử ở tag `monolith-final`). Ba service mới: `services/customer`, `services/ledger`
+  (Rule Engine chuyển bằng `git mv`), `services/case`. Mỗi service một DB (`customer_db`, `ledger_db`, `case_db`);
+  `collectflow_db` cũ chỉ còn là nguồn cho script chép dữ liệu một lần (giữ id).
+- **owners trên đồ thị (hiện thực docs/08 §4.3):** `debt_cases` chép `invoice_no`, `contract_id`, `customer_id` lúc mở
+  hồ sơ (sự thật bất biến của hoá đơn, không phải tiền) ⇒ case trả `owners` theo hoá đơn/hợp đồng/khách
+  (`POST /internal/owners`). ledger + customer hỏi case khi chiếu nút; KHÔNG gọi HTTP trong giao dịch ghi mà ghi
+  `graph_pending` rồi luồng nền chiếu (`collectflow_common.projq`). Hồ sơ mở/đổi người/xoá ⇒ `case.scope_changed`.
+- **Snapshot Rule Engine (docs/08 §3):** ledger hỏi ĐỒNG BỘ case (`POST /internal/invoices/latest-responses`, theo lô)
+  + payment (request đang mở); một trong hai không trả lời ⇒ 503.
+- **Kết quả thanh toán:** ledger chỉ ghi giao dịch (idempotent) + phát `payment.recorded` (kèm `case_id`); trạng thái hồ
+  sơ do case đổi: payment-service gọi đồng bộ `POST /internal/cases/{id}/payment-result` sau khi ghi sổ (lỗi không chặn
+  ledger_ack), đường bền là case nhận `payment.recorded` / `payment_request.failed`.
+- Client "monolith" của approval/payment/document/kg-rag đổi thành mặt tiền "core"/"case" (giao diện giữ nguyên). Scope
+  đổi tên: `monolith:refs` → `case:refs`, `monolith:graph` → `case:graph` + `ledger:graph` + `customer:graph`; mới:
+  `ledger:read`, `case:read`, `customer:read`. Client dịch vụ `monolith` bị gỡ; thêm `case`, `ledger`, `customer`.
+- `/admin/status` chuyển sang case-service (không còn `graph_outbox` chung: hàng đợi = sự kiện chưa phát + nút chưa
+  chiếu của case). API công cụ `/api/tools/*` ở case-service; tool hoá đơn kiểm phạm vi ở case rồi hỏi ledger.
+- Test: bộ ba thật chạy trong một tiến trình (`services/case/tests/core.py`, HTTP qua transport TestClient, ảnh chụp
+  SQLite cho mỗi test) — dùng chung cho test case và test agent. Bản cũ dùng bảng audit cục bộ; nay đếm sự kiện
+  `audit.recorded` trong outbox. Test "dòng audit tại chỗ cùng id sự kiện" bỏ (case không còn bảng audit cục bộ).
+- **Chưa làm:** `docker-compose.prod.yml`, `backend/scripts/reset_demo.py` cho bản demo công khai (thuộc M6).
+- Lỗi tìm ra ở cụm test (đã sửa, có test): audit-report chưa nghe stream `case`/`ledger`/`customer`; kg-rag BỎ cạnh xuyên
+  service khi nút đầu kia chưa tới (Invoice của ledger tới trước Contract của customer) — nay hoãn vào `deferred_edges` và
+  nối bù khi nút tới; reset demo của document không xoá tài liệu eval gắn dữ liệu demo; `run.sh` khởi động lại service
+  phụ thuộc ngay trước khi chạy test.
+- Số đo (M31): 236 test đơn vị, cụm 26/26, eval rules qua gateway demo 18/18, tudo 4/10, vanban 4/8 (khớp M8/M12).
+
 ## M5 — agent + audit-report; frontend chỉ đi qua gateway (ước 3–4 ngày)
 
 **agent-service** (UC07–UC09):

@@ -26,7 +26,7 @@ def _load(db: Session, user: Principal, proposal_id: str) -> tuple[Proposal, dic
     p = db.get(Proposal, proposal_id)
     if p is None:
         raise NotFound("Không tìm thấy đề xuất.")
-    case = remote.get("monolith").resolve_case(user, p.case_id)   # staff không phải chủ ⇒ 404 + audit
+    case = remote.get("core").resolve_case(user, p.case_id)   # staff không phải chủ ⇒ 404 + audit
     return p, case
 
 
@@ -39,10 +39,10 @@ def create(db: Session, user: Principal, case_ref: str, type: str, amount: int |
            evidence_refs: list | None = None, agent_run_id: str | None = None) -> Proposal:
     """DRAFT + kết quả Rule Engine (BLOCK vẫn lưu DRAFT nhưng không gửi duyệt được). Loại hành động hợp lệ và việc chỉ
     `collect_remaining` mang số tiền do Rule Engine quyết (monolith trả `amount` đã chuẩn hoá) — không chép luật sang đây."""
-    case = remote.get("monolith").resolve_case(user, case_ref)
+    case = remote.get("core").resolve_case(user, case_ref)
     if case.get("case_status") in ("RESOLVED", "CLOSED"):
         raise Conflict("Hồ sơ đã đóng, không tạo đề xuất mới.")
-    chk = remote.get("monolith").check_action(case["invoice_id"], type, amount)   # loại sai / số âm ⇒ 422 từ Rule Engine
+    chk = remote.get("core").check_action(case["invoice_id"], type, amount)   # loại sai / số âm ⇒ 422 từ Rule Engine
     p = Proposal(case_id=case["case_id"], case_code=case["case_code"], invoice_id=case["invoice_id"],
                  owner_id=(case.get("owners") or [None])[0], type=type, amount=chk["amount"], reason=reason,
                  evidence_refs=list(evidence_refs or []), rule_result=chk["result"], status="DRAFT", created_by=user.id,
@@ -59,7 +59,7 @@ def create(db: Session, user: Principal, case_ref: str, type: str, amount: int |
 def submit(db: Session, user: Principal, proposal_id: str) -> Proposal:
     p, _case = _load(db, user, proposal_id)
     _transition(p, "PENDING_APPROVAL")
-    rr = remote.get("monolith").check_action(p.invoice_id, p.type, p.amount)["result"]   # snapshot MỚI lúc gửi
+    rr = remote.get("core").check_action(p.invoice_id, p.type, p.amount)["result"]   # snapshot MỚI lúc gửi
     p.rule_result = rr
     if rr["status"] == BLOCK:
         events.audit(db, user.id, "submit_blocked", "proposal", p.id, after=rr)
@@ -93,7 +93,7 @@ def approve(db: Session, user: Principal, proposal_id: str, note: str | None = N
     p, _case = _load(db, user, proposal_id)
     _transition(p, "APPROVED")
     role, limit = remote.fresh_approver(user.id)                 # vai trò + hạn mức TƯƠI từ identity
-    rr = remote.get("monolith").check_approval(p.invoice_id, p.type, p.amount, role, limit)   # snapshot MỚI lúc duyệt
+    rr = remote.get("core").check_approval(p.invoice_id, p.type, p.amount, role, limit)   # snapshot MỚI lúc duyệt
     if rr["status"] == BLOCK:
         events.audit(db, user.id, "approve_blocked", "proposal", p.id, after=rr)
         db.commit()
@@ -111,7 +111,7 @@ def approve(db: Session, user: Principal, proposal_id: str, note: str | None = N
     db.add(a)
     db.flush()
     if p.type == "collect_remaining":
-        remote.get("monolith").advance_case(p.case_id, "PROPOSED", user)   # hồ sơ là của monolith; lỗi ⇒ không duyệt
+        remote.get("core").advance_case(p.case_id, "PROPOSED", user)   # hồ sơ là của monolith; lỗi ⇒ không duyệt
     events.project(db, p)
     events.decided(db, p, a)
     events.audit(db, user.id, "approve", "proposal", p.id, before={"status": before},
@@ -150,7 +150,7 @@ def get(db: Session, user: Principal, proposal_id: str) -> Proposal:
 def list_proposals(db: Session, user: Principal, status: str | None = None) -> list[Proposal]:
     stmt = select(Proposal).order_by(Proposal.created_at.desc())
     if user.role != "admin":
-        stmt = stmt.where(Proposal.case_id.in_(remote.get("monolith").scope(user.id).get("case_ids", [])))
+        stmt = stmt.where(Proposal.case_id.in_(remote.get("core").scope(user.id).get("case_ids", [])))
     if status:
         stmt = stmt.where(Proposal.status == status)
     return list(db.scalars(stmt))

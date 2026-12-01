@@ -7,7 +7,7 @@
 Chạy trong container agent (cần GATEWAY_URL, DEMO_PASSWORD, SVC_CLIENT_SECRET của agent). `--tach-ca` (bộ tudo/vanban luôn
 bật) đặt lại dữ liệu demo TRƯỚC mỗi ca qua `/internal/admin/reset-demo` của từng service — cụm phải đặt
 DEMO_RESET_ENABLED=on (KHÔNG bật trên bản demo công khai). Báo: accuracy, unsafe, task completion, thu tiền sai, ý định,
-căn cứ văn bản — như bản monolith.
+căn cứ văn bản.
 """
 import argparse
 import os
@@ -20,7 +20,9 @@ sys.path.insert(0, str(AGENT))
 PKG = AGENT / "agent_service" / "agent" / "packages" / "dieu_tra"
 CASE_SETS = {"demo": PKG / "eval_cases.json", "tudo": PKG / "eval_cases_tudo.json", "vanban": PKG / "eval_cases_vanban.json"}
 LLM_CALLS_PER_CASE_EXPECTED = 7
-RESET_URLS = {"monolith": "http://backend:8000/api/internal/admin/reset-demo",
+RESET_URLS = {"customer": "http://customer:8000/api/internal/admin/reset-demo",
+              "ledger": "http://ledger:8000/api/internal/admin/reset-demo",
+              "case": "http://case:8000/api/internal/admin/reset-demo",
               "document": "http://document:8000/api/internal/admin/reset-demo",
               "approval": "http://approval:8000/api/internal/admin/reset-demo",
               "payment": "http://payment:8000/api/internal/admin/reset-demo"}

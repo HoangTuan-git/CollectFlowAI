@@ -7,9 +7,9 @@ from agent_service.agent.packages.dieu_tra import build_package
 from agent_service.agent.packages.dieu_tra.tools import READ_TOOLS, WRITE_TOOLS
 from agent_service.models import ToolTrace
 from tests.fakes import PAYMENT, prop, props_of_case
-from app.services import cases
+from case_service import cases
 from tests.compat import agent_runs
-from app.services.errors import NotFound
+from collectflow_common.errors import NotFound
 from tests.helpers import ScriptedLLM, call, turn
 
 

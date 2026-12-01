@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Chạy MỌI test đơn vị (D15): thư viện chung, monolith còn lại, từng service đã tách. Không cần Docker, 0 lượt Gemini.
+# Chạy MỌI test đơn vị (D15): thư viện chung + từng service (M4: monolith đã tách hết). Không cần Docker, 0 lượt Gemini.
 # Test cụm chạy riêng: bash tests_cluster/run.sh
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,10 +11,6 @@ run() {  # $1 = nhãn, $2 = thư mục, $3 = python
   echo "$out" | grep -qE "failed|error" && fail=1
 }
 run "libs/collectflow_common" "$ROOT/libs/collectflow_common" "$PY"
-if [ -d "$ROOT/backend" ]; then
-  BPY="$ROOT/backend/.venv/Scripts/python"; [ -x "$BPY" ] || BPY="$ROOT/backend/.venv/bin/python"
-  run "backend (monolith)" "$ROOT/backend" "$BPY"
-fi
 for d in "$ROOT"/services/*/; do
   [ -d "$d/tests" ] && run "services/$(basename "$d")" "$d" "$PY"
 done

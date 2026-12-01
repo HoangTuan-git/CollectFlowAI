@@ -88,7 +88,7 @@ def test_staff2_cannot_read_run_of_other(client, staff_h, staff2_h):
 
 def test_closed_case_still_returns_result_without_proposal(client, staff_h, SessionT):
     """Hồ sơ đã RESOLVED/CLOSED: services chặn tạo đề xuất ⇒ run vẫn xong, proposal_id = null, có ghi vết lỗi."""
-    from app.models import DebtCase
+    from case_service.models import DebtCase
     with SessionT() as s:
         c = s.scalar(select(DebtCase).where(DebtCase.code == "CF-1005"))
         c.status = "RESOLVED"

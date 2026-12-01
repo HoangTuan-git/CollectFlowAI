@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from agent_service.agent.eval import metrics, runner
 from agent_service.agent.harness.types import AssistantTurn
-from app.services import cases
+from case_service import cases
 from tests.compat import agent_runs
 from tests.helpers import ScriptedLLM, call, turn
 from tests.fakes import KGRAG, prop
@@ -34,7 +34,7 @@ def kg(seeded):
     KGRAG.reset()
     KGRAG.available = True
 
-    from app.models import DebtCase
+    from case_service.models import DebtCase
     code_of = {c.id: c.code for c in seeded.scalars(select(DebtCase))}
 
     def retrieve(body):
@@ -113,7 +113,7 @@ def test_evidence_metric():
 
 def test_vanban_baseline_a(seeded, staff, admin):
     """Baseline A (rules, không đọc văn bản) trên bộ vanban: 4 ca khó thu tiền sai, 4 ca đối chứng đạt. Khoá con số."""
-    from scripts.seed_demo import seed
+    from tests.compat import reseed as seed
 
     res = compat.run_all(runner.load_cases(VANBAN), db=seeded, staff=staff, admin=admin, mode="rules",
                          reset=lambda: seed(seeded, "pw-test"))
@@ -125,7 +125,7 @@ def test_vanban_baseline_a(seeded, staff, admin):
 
 def test_runner_retries_infra_failure_once(seeded, staff, admin):
     """Ca hỏng vì hạ tầng (LLM lỗi) được chạy lại trên dữ liệu seed lại; số lần chạy được ghi, không giấu."""
-    from scripts.seed_demo import seed
+    from tests.compat import reseed as seed
 
     class FlakyLLM:
         def __init__(self):

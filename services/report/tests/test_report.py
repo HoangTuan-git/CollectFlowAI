@@ -31,3 +31,10 @@ def test_staff_forbidden_and_denial_recorded(client, db):
     assert client.get("/api/audit-logs", headers=_h("s", "finance_staff")).status_code == 403
     assert client.get("/api/audit-logs").status_code == 401
     assert db.query(AuditLog).filter_by(action="forbidden", actor_id="s").count() == 1
+
+
+def test_listens_to_every_service_that_owns_data():
+    """D15 M4: thiếu stream của một service ⇒ audit của nó mất âm thầm (lỗi tìm ra ở cụm test M4)."""
+    from report_service.consumer import PRODUCERS
+    want = {"case", "ledger", "customer", "identity", "document", "approval", "payment", "agent", "kg-rag", "llm-gateway"}
+    assert want <= set(PRODUCERS) and "monolith" not in PRODUCERS

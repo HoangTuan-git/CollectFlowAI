@@ -43,7 +43,7 @@ def _move(r: PaymentRequest, new: str) -> None:
 
 def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
     p = remote.get("approval").proposal(proposal_id)                    # 404 nếu không có
-    case = remote.get("monolith").resolve_case(user, p["case_id"])     # staff không phải chủ ⇒ 404 + audit
+    case = remote.get("core").resolve_case(user, p["case_id"])     # staff không phải chủ ⇒ 404 + audit
     if p["status"] != "APPROVED":
         raise Conflict(f"Chỉ đề xuất đã duyệt (APPROVED) mới phát hành yêu cầu thanh toán; hiện là {p['status']}.")
     if p["type"] != "collect_remaining":
@@ -57,7 +57,7 @@ def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
     if not approved.get("approver_id"):
         raise Conflict("Đề xuất chưa có bản ghi phê duyệt.")
     role, limit = remote.fresh_approver(approved["approver_id"])        # vai trò + hạn mức TƯƠI của người đã duyệt
-    rr = remote.get("monolith").check_approval(inv, p["type"], p["amount"], role, limit)   # Rule Engine lúc phát hành
+    rr = remote.get("core").check_approval(inv, p["type"], p["amount"], role, limit)   # Rule Engine lúc phát hành
     if rr["status"] == "BLOCK":
         events.audit(db, user.id, "issue_blocked", "payment_request", None, after={"proposal_id": p["id"], **rr})
         db.commit()
@@ -78,7 +78,7 @@ def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
                                                                         "provider_ref": req.provider_ref})
     db.commit()
     try:
-        remote.get("monolith").advance_case(req.case_id, "IN_PAYMENT", user)
+        remote.get("core").advance_case(req.case_id, "IN_PAYMENT", user)
     except ServiceError:
         pass   # hồ sơ chuyển IN_PAYMENT là phụ; request đã phát hành hợp lệ (ghi nhận, không làm hỏng)
     return req
@@ -87,7 +87,7 @@ def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
 def list_requests(db: Session, user: Principal) -> list[PaymentRequest]:
     stmt = select(PaymentRequest).order_by(PaymentRequest.created_at.desc())
     if user.role != "admin":
-        stmt = stmt.where(PaymentRequest.case_id.in_(remote.get("monolith").scope(user.id).get("case_ids", [])))
+        stmt = stmt.where(PaymentRequest.case_id.in_(remote.get("core").scope(user.id).get("case_ids", [])))
     return list(db.scalars(stmt))
 
 
@@ -95,14 +95,14 @@ def get_request(db: Session, user: Principal, request_id: str) -> PaymentRequest
     req = db.get(PaymentRequest, request_id)
     if req is None:
         raise NotFound("Không tìm thấy yêu cầu thanh toán.")
-    remote.get("monolith").resolve_case(user, req.case_id)
+    remote.get("core").resolve_case(user, req.case_id)
     return req
 
 
 def _record(db: Session, req: PaymentRequest, body: dict) -> dict | None:
     """Gọi sổ công nợ ghi giao dịch (đồng bộ, idempotent). Thành công ⇒ ledger_ack."""
     try:
-        out = remote.get("monolith").record_payment(body)
+        out = remote.get("core").record_payment(body)
     except ServiceError:
         return None
     req.ledger_ack, req.payment_id = True, out.get("payment_id")
@@ -117,7 +117,7 @@ def mock_callback(db: Session, user: Principal, provider_ref: str, result: str) 
     req = db.scalar(select(PaymentRequest).where(PaymentRequest.provider_ref == provider_ref))
     if req is None:
         raise NotFound("Không tìm thấy yêu cầu thanh toán với provider_ref này.")
-    remote.get("monolith").resolve_case(user, req.case_id)
+    remote.get("core").resolve_case(user, req.case_id)
     target = {"SUCCESS": "SUCCEEDED", "FAILED": "FAILED", "PENDING": "PENDING"}[result]
     if req.status == target or req.status == "SUCCEEDED":
         events.audit(db, user.id, "callback_duplicate" if req.status == target else "callback_ignored",
@@ -151,7 +151,7 @@ def mock_callback(db: Session, user: Principal, provider_ref: str, result: str) 
         out = _record(db, req, body)
     elif result == "FAILED":
         try:
-            out = remote.get("monolith").request_failed(body)
+            out = remote.get("core").request_failed(body)
         except ServiceError:
             out = None
     return _result(req, out, False)

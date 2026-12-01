@@ -182,3 +182,34 @@ def test_caching_embedder_reuses_vectors():
     a = c.encode(["x y", "z"])
     b = c.encode(["z", "x y", "x y"])
     assert inner.calls == 1 and b == [a[1], a[0], a[0]]
+
+
+def test_cross_service_edge_arriving_before_its_node_is_deferred_then_connected(db):
+    """D15 M4 (lỗi tìm ra ở cụm test): Invoice của ledger (cạnh Contract-HAS_INVOICE→Invoice) tới TRƯỚC nút Contract của
+    customer ⇒ cạnh KHÔNG được bỏ: hoãn rồi nối khi Contract tới. Chiếu lại nguồn ⇒ thay cạnh hoãn cũ."""
+    from collectflow_common.events import Envelope
+    from kgrag_service import graph
+    from kgrag_service.consumer import on_graph_upsert
+    from kgrag_service.models import DeferredEdge
+    from kgrag_service.store import InMemoryGraphStore
+    st = InMemoryGraphStore()
+    graph.set_store(st)
+    inv = {"label": "Invoice", "id": "i-9", "src": "invoices:i-9", "node": {"id": "i-9", "invoice_no": "TQ-9",
+                                                                          "public": False, "owners": ["u"]},
+           "edges": [{"from_label": "Contract", "from_id": "c-9", "rel": "HAS_INVOICE", "to_label": "Invoice",
+                      "to_id": "i-9", "props": {}}]}
+    on_graph_upsert(db, Envelope("graph.upsert", "ledger", "i-9", inv))
+    db.commit()
+    assert not st.edges and db.query(DeferredEdge).count() == 1               # chưa có Contract ⇒ hoãn, không mất
+    on_graph_upsert(db, Envelope("graph.upsert", "ledger", "i-9", inv))       # chiếu lại cùng nguồn ⇒ không nhân đôi
+    db.commit()
+    assert db.query(DeferredEdge).count() == 1
+    con = {"label": "Contract", "id": "c-9", "src": "contracts:c-9", "edges": [],
+           "node": {"id": "c-9", "code": "TH-9", "public": False, "owners": ["u"]}}
+    on_graph_upsert(db, Envelope("graph.upsert", "customer", "c-9", con))
+    db.commit()
+    assert ("Contract", "c-9", "HAS_INVOICE", "Invoice", "i-9") in st.edges
+    assert st.edges[("Contract", "c-9", "HAS_INVOICE", "Invoice", "i-9")]["src"] == "invoices:i-9"
+    assert db.query(DeferredEdge).count() == 0
+    on_graph_upsert(db, Envelope("graph.upsert", "ledger", "i-9", inv))       # nguồn chiếu lại sau ⇒ cạnh vẫn còn
+    assert ("Contract", "c-9", "HAS_INVOICE", "Invoice", "i-9") in st.edges

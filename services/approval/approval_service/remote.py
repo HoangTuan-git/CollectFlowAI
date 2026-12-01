@@ -29,33 +29,36 @@ def _token() -> str:
     if _tokens is None:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
                                        settings.svc_client_secret,
-                                       ["monolith:refs", "rules:check", "cases:write", "identity:users:read", "document:read"])
+                                       ["case:refs", "rules:check", "cases:write", "identity:users:read", "document:read"])
     return _tokens.token()
 
 
-class HttpMonolith:
+class HttpCore:
+    """Hồ sơ + phạm vi + chuyển trạng thái ⇒ case-service; Rule Engine ⇒ ledger-service (D15 M4: thay monolith)."""
+
     def __init__(self):
-        self.h = ServiceHttp(settings.monolith_url, "monolith", service_token=_token, timeout=15.0)
+        self.case = ServiceHttp(settings.case_url, "case", service_token=_token, timeout=15.0)
+        self.ledger = ServiceHttp(settings.ledger_url, "ledger", service_token=_token, timeout=15.0)
 
     def resolve_case(self, user: Principal, case_ref: str) -> dict:
         """Hồ sơ + phạm vi: 404 + audit nếu staff không phải chủ (B8)."""
-        return self.h.as_service().post("/api/internal/refs/resolve", {"user_id": user.id, "role": user.role,
-                                                                      "case_ref": case_ref})
+        return self.case.as_service().post("/api/internal/refs/resolve", {"user_id": user.id, "role": user.role,
+                                                                         "case_ref": case_ref})
 
     def check_action(self, invoice_id: str, action: str, amount: int | None) -> dict:
-        return self.h.as_service().post("/api/internal/rules/check-action",
-                                        {"invoice_id": invoice_id, "action": action, "amount": amount})
+        return self.ledger.as_service().post("/api/internal/rules/check-action",
+                                             {"invoice_id": invoice_id, "action": action, "amount": amount})
 
     def check_approval(self, invoice_id: str, action: str, amount: int | None, role: str, limit: int) -> dict:
-        return self.h.as_service().post("/api/internal/rules/check-approval", {
+        return self.ledger.as_service().post("/api/internal/rules/check-approval", {
             "invoice_id": invoice_id, "action": action, "amount": amount, "approver_role": role, "approver_limit": limit})
 
     def advance_case(self, case_id: str, target: str, actor: Principal) -> dict:
-        return self.h.as_service().post(f"/api/internal/cases/{case_id}/advance",
-                                        {"target": target, "actor_id": actor.id, "actor_role": actor.role})
+        return self.case.as_service().post(f"/api/internal/cases/{case_id}/advance",
+                                           {"target": target, "actor_id": actor.id, "actor_role": actor.role})
 
     def scope(self, user_id: str) -> dict:
-        return self.h.as_service().get(f"/api/internal/scope/{user_id}")
+        return self.case.as_service().get(f"/api/internal/scope/{user_id}")
 
 
 class HttpIdentity:
@@ -78,7 +81,7 @@ class HttpDocument:
 
 
 _impl: dict[str, Any] = {}
-_FACTORY = {"monolith": HttpMonolith, "identity": HttpIdentity, "document": HttpDocument}
+_FACTORY = {"core": HttpCore, "identity": HttpIdentity, "document": HttpDocument}
 
 
 def get(name: str):

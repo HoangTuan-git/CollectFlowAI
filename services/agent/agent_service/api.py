@@ -43,11 +43,11 @@ def user_token() -> str:
     return user_token_var.get() or ""
 
 
-class HttpMonolith:
-    """API công cụ (/api/tools/*) — sau M4 các đường dẫn này do case-service/ledger phục vụ qua gateway."""
+class HttpCase:
+    """API công cụ (/api/tools/*) của case-service (D15 M4) — case kiểm phạm vi hồ sơ (B8) rồi mới hỏi ledger/customer."""
 
     def __init__(self, transport=None):
-        self.h = ServiceHttp(settings.monolith_url, "monolith", timeout=30.0, transport=transport)
+        self.h = ServiceHttp(settings.case_url, "case", timeout=60.0, transport=transport)
 
     def _u(self):
         return self.h.as_user(user_token())
@@ -126,7 +126,7 @@ class HttpLlm:
 
 
 _impl: dict[str, Any] = {}
-_FACTORY = {"monolith": HttpMonolith, "kgrag": HttpKgrag, "document": HttpDocument, "approval": HttpApproval,
+_FACTORY = {"case": HttpCase, "kgrag": HttpKgrag, "document": HttpDocument, "approval": HttpApproval,
             "llm": HttpLlm}
 
 
@@ -136,8 +136,8 @@ def _get(name: str):
     return _impl[name]
 
 
-def monolith():
-    return _get("monolith")
+def case():
+    return _get("case")
 
 
 def kgrag():

@@ -10,15 +10,17 @@ from sqlalchemy import select
 
 from agent_service.agent.harness.types import AssistantTurn
 from agent_service.agent.packages.dieu_tra import intent_keywords
-from app.models import CustomerResponse, Payment
+from tests import fakes
+from case_service.models import CustomerResponse
+from ledger_service.models import Payment
 from agent_service.models import ToolTrace
-from app.rules import engine
-from app.rules.engine import AgreementRow, PaymentRow, Snapshot
-from app.schemas.api import IntentsIn
-from app.services import cases
+from ledger_service import engine
+from ledger_service.engine import AgreementRow, PaymentRow, Snapshot
+from case_service.schemas import IntentsIn
+from case_service import cases
 from tests.compat import agent_runs
-from app.services.errors import Conflict, Invalid, NotFound
-from app.services.snapshots import build_snapshot
+from collectflow_common.errors import Conflict, Invalid, NotFound
+from tests.compat import snapshot as build_snapshot
 from tests.helpers import ScriptedLLM, call, turn
 
 AS_OF = date(2026, 11, 30)
@@ -112,9 +114,10 @@ def test_snapshot_uses_latest_response_and_verified_payment_clears_claim(seeded,
     cases.set_response_intents(seeded, staff, "CF-1006", new.id, ["claims_paid"], None, "staff")
     s = build_snapshot(seeded, inv)
     assert s.customer_intents == {"claims_paid"}                   # chỉ phản hồi gần nhất
-    seeded.add(Payment(invoice_id=inv, provider="bank", provider_ref="BANK-T-1006", amount=1_000_000, status="SUCCESS",
-                       verified_at=new.received_at + timedelta(hours=1)))
-    seeded.commit()
+    led = fakes.CORE.led_db                                        # giao dịch nằm ở ledger-service (D15 M4)
+    led.add(Payment(invoice_id=inv, provider="bank", provider_ref="BANK-T-1006", amount=1_000_000, status="SUCCESS",
+                    verified_at=new.received_at + timedelta(hours=1)))
+    led.commit()
     s = build_snapshot(seeded, inv)
     assert not s.customer_claims_paid and "claims_paid" not in s.customer_intents
 
@@ -198,7 +201,7 @@ def test_free_text_eval_baseline_a(seeded, staff, admin):
     from pathlib import Path
 
     from agent_service.agent.eval import metrics, runner
-    from scripts.seed_demo import seed
+    from tests.compat import reseed as seed
 
     path = Path(__file__).resolve().parents[1] / "agent_service" / "agent" / "packages" / "dieu_tra" / "eval_cases_tudo.json"
     cases_ = runner.load_cases(path)

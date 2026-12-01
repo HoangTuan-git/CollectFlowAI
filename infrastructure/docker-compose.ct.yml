@@ -12,11 +12,16 @@ services:
   llm-gateway:
     environment:
       GEMINI_API_KEY: ""          # cụm test KHÔNG có khoá Gemini: 0 lượt
-  backend:
+  case:
     ports: !reset []
     environment:
-      GRAPH_SYNC: "on"
       DEMO_RESET_ENABLED: "on"      # eval tách ca (M5): đặt lại dữ liệu demo — CHỈ cụm test
+  ledger:
+    environment:
+      DEMO_RESET_ENABLED: "on"
+  customer:
+    environment:
+      DEMO_RESET_ENABLED: "on"
   document:
     environment:
       DEMO_RESET_ENABLED: "on"

@@ -60,15 +60,15 @@ def test_deactivated_user_token_stops_working(client, db):
 
 
 def test_service_token_scopes_and_internal_users(client):
-    bad = client.post("/api/internal/token", json={"client_id": "monolith", "client_secret": "sai"})
+    bad = client.post("/api/internal/token", json={"client_id": "case", "client_secret": "sai"})
     assert bad.status_code == 401
-    over = client.post("/api/internal/token", json={"client_id": "monolith", "client_secret": "bi-mat-test-monolith",
+    over = client.post("/api/internal/token", json={"client_id": "case", "client_secret": "bi-mat-test-case",
                                                     "scope": "ledger:payments:write"})
     assert over.status_code == 401                                   # xin scope không được phép
-    tok = client.post("/api/internal/token", json={"client_id": "monolith", "client_secret": "bi-mat-test-monolith",
+    tok = client.post("/api/internal/token", json={"client_id": "case", "client_secret": "bi-mat-test-case",
                                                    "scope": "identity:users:read"}).json()["access_token"]
     p = _verifier(client).principal(tok)
-    assert p.is_service and p.scopes == {"identity:users:read"} and p.id == "svc:monolith"
+    assert p.is_service and p.scopes == {"identity:users:read"} and p.id == "svc:case"
     hs = {"Authorization": f"Bearer {tok}"}
     sid = det_id("user", "staff@demo.local")
     one = client.get(f"/api/internal/users/{sid}", headers=hs).json()

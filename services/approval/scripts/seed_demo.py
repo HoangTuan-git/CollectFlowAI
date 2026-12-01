@@ -24,7 +24,7 @@ def seed(db) -> dict:
     if old:
         db.execute(delete(Approval).where(Approval.proposal_id.in_(old)))
         db.execute(delete(Proposal).where(Proposal.id.in_(old)))
-    case = remote.get("monolith").resolve_case(ADMIN, "CF-1009")
+    case = remote.get("core").resolve_case(ADMIN, "CF-1009")
     owner = (case.get("owners") or [None])[0]
     p = Proposal(id=CF1009_PROPOSAL, case_id=case["case_id"], case_code="CF-1009", invoice_id=case["invoice_id"],
                  owner_id=owner, type="collect_remaining", amount=2_000_000, reason="Thu số dư quá hạn (dữ liệu demo).",

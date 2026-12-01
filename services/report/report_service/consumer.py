@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from collectflow_common.events import Envelope, stream_of
 from report_service.models import AuditLog, Inbox
 
-PRODUCERS = ("monolith", "identity", "document", "approval", "payment", "agent", "kg-rag", "llm-gateway")
+PRODUCERS = ("case", "ledger", "customer", "identity", "document", "approval", "payment", "agent", "kg-rag",
+             "llm-gateway")   # D15 M4: monolith tách thành case + ledger + customer
 STREAMS = [stream_of(p) for p in PRODUCERS]
 
 
