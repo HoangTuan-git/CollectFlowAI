@@ -156,6 +156,9 @@ Sự kiện cho kg-rag **không mang số tiền/trạng thái thanh toán** (B1
 
 ### 6.1 Duyệt và phát hành payment request (UC10)
 
+> **Sửa khi lập kế hoạch (01/12, docs/09 M3):** phát hành vẫn do NGƯỜI DÙNG bấm `POST /payment-requests` như monolith,
+> không tự động theo sự kiện ở bước 4 dưới đây; payment-service kiểm APPROVED + hạn mức + Rule Engine lúc phát hành.
+
 1. Staff/admin `POST approval/proposals/{id}/approve`.
 2. approval-service: kiểm trạng thái đề xuất → hỏi identity hạn mức người duyệt → gọi `ledger /rules/check-approval`
    (snapshot tươi, §3). Bất kỳ bước nào lỗi ⇒ **từ chối**, không ghi APPROVED.
