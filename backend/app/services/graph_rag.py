@@ -147,7 +147,7 @@ def retrieve(db: Session, user: User, query: str, store: GraphStore, *, case_ref
         if q_codes & set(node.get("mentions") or []):
             bonus += MENTION_BONUS
         item = {"chunk_id": node["id"], "source_type": st, "doc_code": node.get("doc_code"),
-                "title": node.get("title"), "version": node.get("version"), "section": node.get("section") or "",
+                "doc_kind": node.get("kind"), "title": node.get("title"), "version": node.get("version"), "section": node.get("section") or "",
                 "page": node.get("page"), "text": node.get("text"), "cosine": round(cos, 4),
                 "score": round(cos + bonus, 4), "hops": dist, "path": path or []}
         if st != "policy_version":

@@ -149,3 +149,38 @@ def test_collect_requires_document_check_when_graph_exists(seeded, staff, kg):
     tr = [t.output for t in agent_runs.get_run(seeded, staff, out["run_id"])["tool_traces"] if t.tool == "create_case_proposal"]
     assert tr[0]["error"] == "chua_ra_van_ban" and tr[1].get("proposal_id")
     assert out["result"]["recommended_action"]["type"] == "collect_remaining"
+
+
+def test_collect_after_reading_material_document_requires_review(seeded, staff, kg):
+    """M22 (hướng a): đã đọc phụ lục PL-1006 ⇒ đề xuất THU TIỀN phải xét từng văn bản (doc_code + lý do đủ cụ thể);
+    thiếu/lý do quá ngắn ⇒ lỗi chua_xet_van_ban, không tạo đề xuất; có xét ⇒ lý do ghi vào đề xuất cho người duyệt."""
+    cid = _cid(seeded, staff, "CF-1006")
+    out = _run(seeded, staff, "CF-1006", [
+        turn(call("search_case_documents", query="gia hạn hạn thanh toán INV-1006")),
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=4_200_000, reason="Quá hạn")),
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=4_200_000, reason="Quá hạn",
+                  van_ban_da_xet=[{"doc_code": "PL-1006", "ly_do": "ok"}])),
+        turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=4_200_000, reason="Quá hạn",
+                  van_ban_da_xet=[{"doc_code": "PL-1006", "ly_do": "Phụ lục chưa được hai bên ký nên chưa có hiệu lực"}])),
+        AssistantTurn(text="Xong.")])
+    tr = [t.output for t in agent_runs.get_run(seeded, staff, out["run_id"])["tool_traces"] if t.tool == "create_case_proposal"]
+    assert tr[0]["error"] == "chua_xet_van_ban" and tr[0]["van_ban"] == ["PL-1006"]
+    assert tr[1]["error"] == "chua_xet_van_ban"
+    p = seeded.get(Proposal, tr[2]["proposal_id"])
+    assert p.type == "collect_remaining" and "PL-1006: Phụ lục chưa được hai bên ký" in p.reason
+
+
+def test_review_not_required_for_cautious_action_or_contract_only(seeded, staff, kg):
+    """Đề xuất thận trọng (request_evidence) không cần van_ban_da_xet; văn bản chỉ là hợp đồng gốc không bắt xét."""
+    cid = _cid(seeded, staff, "CF-1006")
+    out = _run(seeded, staff, "CF-1006", [
+        turn(call("search_case_documents", query="gia hạn hạn thanh toán INV-1006")),
+        turn(call("create_case_proposal", case_id=cid, type="request_evidence", reason="Phụ lục gia hạn chưa ghi nhận",
+                  evidence_refs=[{"type": "document", "id": "PL-1006"}])),
+        AssistantTurn(text="Xong.")])
+    assert out["result"]["recommended_action"]["type"] == "request_evidence"
+    from app.agent.packages.dieu_tra import tools as t
+    from app.agent.harness.types import RunContext
+    ctx = RunContext.__new__(RunContext)
+    ctx.doc_hits = [{"source_type": "document", "doc_code": "HD-06", "doc_kind": "contract_text"}]
+    assert t._require_document_review({"type": "collect_remaining"}, ctx) is None

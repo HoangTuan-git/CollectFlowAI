@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**01/12 17:10 (A, S02) — XONG, ĐÃ NHẢ (62 lượt Gemini) (M22, hướng a chủ dự án chọn): file tools.py, prompt.py, graph_rag.py, test_deviation_vanban.py; build image backend (không khởi động lại container dev); lượt Gemini vanban trần 120; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ.**
+
 **30/11 22:15 (A, S02) — XONG, ĐÃ NHẢ (M21; 235 lượt Gemini; container dev giữ nguyên, image backend đã build mới) (đo lại B, chủ dự án duyệt): build image backend (KHÔNG khởi động lại container dev); lượt Gemini vanban trần 120 + demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ (NEO4J_URI rỗng). Không triển khai online.**
 
 **30/11 (A, S02) — XONG, ĐÃ NHẢ (trạng thái hệ thống UC04 + rà trang Thanh toán + khung báo cáo A/B, song song eval): backend routes/misc (status), frontend Settings/Payments, docs/05. Không Gemini, không ghi DB.**

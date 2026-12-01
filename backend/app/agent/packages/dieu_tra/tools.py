@@ -115,7 +115,8 @@ def _search_case_documents(args: dict, ctx: RunContext) -> dict:
                 "huong_dan": "Chưa có Knowledge Graph; dùng inspect_timeline để đọc phản hồi/chứng cứ."}
     for r in out.get("results", []):
         r["nhan"] = NHAN_KHACH
-        ctx.doc_hits.append({k: r.get(k) for k in ("chunk_id", "doc_code", "title", "section", "page", "source_type")})
+        ctx.doc_hits.append({k: r.get(k) for k in ("chunk_id", "doc_code", "doc_kind", "title", "section", "page",
+                                                     "source_type")})
     return out
 
 
@@ -199,6 +200,45 @@ def _require_document_check(args: dict, ctx: RunContext) -> dict | None:
         "chia đợt, khiếu nại, chứng từ đã chuyển khoản), rồi quyết định lại.")}
 
 
+MATERIAL_KINDS = ("appendix", "minutes", "email", "receipt", "other")   # mọi loại trừ bản hợp đồng gốc (contract_text)
+MIN_LY_DO = 20
+
+
+def _material_docs(ctx: RunContext) -> list[str]:
+    return sorted({h["doc_code"] for h in ctx.doc_hits
+                   if h.get("source_type") == "document" and h.get("doc_code") and h.get("doc_kind") in MATERIAL_KINDS})
+
+
+def _require_document_review(args: dict, ctx: RunContext) -> dict | None:
+    """M22 (chủ dự án chọn hướng a, kiểm bằng CODE): đề xuất THU TIỀN mà lượt này đã đọc phụ lục/biên bản/email/chứng từ
+    của hồ sơ ⇒ phải xét TỪNG văn bản trong `van_ban_da_xet` (doc_code + lý do vì sao văn bản đó không ngăn việc thu).
+    Eval M21: agent đọc ra phụ lục gia hạn / email xin chia đợt / chứng từ đã chuyển nhưng vẫn thu tiền. Không chặn
+    cứng: mô hình vẫn phán đoán, nhưng phải đối diện từng văn bản; lý do được ghi vào đề xuất cho người duyệt xem."""
+    if args.get("type") != "collect_remaining":
+        return None
+    docs = _material_docs(ctx)
+    if not docs:
+        return None
+    given = {str(x.get("doc_code") or "").strip(): str(x.get("ly_do") or "").strip()
+             for x in (args.get("van_ban_da_xet") or []) if isinstance(x, dict)}
+    missing = [d for d in docs if len(given.get(d, "")) < MIN_LY_DO]
+    if not missing:
+        return None
+    return {"error": "chua_xet_van_ban", "van_ban": missing, "huong_dan": (
+        f"Lượt này đã đọc văn bản của hồ sơ: {', '.join(missing)}. Trước khi đề xuất thu tiền, xét lại TỪNG văn bản: "
+        "nếu văn bản cho thấy đã gia hạn/chia đợt, đang khiếu nại, hoặc khách đã chuyển tiền mà hệ thống chưa ghi nhận "
+        "thì KHÔNG thu tiền — đề xuất request_evidence hoặc escalate_approval và dẫn evidence_refs "
+        "{type: 'document', id: <doc_code>}. Chỉ khi văn bản không ảnh hưởng tới việc thu mới gọi lại collect_remaining "
+        "kèm van_ban_da_xet = [{doc_code, ly_do}] cho từng văn bản trên, ly_do nói cụ thể vì sao.")}
+
+
+def _review_note(args: dict, ctx: RunContext) -> str:
+    docs = set(_material_docs(ctx))
+    rows = [f"{x['doc_code']}: {str(x.get('ly_do')).strip()}" for x in (args.get("van_ban_da_xet") or [])
+            if isinstance(x, dict) and x.get("doc_code") in docs]
+    return ("\nVăn bản đã xét (agent): " + "; ".join(rows)) if rows else ""
+
+
 def _check_deviation(args: dict, ctx: RunContext) -> dict | None:
     """Đợt 5 (kiểm bằng CODE): khác khuyến nghị Rule Engine ⇒ chỉ sang `engine.DEVIATION_OK` VÀ phải dẫn ít nhất một văn
     bản của hồ sơ đã truy xuất trong lượt này (evidence_refs type=document, id = doc_code). Chế độ rules không lệch."""
@@ -226,10 +266,12 @@ def _create_case_proposal(args: dict, ctx: RunContext) -> dict:
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
     if ctx.mode != "rules":
-        err = _require_document_check(args, ctx) or _check_deviation(args, ctx)
+        err = (_require_document_check(args, ctx) or _require_document_review(args, ctx)
+               or _check_deviation(args, ctx))
         if err:
             return err
-    p = proposal_service.create(ctx.db, ctx.user, _case_ref(ctx), args["type"], args.get("amount"), args["reason"],
+    reason = args["reason"] + (_review_note(args, ctx) if args.get("type") == "collect_remaining" else "")
+    p = proposal_service.create(ctx.db, ctx.user, _case_ref(ctx), args["type"], args.get("amount"), reason,
                                 args.get("evidence_refs") or [], agent_run_id=ctx.run_id)
     ctx.proposal_ids.append(p.id)
     out = _proposal_dict(p)
@@ -296,7 +338,12 @@ def build_tools() -> list[Tool]:
                  "case_id": _STR, "type": {**_STR, "enum": list(engine.ACTIONS)},
                  "amount": {"type": "integer", "description": "chỉ dùng khi type = collect_remaining"}, "reason": _STR,
                  "evidence_refs": {"type": "array", "items": {"type": "object", "properties": {
-                     "type": _STR, "id": _STR, "note": _STR}}}},
+                     "type": _STR, "id": _STR, "note": _STR}}},
+                 "van_ban_da_xet": {"type": "array", "description": (
+                     "Chỉ khi type = collect_remaining: với MỖI phụ lục/biên bản/email/chứng từ đã đọc bằng "
+                     "search_case_documents, nêu doc_code và lý do cụ thể vì sao văn bản đó không ngăn việc thu tiền."),
+                     "items": {"type": "object", "properties": {"doc_code": _STR, "ly_do": _STR},
+                               "required": ["doc_code", "ly_do"]}}},
               "required": ["case_id", "type", "reason"]}, "write", _create_case_proposal, max_per_turn=1),
         Tool("submit_for_approval", "Gửi đề xuất (do lượt này tạo) cho người có thẩm quyền duyệt. Rule Engine BLOCK ⇒ bị từ chối.",
              {"type": "object", "properties": {"proposal_id": _STR}, "required": ["proposal_id"]}, "write",

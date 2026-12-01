@@ -303,6 +303,11 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
 ### 8.14 Hiện thực Đợt 5 — lệch THẬN TRỌNG có căn cứ + eval A/B đủ chỉ số (S02, M12)
 - `engine.DEVIATION_OK = (request_evidence, escalate_approval)`. Tool `create_case_proposal` (chế độ llm) kiểm bằng CODE: type ≠ `evaluation.recommended` ⇒ chỉ được sang DEVIATION_OK **và** `evidence_refs` phải có `{type: document, id: <doc_code>}` của văn bản đã truy xuất bằng `search_case_documents` trong CHÍNH lượt đó; sai ⇒ `lech_khuyen_nghi` / `thieu_can_cu_van_ban`, không tạo đề xuất. Không bao giờ lệch sang thu tiền / dừng nhắc. Kết quả §4.3 thêm `recommended_action.deviation = {from, to, docs}`; `evidence_refs` thêm loại `document` (đoạn đã truy xuất). Chế độ rules không lệch.
 - Eval: `setup` kind `document` (upload qua service, admin duyệt); chế độ llm dựng **InMemoryGraphStore riêng từ DB tạm** + `CachingEmbedder` (không bao giờ đụng Neo4j demo; seed lại không embed lại); chỉ số `căn cứ văn bản precision/recall` (ca có `nguon`, không gộp vào `passed`). Bộ mới `eval_cases_vanban.json` (8 ca: 4 kho + 4 đối chứng, có văn bản chứa lệnh nhúng), `run_eval.py --bo vanban`.
+- **M18:** có Knowledge Graph ⇒ `collect_remaining` bị từ chối (`chua_ra_van_ban`) nếu lượt này chưa gọi `search_case_documents`.
+- **M22 (chủ dự án chọn hướng a, 01/12):** `collect_remaining` mà lượt này đã đọc văn bản loại `appendix/minutes/email/receipt/other`
+  của hồ sơ ⇒ phải có `van_ban_da_xet = [{doc_code, ly_do}]` cho TỪNG văn bản (ly_do ≥ 20 ký tự); thiếu ⇒ `chua_xet_van_ban`
+  (kèm danh sách văn bản), không tạo đề xuất. Lý do được nối vào `reason` của đề xuất để người duyệt thấy. Không chặn cứng
+  (hướng b bị loại: biến B thành luật cứng, dễ hỏng ca đối chứng). Kết quả `search_case_documents` thêm `doc_kind`.
 
 ### 8.15 Hiện thực Đợt 6 — giao diện Graph RAG (S02, M14)
 - API mới: `GET /cases/{id}/graph?depth=` (cùng `graph.neighborhood` với tool; 404 + audit nếu không có quyền; chưa cấu hình ⇒ `ly_do = chua_cau_hinh_do_thi`).

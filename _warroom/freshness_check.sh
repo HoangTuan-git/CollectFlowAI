@@ -31,10 +31,10 @@ row "số câu hỏi Q còn ô ☐ (lịch sử)" "12" "$(grep -cE '^\| Q[0-9]+ 
 
 # ── 2. Code ───────────────────────────────────────────────────────────────────
 echo; echo "${DIM}[2] Code${RST}"
-# 30/11 (S02, M20): 160 test xanh (+2 tích hợp Neo4j bị bỏ qua nếu không đặt biến). Chạy pytest mất ~25 s.
+# 01/12 (S02, M22): 162 test xanh (+2 tích hợp Neo4j bị bỏ qua nếu không đặt biến). Chạy pytest mất ~25 s.
 if [ -x backend/.venv/Scripts/python ]; then
   T=$(cd backend && .venv/Scripts/python -m pytest -q 2>&1 | tail -1 | grep -oE "^[0-9]+ passed" | grep -oE "[0-9]+")
-  row "pytest backend (số test xanh)" "160" "${T:-0}"
+  row "pytest backend (số test xanh)" "162" "${T:-0}"
 else printf "  ${DIM}--  chưa có backend/.venv, bỏ qua pytest${RST}
 "; fi
 # 29/11: harness đã gỡ hết phụ thuộc NexisHire.

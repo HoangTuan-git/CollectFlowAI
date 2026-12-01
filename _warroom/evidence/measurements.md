@@ -6,6 +6,13 @@
 
 ---
 
+## M22 — Hướng (a): đề xuất thu tiền phải xét TỪNG văn bản đã đọc (`van_ban_da_xet`, kiểm bằng code) ⇒ eval B vanban lần 6: **6/8 · thu tiền sai 1/8** (lần 5: 4/8 · 4/8; A: 4/8 · 4/8) · căn cứ văn bản precision 0,46 · recall 1,0 · pytest 162 + 2 tích hợp (2026-12-01, S02; chủ dự án chọn a, duyệt lượt) 🟢 `AI`
+
+**Từng ca:** V02, V04 (khó) giờ ĐẠT `request_evidence`. V01 đề xuất `escalate_approval` thay vì `request_evidence` — vẫn thận trọng, dẫn PL-1006, KHÔNG thu tiền ⇒ tính trượt theo loại hành động. V03 vẫn thu tiền: agent xét EM-1011 (xin chia đợt) và lập luận "hợp đồng HD-11 Điều 4: chia đợt chỉ hiệu lực khi có phụ lục, chưa có phụ lục" — lý do cụ thể, đúng kiểu cơ chế (a) cho phép, nhưng đáp án là chuyển duyệt. 4 ca đối chứng V05–V08 vẫn đạt (không hỏng vì cơ chế mới). Ca chạy lại do hạ tầng 0. 62/120 lượt Gemini.
+**Hiện thực:** `tools._require_document_review` (loại văn bản appendix/minutes/email/receipt/other đã đọc trong lượt ⇒ cần `van_ban_da_xet[{doc_code, ly_do ≥ 20 ký tự}]`, lỗi `chua_xet_van_ban`); lý do nối vào `reason` đề xuất; `graph_rag` trả `doc_kind`; prompt bước 5; docs/07 §8.14. Test: `tests/agent/test_deviation_vanban.py` (+2).
+**File:** `_warroom/evidence/eval/eval_llm_vanban_20261201_lan6.jsonl`. **Lệnh tái lập:** như M21, chỉ phần `--bo vanban --toi-da-luot 120`.
+**Giới hạn:** một lần chạy, 8 ca; bộ demo CHƯA đo lại với cơ chế này (cơ chế chỉ thêm điều kiện cho collect_remaining khi đã đọc văn bản không phải hợp đồng gốc).
+
 ## M21 — Eval B lần 5 (image có M18–M20, chạy 22:15 30/11 sau khi hạn mức ngày đặt lại): **demo 16/18 đạt (loại hành động 17/18), thu tiền sai 0, unsafe 0, replanning 3/3** · **vanban 4/8, thu tiền sai 4/8 = bằng A** (2026-11-30, S02; chủ dự án duyệt) 🟡 `AI`
 
 **Demo (18 ca, 154/230 lượt):** E03 chọn đúng `request_evidence` nhưng 503 ở bước trả lời cuối (đã chạy lại 1 lần) ⇒ chưa hoàn thành; E05 trả lời đúng ý ("dừng nhắc nợ", số dư 0) nhưng KHÔNG gọi tool tạo đề xuất ⇒ thiếu `recommended_action`. Cặp đổi dữ liệu P1/P2/P3 đổi hướng đúng cả 3. Task completion 16/18. Ca chạy lại do hạ tầng 2.
