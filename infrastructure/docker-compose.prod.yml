@@ -63,10 +63,18 @@ services:
       neo4j: { condition: service_healthy }
     environment: *backend-env
 
+  # api-gateway nội bộ (D15): nginx của frontend chuyển /api tới đây; tạm dùng Caddyfile dev (không mở cổng). M6 làm bản prod đầy đủ.
+  gateway:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on: [backend]
+    volumes:
+      - ./gateway/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+
   frontend:
     build: { context: ../frontend }
     restart: unless-stopped
-    depends_on: [backend]
+    depends_on: [gateway]
 
   caddy:
     image: caddy:2.8-alpine

@@ -6,6 +6,12 @@
 
 ---
 
+## M26 — D15 đợt M0 (nền microservices) xong: thư viện `libs/collectflow_common` 13 test (+1 Redis thật đạt trên DB 15) · monolith 167 · cụm test `collectflow-ct` 4/4 qua api-gateway (2026-12-01, S02) (0 lượt Gemini) 🟢 `HT`
+
+**Có gì:** thư viện hạ tầng (JWT RS256 + JWKS + `Principal` + `Auth` dependency + token dịch vụ; client HTTP có hạn thời gian, chỉ thử lại thao tác đọc/có khoá idempotency, 5xx/mất kết nối ⇒ 503; outbox cùng giao dịch + `track_entities` + relay; inbox chống lặp + dead-letter; `InMemoryBroker`/`RedisStreamsBroker`; phong bì sự kiện; id tất định uuid5; test hợp đồng `ContractRecorder`). Hạ tầng dev: Redis 7.4 (Streams, AOF), api-gateway Caddy (`infrastructure/gateway/Caddyfile.dev`, M0: mọi /api → monolith), `db-init` tạo DB + user riêng cho 11 service (idempotent, mật khẩu từ .env, REVOKE CONNECT FROM PUBLIC), frontend nginx → gateway (dev + prod). Cụm test riêng `collectflow-ct` (`infrastructure/docker-compose.ct.yml`, không mở cổng, bí mật ngẫu nhiên vào `.env.ct` gitignore). `scripts/test_all.sh`.
+**Test thư viện đáng chú ý:** sự kiện bị rollback cùng giao dịch; giao lặp một tin ⇒ xử lý đúng 3/3 lần; handler lỗi ⇒ rollback mỗi lần, sau 3 lần vào dead-letter; broker sập ⇒ relay giữ thứ tự, phát lại đủ; ghi không khoá idempotency ⇒ KHÔNG thử lại; token người dùng không qua được route `/internal`.
+**Lệnh tái lập:** `bash scripts/test_all.sh` · `REDIS_TEST_URL=redis://127.0.0.1:6379/15 .venv/Scripts/python -m pytest -q libs/collectflow_common/tests` · `bash tests_cluster/run.sh`.
+
 ## M25 — UC06 mở hồ sơ cho hóa đơn quá hạn sau khi nhập CSV (chuẩn bị nạp dữ liệu thật; chủ dự án duyệt thiết kế 01/12) · pytest 167 + 2 tích hợp (2026-12-01, S02) (0 lượt Gemini) 🟢 `NV`
 
 Trước đây nhập CSV chỉ tạo hóa đơn — chỉ `seed_demo.py` tạo hồ sơ (danh sách cài cứng CF-1001…1012) ⇒ dữ liệu nạp mới không hiện, Agent không chạy được. Nay `services/case_opening.open_overdue_cases` + `POST /api/admin/cases/open-overdue?dry_run=` + thẻ "Mở hồ sơ cho hoá đơn quá hạn" (Nguồn dữ liệu): quá hạn/số dư từ Rule Engine (`evaluate_invoice`), mã `HS-000001…` (không `CF-` vì reset xoá theo `CF-`), người phụ trách = `assigned_staff` của khách (chưa có ⇒ bỏ qua + lý do), ưu tiên theo số dư, audit, không mở trùng. Kèm: ô "Gắn với" khi tải tài liệu có chọn loại (hồ sơ/hợp đồng/khách) thay vì đoán theo tiền tố CF-/HD-/KH-.

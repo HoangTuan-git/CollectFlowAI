@@ -43,8 +43,8 @@ row "file còn import module NexisHire" "0" "$(grep -rlE 'gemini_limiter|llm_pol
 # ── 3. Hạ tầng (bỏ qua nếu Docker chưa chạy) ─────────────────────────────────
 echo; echo "${DIM}[3] Hạ tầng${RST}"
 if docker info >/dev/null 2>&1; then
-  # 29/11 (S02, M10): postgres + backend + frontend + neo4j đang chạy (container eval dùng một lần làm số tạm tăng). Tắt Docker thì dòng này LỆCH — chỉ là nhắc, không phải lỗi.
-  row "container collectflow đang chạy" "4" "$(docker ps --filter 'label=com.docker.compose.project=collectflow' -q | wc -l | tr -d ' ')"
+  # 01/12 (S02, M26): postgres + backend + frontend + neo4j + redis + gateway đang chạy (cụm test collectflow-ct không tính) (container eval dùng một lần làm số tạm tăng). Tắt Docker thì dòng này LỆCH — chỉ là nhắc, không phải lỗi.
+  row "container collectflow đang chạy" "6" "$(docker ps --filter 'label=com.docker.compose.project=collectflow' -q | wc -l | tr -d ' ')"
 else printf "  ${DIM}--  Docker chưa chạy, bỏ qua${RST}\n"; fi
 
 echo

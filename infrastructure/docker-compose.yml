@@ -1,4 +1,5 @@
-# CollectFlow AI — monolith: postgres + backend (FastAPI, 8000) + frontend (Vite/React, 5173).
+# CollectFlow AI — đang chuyển sang microservices (D15, docs/09): postgres (nhiều DB) + redis (sự kiện) + api-gateway (8080)
+# + monolith backend (8000, thu nhỏ dần) + các service đã tách + frontend (5173, gọi /api qua gateway).
 # Luật: sau khi đổi code phải build lại image (`docker compose build backend`); KHÔNG `down -v` (mất volume Postgres).
 # Chạy:  cd infrastructure && cp .env.example .env (điền giá trị) && docker compose up -d --build postgres backend
 name: collectflow
@@ -35,6 +36,49 @@ services:
       interval: 5s
       retries: 30
 
+  # Broker sự kiện (D15, Q15b: Redis Streams). Chỉ mở cổng trên 127.0.0.1. Volume giữ sự kiện chưa xử lý qua lần khởi động lại.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Tạo database + user riêng cho từng service (idempotent, chạy lại được). docker compose run --rm db-init
+  db-init:
+    image: postgres:16
+    profiles: ["init"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-}
+      CUSTOMER_DB_PASSWORD: ${CUSTOMER_DB_PASSWORD:-}
+      LEDGER_DB_PASSWORD: ${LEDGER_DB_PASSWORD:-}
+      CASE_DB_PASSWORD: ${CASE_DB_PASSWORD:-}
+      APPROVAL_DB_PASSWORD: ${APPROVAL_DB_PASSWORD:-}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-}
+      DOCUMENT_DB_PASSWORD: ${DOCUMENT_DB_PASSWORD:-}
+      KGRAG_DB_PASSWORD: ${KGRAG_DB_PASSWORD:-}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-}
+      LLM_DB_PASSWORD: ${LLM_DB_PASSWORD:-}
+      REPORT_DB_PASSWORD: ${REPORT_DB_PASSWORD:-}
+    volumes:
+      - ./postgres/service_dbs.sh:/service_dbs.sh:ro
+    entrypoint: ["sh", "/service_dbs.sh"]
+
+  # api-gateway (D15): Caddy chỉ định tuyến theo tiền tố /api/...; mỗi service tự kiểm JWT.
+  gateway:
+    image: caddy:2.8-alpine
+    volumes:
+      - ./gateway/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+    depends_on: [backend]
+    ports: ["8080:8080"]
+
   backend:
     build: { context: .., dockerfile: backend/Dockerfile }
     depends_on:
@@ -60,11 +104,12 @@ services:
   frontend:
     profiles: ["ui"]
     build: { context: ../frontend }
-    depends_on: [backend]
+    depends_on: [gateway]
     environment:
-      VITE_API_URL: http://localhost:8000/api
+      VITE_API_URL: http://localhost:8080/api
     ports: ["5173:5173"]
 
 volumes:
   postgres_data:
+  redis_data:
   neo4j_data:

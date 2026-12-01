@@ -1,0 +1,31 @@
+# Cụm TEST (docs/09 §0, nhịp 3): project riêng `collectflow-ct`, volume riêng, KHÔNG mở cổng ra máy (không đụng cụm dev/demo).
+# Bí mật sinh ngẫu nhiên mỗi lần bởi tests_cluster/run.sh vào infrastructure/.env.ct (gitignore). 0 lượt Gemini.
+services:
+  postgres:
+    ports: !reset []
+  neo4j:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  gateway:
+    ports: !reset []
+  backend:
+    ports: !reset []
+    environment:
+      GEMINI_API_KEY: ""
+      NEO4J_URI: ""
+      GRAPH_SYNC: "off"
+  frontend:
+    ports: !reset []
+
+  cluster-tests:
+    profiles: ["ct"]
+    build: { context: .., dockerfile: tests_cluster/Dockerfile }
+    depends_on: [gateway]
+    environment:
+      GATEWAY_URL: http://gateway:8080/api
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    volumes:
+      - ../tests_cluster:/srv/tests_cluster:ro
+    working_dir: /srv/tests_cluster
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]

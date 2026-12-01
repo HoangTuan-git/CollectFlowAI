@@ -1,0 +1,28 @@
+# api-gateway (D15, docs/08 §2.1) — bản DEV, cổng 8080, không TLS.
+# Chỉ định tuyến + gắn X-Request-Id; KHÔNG có nghiệp vụ, KHÔNG kiểm quyền thay service (mỗi service tự kiểm JWT).
+# Mỗi đợt tách service (docs/09) thêm khối `handle` cho tiền tố của service đó, ĐẶT TRƯỚC khối mặc định.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	request_body {
+		max_size 6MB
+	}
+	# Gắn request id nếu client chưa gửi
+	@noreqid not header X-Request-Id *
+	request_header @noreqid X-Request-Id {http.request.uuid}
+
+	# ---- M0: mọi /api/* còn lại → monolith ----
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			transport http {
+				read_timeout 120s
+			}
+		}
+	}
+	handle {
+		respond "not found" 404
+	}
+}

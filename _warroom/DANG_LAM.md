@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**01/12 (A, S02) — ĐANG GIỮ (D15 chuyển microservices, docs/09; đang ở M0): tạo mới libs/, services/, contracts/, tests_cluster/; sửa infrastructure/ (compose thêm redis, caddy gateway, init nhiều DB). Không dùng Gemini tới M7. Không đụng DB demo đang chạy tới khi có kế hoạch chuyển dữ liệu (M1).**
+
 **01/12 (A, S02) — XONG, ĐÃ NHẢ (M24, M25; 7 lượt Gemini; container dev backend + frontend đã build lại) (M24 sửa E05 + M25 mở hồ sơ, chủ dự án duyệt): file harness/loop.py, types.py, dieu_tra/__init__.py, services/case_opening.py, routes/admin.py, DataSources UI, tests; build + khởi động lại container backend và frontend dev; lượt Gemini E05 trần 15. — Trước đó XONG phần đo (M23, 123 lượt) (đo lại demo với M22, chủ dự án duyệt; khoá Gemini mới do chủ dự án đổi): lượt Gemini demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ. Sau đó: code chức năng mở hồ sơ cho hoá đơn quá hạn (thiết kế hỏi trước).**
 
 **01/12 17:10 (A, S02) — XONG, ĐÃ NHẢ (62 lượt Gemini) (M22, hướng a chủ dự án chọn): file tools.py, prompt.py, graph_rag.py, test_deviation_vanban.py; build image backend (không khởi động lại container dev); lượt Gemini vanban trần 120; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ.**

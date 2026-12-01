@@ -36,3 +36,6 @@ _warroom/backups/
 
 # SQLite dev/tmp của backend
 backend/*.db
+
+# Python packaging (pip install -e)
+*.egg-info/
