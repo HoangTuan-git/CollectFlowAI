@@ -13,7 +13,7 @@ from collectflow_common.events import Envelope, stream_of
 from kgrag_service import chunks, graph
 from kgrag_service.models import Inbox
 
-STREAMS = [stream_of("monolith"), stream_of("document"), stream_of("approval"), stream_of("payment")]
+STREAMS = [stream_of("monolith"), stream_of("document"), stream_of("approval"), stream_of("payment"), stream_of("agent")]
 GROUP = "kg-rag"
 _LABEL_TO_SOURCE = {v: k for k, v in graph.SOURCE_LABEL.items()}
 

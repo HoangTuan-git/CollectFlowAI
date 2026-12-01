@@ -44,19 +44,18 @@ def test_identity_events_update_replica_and_audit(seeded):
     events.on_user_upserted(seeded, Envelope("user.upserted", "identity", sid, {
         "id": sid, "email": "staff@demo.local", "full_name": "Tên mới", "role": "finance_staff", "approval_limit": 1,
         "active": False}))
-    events.on_audit(seeded, Envelope("audit.recorded", "identity", sid, {"action": "login", "entity": "user", "entity_id": sid},
-                                     actor_id=sid))
     seeded.commit()
     u = seeded.get(User, sid)
     assert (u.full_name, u.active) == ("Tên mới", False)
-    assert audit_actions(seeded, "login") == 1
+    assert "audit.recorded" not in events.HANDLERS          # D15 M5: audit do audit-report-service nhận
 
 
 def test_staff_calls_admin_403_and_audit(client, db, staff_h):
     assert client.get("/api/admin/status", headers=staff_h).status_code == 403
-    assert client.get("/api/audit-logs", headers=staff_h).status_code == 403
     assert client.post("/api/admin/imports/customers", headers=staff_h, files={"file": ("c.csv", b"code,name\n")}).status_code == 403
-    assert audit_actions(db, "forbidden") == 3
+    assert audit_actions(db, "forbidden") == 2
+    from app.models import Outbox                                          # D15 M5: audit đi audit-report qua sự kiện
+    assert db.query(Outbox).filter_by(type="audit.recorded").count() >= 2
 
 
 
@@ -232,9 +231,7 @@ def test_dashboard_and_audit_logs(client, staff_h, admin_h):
     d = client.get("/api/dashboard", headers=staff_h).json()
     assert d["overdue_balance_total"] > 0 and d["open_cases"] == 12 and sum(d["cases_by_recommended"].values()) == 12
     assert client.get("/api/dashboard", headers=login(client, "staff2@demo.local")).json()["open_cases"] == 0
-    client.get("/api/admin/status", headers=staff_h)                       # bị từ chối ⇒ có dòng audit
-    logs = client.get("/api/audit-logs", headers=admin_h).json()
-    assert any(x["action"] == "forbidden" for x in logs)
+    # danh sách nhật ký: audit-report-service (services/report/tests) — monolith chỉ phát sự kiện audit.recorded
 
 
 def test_seed_is_idempotent(seeded, SessionT):
@@ -277,3 +274,12 @@ def test_admin_status_has_no_secrets(client, admin_h, staff_h, monkeypatch):
     d = r.json()
     assert d["llm"]["configured"] is True and d["graph"]["configured"] is False
     assert d["embedding"]["active_chunks"] > 0 and d["embedding"]["pending"] == d["embedding"]["active_chunks"]
+
+
+def test_local_audit_row_shares_id_with_audit_event(client, staff_h, db):
+    """D15 M5: id dòng audit tại chỗ = event_id của audit.recorded ⇒ chép lịch sử sang audit-report không ghi trùng."""
+    from app.models import AuditLog, Outbox
+    client.get("/api/admin/status", headers=staff_h)                       # bị từ chối ⇒ một dòng audit + một sự kiện
+    ids = {a.id for a in db.query(AuditLog).filter_by(action="forbidden")}
+    ev = {o.event_id for o in db.query(Outbox).filter_by(type="audit.recorded")}
+    assert ids and ids <= ev

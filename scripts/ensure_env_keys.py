@@ -6,7 +6,7 @@ import sys
 
 KEYS = [f"{s.upper()}_DB_PASSWORD" for s in
         "identity customer ledger case approval payment document kgrag agent llm report".split()] + \
-       [f"SVC_SECRET_{c}" for c in "MONOLITH LLM_GATEWAY DOCUMENT KG_RAG APPROVAL PAYMENT".split()]
+       [f"SVC_SECRET_{c}" for c in "MONOLITH LLM_GATEWAY DOCUMENT KG_RAG APPROVAL PAYMENT AGENT".split()]
 
 
 def main(path: str) -> int:

@@ -118,6 +118,7 @@ def store(db, monkeypatch):
     remote.set_document(FakeDocument(DOCUMENT))
     remote._impl["approval"] = FakeDocument([])
     remote._impl["payment"] = FakeDocument([])
+    remote._impl["agent"] = FakeDocument([])          # M5: AgentRun do agent-service sở hữu
     emb = FakeEmbedder(64)
     graph_rag.set_embedder(emb)
     monkeypatch.setattr(graph_rag, "MIN_COS", 0.05)

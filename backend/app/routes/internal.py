@@ -160,3 +160,22 @@ def payments_failed(body: SettledIn, _p: Principal = Depends(require_service_sco
                     db: Session = Depends(get_db)):
     from app.services import ledger_payments
     return ledger_payments.request_failed(db, body.model_dump())
+
+
+import os as _os
+
+
+def _reset_enabled() -> None:
+    from collectflow_common.errors import Forbidden
+    if _os.environ.get("DEMO_RESET_ENABLED", "").lower() not in ("1", "on", "true"):
+        raise Forbidden("Reset demo bị tắt (DEMO_RESET_ENABLED).")
+
+
+@router.post("/admin/reset-demo")
+def reset_demo(_p: Principal = Depends(require_service_scope("demo:reset")), db: Session = Depends(get_db)):
+    """Eval/demo (D15 M5): seed lại dữ liệu demo của monolith + phát phép chiếu. CHỈ khi DEMO_RESET_ENABLED=on."""
+    _reset_enabled()
+    from scripts.seed_demo import seed
+    res = seed(db, "")
+    graph.process_outbox(db)
+    return res

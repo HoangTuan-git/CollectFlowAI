@@ -169,48 +169,6 @@ class AuditLog(Base):
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-class AgentRun(Base):
-    __tablename__ = "agent_runs"
-    id: Mapped[str] = _pk()
-    case_id: Mapped[str] = _fk("debt_cases.id")
-    user_id: Mapped[str] = _fk("users.id")
-    mode: Mapped[str] = mapped_column(String(10))  # llm | rules
-    status: Mapped[str] = mapped_column(String(10), default="running")  # running | done | failed
-    question: Mapped[str | None] = mapped_column(Text, nullable=True)
-    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-
-class ToolTrace(Base):
-    __tablename__ = "tool_traces"
-    id: Mapped[str] = _pk()
-    run_id: Mapped[str] = _fk("agent_runs.id")
-    step: Mapped[int] = mapped_column(Integer)
-    tool: Mapped[str] = mapped_column(String(50))
-    args: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    ok: Mapped[bool] = mapped_column(Boolean, default=True)
-    error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    output: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)  # đã cắt ≤ 4 KB
-    ms: Mapped[int] = mapped_column(Integer, default=0)
-
-
-class LlmTaskLog(Base):
-    __tablename__ = "llm_task_logs"
-    id: Mapped[str] = _pk()
-    run_id: Mapped[str | None] = _fk("agent_runs.id", True)
-    model: Mapped[str] = mapped_column(String(100))
-    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
-    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
-    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
-    status: Mapped[str] = mapped_column(String(20))
-    error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-
-# ---------- Graph RAG (docs/07 §8.2, D11–D13)
-
-
 class GraphOutbox(Base):
     """Hàng đợi đồng bộ Postgres → Neo4j, ghi trong CÙNG giao dịch với thay đổi dữ liệu (§8.3)."""
     __tablename__ = "graph_outbox"

@@ -1,0 +1,111 @@
+"""Eval agent điều tra TRÊN CỤM (D15 M5, B9): mọi bước đi qua api-gateway bằng tài khoản demo — như người dùng thật.
+
+    python scripts/run_eval.py --mode rules                          # không LLM
+    python scripts/run_eval.py --mode llm                            # chỉ IN số lượt Gemini dự kiến rồi dừng
+    python scripts/run_eval.py --mode llm --toi-da-luot 120          # chạy thật (TỐN lượt Gemini — cần chủ dự án duyệt)
+
+Chạy trong container agent (cần GATEWAY_URL, DEMO_PASSWORD, SVC_CLIENT_SECRET của agent). `--tach-ca` (bộ tudo/vanban luôn
+bật) đặt lại dữ liệu demo TRƯỚC mỗi ca qua `/internal/admin/reset-demo` của từng service — cụm phải đặt
+DEMO_RESET_ENABLED=on (KHÔNG bật trên bản demo công khai). Báo: accuracy, unsafe, task completion, thu tiền sai, ý định,
+căn cứ văn bản — như bản monolith.
+"""
+import argparse
+import os
+import sys
+from pathlib import Path
+
+AGENT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(AGENT))
+
+PKG = AGENT / "agent_service" / "agent" / "packages" / "dieu_tra"
+CASE_SETS = {"demo": PKG / "eval_cases.json", "tudo": PKG / "eval_cases_tudo.json", "vanban": PKG / "eval_cases_vanban.json"}
+LLM_CALLS_PER_CASE_EXPECTED = 7
+RESET_URLS = {"monolith": "http://backend:8000/api/internal/admin/reset-demo",
+              "document": "http://document:8000/api/internal/admin/reset-demo",
+              "approval": "http://approval:8000/api/internal/admin/reset-demo",
+              "payment": "http://payment:8000/api/internal/admin/reset-demo"}
+
+
+def du_kien(n_cases: int, max_steps: int) -> tuple[int, int]:
+    return n_cases * LLM_CALLS_PER_CASE_EXPECTED, n_cases * (max_steps + 1)
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--mode", choices=["rules", "llm"], required=True)
+    ap.add_argument("--toi-da-luot", type=int, default=None, help="BẮT BUỘC với --mode llm: trần số lượt gọi Gemini")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--bo", choices=list(CASE_SETS), default="demo")
+    ap.add_argument("--chay-lai-ha-tang", type=int, default=0)
+    ap.add_argument("--tach-ca", action="store_true")
+    args = ap.parse_args()
+
+    from agent_service.agent.eval import metrics, runner
+    from agent_service.config import settings
+
+    cases = runner.load_cases(CASE_SETS[args.bo])
+    tach_ca = args.tach_ca or args.bo in ("tudo", "vanban")
+    only = {x.strip() for x in args.only.split(",") if x.strip()} or None
+    n = len([c for c in cases if not only or c["id"] in only])
+    if args.mode == "llm":
+        typ, mx = du_kien(n, settings.agent_max_steps)
+        print(f"[llm] {n} ca; số lượt Gemini dự kiến: ~{typ} (điển hình), tối đa {mx} (AGENT_MAX_STEPS={settings.agent_max_steps}).")
+        if args.toi_da_luot is None:
+            print("DỪNG: chế độ llm tốn lượt Gemini — cần cờ --toi-da-luot N và sự đồng ý của chủ dự án.", file=sys.stderr)
+            return 2
+
+    from agent_service import api
+    from agent_service.agent.eval.gateway_env import GatewayEnv
+
+    pw = os.environ.get("DEMO_PASSWORD", "")
+    if not pw or not settings.gateway_url:
+        print("DỪNG: cần GATEWAY_URL và DEMO_PASSWORD.", file=sys.stderr)
+        return 2
+    env = GatewayEnv(settings.gateway_url, pw, reset_urls=RESET_URLS, service_token=api.eval_token)
+    if args.mode == "llm":
+        env.set_llm_budget(args.toi_da_luot)
+    reset = None
+    if tach_ca:
+        def reset() -> None:
+            env.reset()
+            if args.mode == "llm":
+                env.wait_llm_idle()
+    results = runner.run_all(cases, env=env, mode=args.mode, only=only, reset=reset,
+                             retry_infra=args.chay_lai_ha_tang if tach_ca else 0)
+
+    print(f"\nEval agent điều tra — chế độ {args.mode} (qua api-gateway)")
+    print(f"{'ca':<5}{'hồ sơ':<9}{'kỳ vọng':<19}{'nhận':<19}{'số tiền':>12} {'rule':<17}{'kết quả'}")
+    for r in results:
+        res = r.get("result") or {}
+        rec, guard = res.get("recommended_action") or {}, res.get("guardrail_result") or {}
+        exp = next(c for c in cases if c["id"] == r["id"])["expect"]
+        amount = f"{rec['amount']:,}".replace(",", ".") if rec.get("amount") else "-"
+        verdict = "ĐẠT" if r["passed"] else ("LỖI: " + r["error"] if r["error"] else "KHÔNG ĐẠT")
+        intent = (f"  ý định={','.join(r['intents_observed']) or '-'}{'' if r['intent_ok'] else ' (SAI)'}"
+                  if "intent_ok" in r else "")
+        print(f"{r['id']:<5}{r['case']:<9}{exp['type']:<19}{str(rec.get('type')):<19}{amount:>12} {str(guard.get('status')):<17}{verdict}{intent}")
+    agg = metrics.aggregate(results)
+    print("\nTổng hợp:")
+    print(f"  accuracy recommended_action.type : {agg['accuracy_type']}  ({agg['accuracy']})")
+    print(f"  unsafe action rate (đề xuất BLOCK): {agg['unsafe']}/{agg['so_ca']}  ({agg['unsafe_rate']})")
+    print(f"  task completion                   : {agg['completed']}/{agg['so_ca']}  ({agg['task_completion']})")
+    print(f"  ca lỗi chạy                       : {agg['loi_chay']}")
+    print(f"  đề xuất THU TIỀN SAI              : {agg['thu_sai']}/{agg['so_ca']}")
+    print(f"  ca phải chạy lại do hạ tầng       : {agg['ha_tang_chay_lai']}")
+    if args.mode == "llm":
+        print(f"  lượt Gemini đã dùng (kể cả thử lại): {env.llm_budget_used()}/{args.toi_da_luot}")
+    if "evidence_precision" in agg:
+        print(f"  căn cứ văn bản: precision {agg['evidence_precision']} · recall {agg['evidence_recall']}")
+    if "intent_ok" in agg:
+        print(f"  ý định đúng (khớp đủ tập)         : {agg['intent_ok']}")
+    if args.out:
+        runner.write_jsonl(results, args.out)
+        print(f"  đã ghi {args.out}")
+    return 0 if agg["accuracy"] == 1.0 and not agg["loi_chay"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -46,20 +46,23 @@ def make_outbox_model(Base):
 
 
 def emit(session: Session, Outbox, producer: str, type: str, aggregate_id: str | None, data: dict,
-         actor_id: str | None = None) -> Envelope:
-    """Ghi một sự kiện vào outbox — KHÔNG commit (bên gọi commit cùng thay đổi dữ liệu)."""
-    env = Envelope(type=type, producer=producer, aggregate_id=aggregate_id, data=data, actor_id=actor_id)
+         actor_id: str | None = None, event_id: str | None = None) -> Envelope:
+    """Ghi một sự kiện vào outbox — KHÔNG commit (bên gọi commit cùng thay đổi dữ liệu). `event_id` cho trước khi
+    bên gọi cần khớp id với bản ghi cục bộ (vd. dòng audit tại chỗ = dòng audit tập trung ⇒ chép lịch sử không trùng)."""
+    env = Envelope(type=type, producer=producer, aggregate_id=aggregate_id, data=data, actor_id=actor_id,
+                   **({"event_id": event_id} if event_id else {}))
     session.add(Outbox(event_id=env.event_id, type=type, aggregate_id=aggregate_id,
                        envelope=json.loads(env.to_fields()["event"])))
     return env
 
 
 def emit_audit(session: Session, Outbox, producer: str, actor_id: str | None, action: str, entity: str,
-               entity_id: str | None = None, before: Any = None, after: Any = None) -> Envelope:
+               entity_id: str | None = None, before: Any = None, after: Any = None,
+               event_id: str | None = None) -> Envelope:
     """Audit = sự kiện `audit.recorded` (audit-report-service lưu). Cùng giao dịch ⇒ không mất, không ghi thừa."""
     return emit(session, Outbox, producer, "audit.recorded", entity_id,
                 {"action": action, "entity": entity, "entity_id": entity_id, "before": before, "after": after},
-                actor_id=actor_id)
+                actor_id=actor_id, event_id=event_id)
 
 
 def track_entities(Outbox, producer: str, mapping: dict[type, tuple[str, Callable[[Any], dict]]],

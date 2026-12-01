@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routes import admin, agent, cases, internal, misc
+from app.routes import admin, cases, internal, misc, tools_api
 from app.services.errors import ServiceError
 
 @asynccontextmanager
@@ -59,8 +59,7 @@ async def validation_handler(_: Request, exc: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": f"Dữ liệu không hợp lệ: {msgs}"})
 
 
-app.include_router(agent.router, prefix="/api")  # đăng ký TRƯỚC cases.router: thay route investigate 501 cũ
-for r in (admin.router, cases.router, misc.router, internal.router):   # D15 M3: /proposals*, /payment* ở service riêng
+for r in (admin.router, cases.router, misc.router, internal.router, tools_api.router):   # D15 M3: /proposals*, /payment* ở service riêng
     app.include_router(r, prefix="/api")
 
 

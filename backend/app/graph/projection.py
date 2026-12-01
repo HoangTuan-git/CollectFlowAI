@@ -17,7 +17,7 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import (AgentRun, Contract, Customer, CustomerResponse, DebtCase, Dispute, Evidence, Invoice, Payment,
+from app.models import (Contract, Customer, CustomerResponse, DebtCase, Dispute, Evidence, Invoice, Payment,
                         User)
 from app.models import Agreement as AgreementM
 
@@ -142,13 +142,6 @@ def _evidence(db, o: Evidence):
                       [_edge("DebtCase", o.case_id, "SUPPORTED_BY", "Evidence", o.id, at=o.created_at)])
 
 
-def _agent_run(db, o: AgentRun):
-    node = _clean({"id": o.id, "mode": o.mode, "status": o.status, "started_at": o.started_at,
-                   **_scope(owners_case(db, o.case_id))})
-    return Projection("AgentRun", o.id, node, f"agent_runs:{o.id}",
-                      [_edge("DebtCase", o.case_id, "INVESTIGATED_IN", "AgentRun", o.id, at=o.started_at)])
-
-
 def _user(db, o: User):
     return Projection("Staff", o.id, {"id": o.id, "role": o.role, "full_name": o.full_name, **_scope([o.id])},
                       f"users:{o.id}")
@@ -156,7 +149,7 @@ def _user(db, o: User):
 
 # bảng → (model, nhãn, hàm chiếu). Thứ tự = thứ tự dựng lại (cha trước con ⇒ cạnh nối được ngay).
 # D15 M2: PolicyDocument/PolicyVersion/Document do document-service chiếu; Chunk do kg-rag chiếu.
-# D15 M3: Proposal do approval-service, PaymentRequest do payment-service chiếu.
+# D15 M3: Proposal do approval-service, PaymentRequest do payment-service chiếu. D15 M5: AgentRun do agent-service.
 ENTITIES: dict[str, tuple[type, str, Callable]] = {
     "users": (User, "Staff", _user),
     "customers": (Customer, "Customer", _customer),
@@ -168,7 +161,6 @@ ENTITIES: dict[str, tuple[type, str, Callable]] = {
     "debt_cases": (DebtCase, "DebtCase", _case),
     "customer_responses": (CustomerResponse, "CustomerResponse", _response),
     "evidence": (Evidence, "Evidence", _evidence),
-    "agent_runs": (AgentRun, "AgentRun", _agent_run),
 }
 TRACKED_MODELS = {model: table for table, (model, _l, _f) in ENTITIES.items()}
 LABELS = [label for (_m, label, _f) in ENTITIES.values()]

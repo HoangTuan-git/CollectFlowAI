@@ -16,6 +16,19 @@ services:
     ports: !reset []
     environment:
       GRAPH_SYNC: "on"
+      DEMO_RESET_ENABLED: "on"      # eval tách ca (M5): đặt lại dữ liệu demo — CHỈ cụm test
+  document:
+    environment:
+      DEMO_RESET_ENABLED: "on"
+  approval:
+    environment:
+      DEMO_RESET_ENABLED: "on"
+  payment:
+    environment:
+      DEMO_RESET_ENABLED: "on"
+  agent:
+    environment:
+      DEMO_RESET_ENABLED: "on"
   frontend:
     ports: !reset []
 

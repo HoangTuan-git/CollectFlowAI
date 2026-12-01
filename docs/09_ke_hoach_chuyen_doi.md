@@ -182,6 +182,9 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - Bảng proposals/approvals/payment_requests cũ của monolith giữ (không ORM) cho script chuyển dữ liệu; migration 0007 gỡ FK.
 - Kịch bản "sổ công nợ tắt giữa callback" chỉ kiểm ở test đơn vị payment-service (cụm test không điều khiển được container).
 
+> **Đổi thứ tự (02/12, chủ dự án duyệt "đổi"):** làm **M5 (agent + audit-report) TRƯỚC M4**. Lý do: agent tách ra trước thì 11
+> tool gọi API ngay từ đầu (đích của docs/08); khi tách hồ sơ/khách ở M4 chỉ đổi định tuyến, không phải viết lại tool hai lần.
+
 ## M4 — customer + case; phần còn lại thành ledger (ước 3–4 ngày)
 
 **customer-service** (UC02 phần khách/hợp đồng): bảng `customers`, `contracts`; nhập CSV `customers`, `contracts`;
@@ -228,6 +231,19 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - test cụm: chế độ quy tắc của 18 ca demo cho **18/18** như hệ A hiện nay;
 - `run_eval.py --mode rules --bo tudo|vanban` khớp M8 (4/10) và M12 (4/8);
 - nhật ký audit đủ các loại hành động cũ.
+
+### M5 — đã làm (02/12, M30) và chỗ lệch so với kế hoạch trên
+
+- Tool của agent gọi API công cụ `/api/tools/*` của monolith (hồ sơ, timeline, Rule Engine, phản hồi + ý định, giao dịch,
+  thoả thuận, kg-lite) bằng JWT người dùng chuyển tiếp. Sau M4 chỉ đổi định tuyến sang case/ledger; đường dẫn giữ nguyên.
+- Eval: `services/agent/scripts/run_eval.py` chạy trong container agent, qua api-gateway. Token eval tách riêng (scope
+  `demo:reset`); luồng điều tra thường không cầm scope này. Chế độ rules khớp M8/M12: demo 18/18, tudo 4/10, vanban 4/8.
+- `eval_retrieval.py` chưa chuyển — làm cùng phần đo ở M7.
+- `/audit-logs` (audit-report-service) giữ hành vi cũ: chỉ admin. "Staff thấy nhật ký hồ sơ được giao" chưa làm.
+- `/admin/status` vẫn ở monolith (gộp trạng thái từng service để M4/M6).
+- Monolith ghi dòng audit tại chỗ với id = event_id ⇒ script chép lịch sử sang report chạy lại không trùng. Bảng
+  agent_runs/tool_traces/llm_task_logs/audit_logs cũ giữ cho script chuyển dữ liệu (migration 0008 gỡ FK), xoá ở M4.
+- Frontend đã gọi gateway từ M0 (`VITE_API_URL`); chưa rà lại bằng trình duyệt.
 
 ## M6 — Triển khai (ước 1–2 ngày)
 

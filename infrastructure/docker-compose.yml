@@ -76,7 +76,7 @@ services:
     image: caddy:2.8-alpine
     volumes:
       - ./gateway/Caddyfile.dev:/etc/caddy/Caddyfile:ro
-    depends_on: [backend, identity, document, kg-rag, approval, payment]
+    depends_on: [backend, identity, document, kg-rag, approval, payment, agent, report]
     ports: ["8080:8080"]
 
   # ---- D15 M1: identity-service (UC01) — đăng nhập, JWT RS256 + JWKS, token dịch vụ. Khoá ký nằm ở volume identity_keys.
@@ -95,6 +95,7 @@ services:
       SVC_SECRET_KG_RAG: ${SVC_SECRET_KG_RAG:?thieu SVC_SECRET_KG_RAG}
       SVC_SECRET_APPROVAL: ${SVC_SECRET_APPROVAL:?thieu SVC_SECRET_APPROVAL}
       SVC_SECRET_PAYMENT: ${SVC_SECRET_PAYMENT:?thieu SVC_SECRET_PAYMENT}
+      SVC_SECRET_AGENT: ${SVC_SECRET_AGENT:?thieu SVC_SECRET_AGENT}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       # chỉ dùng khi chạy scripts/import_from_monolith.py (chép người dùng cũ, giữ id; chỉ THÊM, không ghi đè)
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
@@ -160,6 +161,7 @@ services:
       DOCUMENT_URL: http://document:8000
       APPROVAL_URL: http://approval:8000
       PAYMENT_URL: http://payment:8000
+      AGENT_URL: http://agent:8000
       SVC_CLIENT_SECRET: ${SVC_SECRET_KG_RAG:?thieu SVC_SECRET_KG_RAG}
       NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
@@ -209,6 +211,50 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 5s
       retries: 20
+  # ---- D15 M5: agent-service (UC07–UC09) — AI Agent điều tra. Tool gọi API của service khác bằng JWT NGƯỜI DÙNG (B8);
+  # không có scope ghi tiền/duyệt (B1); LLM chỉ qua llm-gateway (B6). Eval chạy trong container này, đi qua api-gateway (B9).
+  agent:
+    build: { context: .., dockerfile: services/agent/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://agent_user:${AGENT_DB_PASSWORD:?thieu AGENT_DB_PASSWORD}@postgres:5432/agent_db
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      MONOLITH_URL: http://backend:8000
+      KGRAG_URL: http://kg-rag:8000
+      DOCUMENT_URL: http://document:8000
+      APPROVAL_URL: http://approval:8000
+      LLM_GATEWAY_URL: http://llm-gateway:8000
+      GATEWAY_URL: http://gateway:8080/api
+      SVC_CLIENT_SECRET: ${SVC_SECRET_AGENT:?thieu SVC_SECRET_AGENT}
+      AGENT_MODE: ${AGENT_MODE:-rules}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-12}
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
+  # ---- D15 M5: audit-report-service (UC12) — nhật ký kiểm toán tập trung từ sự kiện audit.recorded của mọi service.
+  report:
+    build: { context: .., dockerfile: services/report/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://report_user:${REPORT_DB_PASSWORD:?thieu REPORT_DB_PASSWORD}@postgres:5432/report_db
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
   backend:
     build: { context: .., dockerfile: backend/Dockerfile }
     depends_on:
@@ -230,8 +276,6 @@ services:
       PAYMENT_URL: http://payment:8000
       SVC_CLIENT_SECRET: ${SVC_SECRET_MONOLITH}
       REDIS_URL: redis://redis:6379/0
-      AGENT_MODE: ${AGENT_MODE:-rules}
-      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-12}
       GRAPH_SYNC: ${GRAPH_SYNC:-on}          # D15 M2: chiếu thay đổi thành sự kiện graph.* cho kg-rag
     ports: ["8000:8000"]
     healthcheck:

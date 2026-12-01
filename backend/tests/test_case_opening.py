@@ -65,10 +65,11 @@ def test_opened_case_visible_to_assigned_staff_and_runs_rules(client, admin_h, s
                 .json()["opened"] if o["invoice_no"] == f"TQ{sfx}")
     assert client.get(f"/api/cases/{code}", headers=staff_h).status_code == 200
     assert client.get(f"/api/cases/{code}", headers=staff2_h).status_code == 404      # không được giao
-    r = client.post(f"/api/cases/{code}/investigate", headers=staff_h, json={"mode": "rules"})
+    # D15 M5: agent ở agent-service; ở đây kiểm Rule Engine qua API công cụ mà agent gọi (cùng hàm check_rules)
+    r = client.post(f"/api/tools/cases/{code}/rules", headers=staff_h, json={})
     assert r.status_code == 200, r.text
-    act = r.json()["result"]["recommended_action"]
-    assert act["type"] == "collect_remaining" and act["amount"] == 7_000_000
+    ev = r.json()["evaluation"]
+    assert ev["recommended"] == "collect_remaining" and ev["recommended_amount"] == 7_000_000
 
 
 def test_staff_cannot_open_cases(client, staff_h):

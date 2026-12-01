@@ -1,0 +1,100 @@
+"""Chạy agent điều tra (đồng bộ) + đọc lượt chạy / vết tool — chuyển từ monolith app/services/agent_runs.py.
+
+D15: người dùng là `Principal` từ JWT; hồ sơ + quyền hỏi API công cụ THAY người dùng (staff không phải chủ ⇒ 404 từ service
+sở hữu hồ sơ, KHÔNG tạo run). Lượt chạy lưu ở DB của agent-service; nút AgentRun chiếu sang kg-rag (không mang tiền).
+"""
+from __future__ import annotations
+
+import json
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from collectflow_common.auth import Principal
+from collectflow_common.errors import Invalid, NotFound
+from collectflow_common.outbox import emit
+
+from agent_service import api
+from agent_service.agent.harness.llm import GeminiAdapter
+from agent_service.agent.harness.tools import ToolRegistry
+from agent_service.agent.harness.types import RunContext
+from agent_service.agent.packages.dieu_tra import build_package
+from agent_service.agent.packages.dieu_tra.llm_mode import run_llm
+from agent_service.agent.packages.dieu_tra.rules_mode import run_rules
+from agent_service.config import settings
+from agent_service.models import PRODUCER, AgentRun, Outbox, ToolTrace, utcnow
+
+logger = logging.getLogger(__name__)
+MAX_TRACE_BYTES = 4096
+
+
+def _cut(output):
+    raw = json.dumps(output, ensure_ascii=False, default=str)
+    if len(raw.encode("utf-8")) <= MAX_TRACE_BYTES:
+        return output
+    return {"_cat": True, "_goc_bytes": len(raw.encode("utf-8")), "xem_truoc": raw[:MAX_TRACE_BYTES // 2]}
+
+
+def projection(run: AgentRun) -> dict:
+    at = run.started_at.isoformat() if run.started_at else None
+    node = {"id": run.id, "mode": run.mode, "status": run.status, "started_at": at, "public": False,
+            "owners": [run.owner_id] if run.owner_id else []}
+    return {"label": "AgentRun", "id": run.id, "node": {k: v for k, v in node.items() if v is not None},
+            "src": f"agent_runs:{run.id}",
+            "edges": [{"from_label": "DebtCase", "from_id": run.case_id, "rel": "INVESTIGATED_IN", "to_label": "AgentRun",
+                       "to_id": run.id, "props": {"at": at}}]}
+
+
+def get_run(db: Session, user: Principal, run_id: str) -> dict:
+    run = db.get(AgentRun, run_id)
+    if run is None:
+        raise NotFound("Không tìm thấy lượt chạy agent.")
+    api.monolith().load_case(run.case_id)        # staff chỉ xem run của hồ sơ mình (404 từ service sở hữu hồ sơ)
+    traces = list(db.scalars(select(ToolTrace).where(ToolTrace.run_id == run.id).order_by(ToolTrace.step)))
+    return {"run": run, "tool_traces": traces}
+
+
+def investigate(db: Session, user: Principal, case_ref: str, question: str | None = None, mode: str | None = None,
+                llm=None) -> dict:
+    """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
+    `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway."""
+    case = api.monolith().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
+    mode = mode or settings.agent_mode
+    if mode not in ("llm", "rules"):
+        raise Invalid("Chế độ agent phải là 'llm' hoặc 'rules'.")
+    run = AgentRun(case_id=case["case_id"], case_code=case.get("code"), owner_id=(case.get("owner") or {}).get("id"),
+                   user_id=user.id, mode=mode, status="running", question=question)
+    db.add(run)
+    db.commit()
+    ctx = RunContext(db=db, user=user, run_id=run.id, case=case, mode=mode)
+    package = build_package(settings.agent_max_steps)
+    status, result = "done", None
+    try:
+        if mode == "rules":
+            result = run_rules(ctx, ToolRegistry(package.tools))
+        else:
+            result, stopped = run_llm(ctx, package, llm or GeminiAdapter(db, run.id), question)
+            if stopped == "error":
+                status = "failed"
+    except Exception as exc:  # noqa: BLE001 — một lượt chạy hỏng không được làm vỡ route
+        logger.exception("agent run %s hỏng", run.id)
+        db.rollback()
+        status = "failed"
+        result = {"finding": [], "evidence_refs": [], "uncertainties": [f"Lượt chạy lỗi: {type(exc).__name__}"],
+                  "recommended_action": {"type": None, "amount": None, "conditions": []},
+                  "guardrail_result": {"status": "CHUA_KIEM", "reasons": ["Lượt chạy lỗi nên chưa kiểm."]},
+                  "proposal_id": ctx.proposal_ids[-1] if ctx.proposal_ids else None,
+                  "answer": "Lượt chạy agent bị lỗi; chưa đủ bằng chứng để kết luận."}
+    for t in ctx.traces:
+        db.add(ToolTrace(run_id=run.id, step=t["step"], tool=t["tool"], args=t["args"], ok=t["ok"], error=t["error"],
+                         output=_cut(t["output"]), ms=t["ms"]))
+    run.status, run.result, run.finished_at = status, result, utcnow()
+    db.flush()
+    emit(db, Outbox, PRODUCER, "graph.upsert", run.id, projection(run))
+    emit(db, Outbox, PRODUCER, "audit.recorded", run.id, {"action": "investigate", "entity": "debt_case",
+                                                          "entity_id": run.case_id,
+                                                          "after": {"run_id": run.id, "mode": mode, "status": status}},
+         actor_id=user.id)
+    db.commit()
+    return {"run_id": run.id, "status": status, "result": result}

@@ -18,7 +18,7 @@ def _token() -> str:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
                                        settings.svc_client_secret,
                                        ["llm:embed", "monolith:refs", "monolith:graph", "document:graph",
-                                        "approval:graph", "payment:graph"])
+                                        "approval:graph", "payment:graph", "agent:graph"])
     return _tokens.token()
 
 
@@ -66,9 +66,11 @@ class HttpLlm:
 _impl: dict[str, Any] = {}
 _FACTORY = {"monolith": HttpMonolith, "document": HttpDocument, "llm": HttpLlm,
             "approval": lambda: HttpExport(settings.approval_url, "approval"),
-            "payment": lambda: HttpExport(settings.payment_url, "payment")}
-# Service SỞ HỮU nút đồ thị (D15): monolith (hồ sơ, hoá đơn, giao dịch…), document, approval (Proposal), payment (PaymentRequest)
-PRODUCERS = ("monolith", "document", "approval", "payment")
+            "payment": lambda: HttpExport(settings.payment_url, "payment"),
+            "agent": lambda: HttpExport(settings.agent_url, "agent")}
+# Service SỞ HỮU nút đồ thị (D15): monolith (hồ sơ, hoá đơn, giao dịch…), document, approval (Proposal), payment (PaymentRequest),
+# agent (AgentRun — M5)
+PRODUCERS = ("monolith", "document", "approval", "payment", "agent")
 
 
 def exporters():

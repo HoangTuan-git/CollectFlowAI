@@ -16,8 +16,7 @@ from sqlalchemy import delete, select, update  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.models import (Adjustment, Agreement, Contract, Customer, CustomerResponse,  # noqa: E402
-                        DebtCase, Dispute, Evidence, Invoice, LlmTaskLog, Payment,
-                        ToolTrace, AgentRun, User)
+                        DebtCase, Dispute, Evidence, Invoice, Payment, User)
 from app.rules import engine  # noqa: E402
 from app.graph.outbox import mark_rebuild  # noqa: E402
 from app.services import imports  # noqa: E402
@@ -58,13 +57,7 @@ def delete_demo(db: Session) -> None:
     _emit_deletes(db, cust_ids, con_ids, inv_ids)
     if inv_ids:
         case_ids = list(db.scalars(select(DebtCase.id).where(DebtCase.invoice_id.in_(inv_ids))))
-        run_ids = list(db.scalars(select(AgentRun.id).where(AgentRun.case_id.in_(case_ids)))) if case_ids else []
-        if run_ids:
-            # GIỮ nhật ký lượt LLM (chỉ gỡ liên kết run): đó là sổ tiêu quota — xoá đi thì GEMINI_DAILY_CAP bị "đặt lại"
-            # mỗi lần reset demo (M17). Bảng chỉ ghi thêm, như audit_logs.
-            db.execute(update(LlmTaskLog).where(LlmTaskLog.run_id.in_(run_ids)).values(run_id=None))
-            db.execute(delete(ToolTrace).where(ToolTrace.run_id.in_(run_ids)))
-            db.execute(delete(AgentRun).where(AgentRun.id.in_(run_ids)))
+        # D15 M5: lượt chạy agent + vết tool + nhật ký lượt LLM nằm ở agent-service / llm-gateway (không xoá ở đây)
         # D15 M3: đề xuất/phê duyệt (approval-service) và yêu cầu thanh toán (payment-service) seed lại ở service đó
         if case_ids:
             db.execute(delete(Evidence).where(Evidence.case_id.in_(case_ids)))
@@ -89,8 +82,7 @@ def _emit_deletes(db: Session, cust_ids: list[str], con_ids: list[str], inv_ids:
     targets: dict[str, list[str]] = {"customers": cust_ids, "contracts": con_ids, "invoices": inv_ids, "debt_cases": case_ids}
     for table, model in by_invoice.items():
         targets[table] = list(db.scalars(select(model.id).where(model.invoice_id.in_(inv_ids)))) if inv_ids else []
-    for table, model in (("customer_responses", CustomerResponse), ("evidence", Evidence),
-                         ("agent_runs", AgentRun)):
+    for table, model in (("customer_responses", CustomerResponse), ("evidence", Evidence)):
         targets[table] = list(db.scalars(select(model.id).where(model.case_id.in_(case_ids)))) if case_ids else []
     from app.graph.projection import Projection
     for table, ids in targets.items():

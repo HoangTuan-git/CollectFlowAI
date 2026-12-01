@@ -139,3 +139,20 @@ def internal_by_case(case_id: str, _p: Principal = Depends(auth.require_scope("a
 @router.get("/internal/graph/export", tags=["internal"])
 def graph_export(_p: Principal = Depends(auth.require_scope("approval:graph")), db: Session = Depends(get_db)):
     return {"projections": [events.projection(p) for p in db.scalars(select(Proposal))]}
+
+
+import os as _os
+
+
+def _reset_enabled() -> None:
+    from collectflow_common.errors import Forbidden
+    if _os.environ.get("DEMO_RESET_ENABLED", "").lower() not in ("1", "on", "true"):
+        raise Forbidden("Reset demo bị tắt (DEMO_RESET_ENABLED).")
+
+
+@router.post("/internal/admin/reset-demo", tags=["internal"])
+def reset_demo(_p: Principal = Depends(auth.require_scope("demo:reset")), db: Session = Depends(get_db)):
+    """Eval/demo (D15 M5): seed lại dữ liệu demo của service này. CHỈ khi DEMO_RESET_ENABLED=on."""
+    _reset_enabled()
+    from scripts.seed_demo import seed
+    return seed(db)

@@ -15,9 +15,15 @@ def jsonable(x):
 def log(db: Session, actor: User | None, action: str, entity: str, entity_id: str | None = None,
         before=None, after=None) -> AuditLog:
     """Thêm một dòng audit vào transaction hiện tại (caller commit)."""
-    row = AuditLog(actor_id=actor.id if actor else None, action=action, entity=entity, entity_id=entity_id,
+    from collectflow_common.ids import new_id
+    row = AuditLog(id=new_id(), actor_id=actor.id if actor else None, action=action, entity=entity, entity_id=entity_id,
                    before=jsonable(before), after=jsonable(after))
     db.add(row)
+    # D15 M5: nhật ký tập trung ở audit-report-service — phát sự kiện CÙNG giao dịch (bảng cục bộ giữ làm bản ghi tại chỗ)
+    from collectflow_common.outbox import emit_audit
+    from app.models import Outbox
+    emit_audit(db, Outbox, "monolith", actor.id if actor else None, action, entity, entity_id,
+               jsonable(before), jsonable(after), event_id=row.id)   # cùng id ⇒ chép lịch sử sang report không trùng
     return row
 
 

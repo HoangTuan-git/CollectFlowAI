@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     document_url: str = ""
     approval_url: str = ""
     payment_url: str = ""
+    agent_url: str = ""
     svc_client_id: str = "kg-rag"
     svc_client_secret: str = ""
     neo4j_uri: str = ""

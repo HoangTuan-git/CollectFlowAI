@@ -15,7 +15,7 @@ from collectflow_common.events import Envelope, stream_of
 
 from app.models import AuditLog, Inbox, User
 
-STREAMS = [stream_of("identity"), stream_of("document"), stream_of("approval"), stream_of("payment")]
+STREAMS = [stream_of("identity"), stream_of("payment")]
 GROUP = "monolith"
 
 
@@ -59,7 +59,7 @@ def on_failed(db: Session, env: Envelope) -> None:
     ledger_payments.request_failed(db, env.data)
 
 
-HANDLERS = {"user.upserted": on_user_upserted, "audit.recorded": on_audit,
+HANDLERS = {"user.upserted": on_user_upserted,   # D15 M5: audit.recorded do audit-report-service nhận
             "payment_request.settled": on_settled, "payment_request.failed": on_failed}
 
 

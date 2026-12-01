@@ -16,10 +16,13 @@ CLIENTS: dict[str, tuple[str, ...]] = {
     # M2: document-service tra liên kết/phạm vi hồ sơ ở monolith, đọc đoạn văn ở kg-rag
     "document": ("monolith:refs", "kgrag:read"),
     # M2: kg-rag embed qua llm-gateway, kiểm quyền hồ sơ + lấy ảnh chụp phép chiếu ở monolith/document
-    "kg-rag": ("llm:embed", "monolith:refs", "monolith:graph", "document:graph", "approval:graph", "payment:graph"),
+    "kg-rag": ("llm:embed", "monolith:refs", "monolith:graph", "document:graph", "approval:graph", "payment:graph", "agent:graph"),
     # M3: approval gọi Rule Engine + chuyển trạng thái hồ sơ + hạn mức tươi + chính sách hiệu lực (KHÔNG ghi tiền)
     "approval": ("monolith:refs", "rules:check", "cases:write", "identity:users:read", "document:read"),
     # M3: payment là service DUY NHẤT có scope ghi giao dịch vào sổ (ledger:payments:write) — B1: agent không có
+    # M5: agent gọi LLM qua llm-gateway; demo:reset CHỈ để eval đặt lại dữ liệu (service đích còn kiểm DEMO_RESET_ENABLED).
+    # KHÔNG có scope ghi tiền/duyệt — tool agent gọi service khác bằng JWT NGƯỜI DÙNG (B1, B8).
+    "agent": ("llm:generate", "llm:usage", "demo:reset"),
     "payment": ("monolith:refs", "rules:check", "cases:write", "ledger:payments:write", "identity:users:read",
                 "approval:read"),
 }

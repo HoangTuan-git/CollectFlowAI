@@ -3,9 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas.api import AgentRunOut, AuditOut, DashboardOut
+from app.schemas.api import AuditOut, DashboardOut
 from app.security import get_current_user, require_role
-from app.services import agent_runs, audit, dashboard
+from app.services import audit, dashboard
 
 router = APIRouter(tags=["misc"])
 
@@ -15,15 +15,10 @@ def get_dashboard(user: User = Depends(get_current_user), db: Session = Depends(
     return dashboard.get_dashboard(db, user)
 
 
-@router.get("/agent-runs/{run_id}", response_model=AgentRunOut)
-def get_agent_run(run_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return agent_runs.get_run(db, user, run_id)
+# GET /agent-runs/{id}: agent-service (D15 M5).
 
 
-@router.get("/audit-logs", response_model=list[AuditOut])
-def list_audit_logs(entity: str | None = None, action: str | None = None, limit: int = 200,
-                    user: User = Depends(require_role("admin")), db: Session = Depends(get_db)):
-    return audit.list_logs(db, user, entity, action, limit)
+# GET /audit-logs: audit-report-service (D15 M5) — nhật ký TẬP TRUNG của mọi service.
 
 
 # /policies/search đã chuyển sang document-service (D15, docs/09 M2).
