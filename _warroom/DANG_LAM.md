@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**30/11 22:15 (A, S02) — XONG, ĐÃ NHẢ (M21; 235 lượt Gemini; container dev giữ nguyên, image backend đã build mới) (đo lại B, chủ dự án duyệt): build image backend (KHÔNG khởi động lại container dev); lượt Gemini vanban trần 120 + demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ (NEO4J_URI rỗng). Không triển khai online.**
+
 **30/11 (A, S02) — XONG, ĐÃ NHẢ (trạng thái hệ thống UC04 + rà trang Thanh toán + khung báo cáo A/B, song song eval): backend routes/misc (status), frontend Settings/Payments, docs/05. Không Gemini, không ghi DB.**
 
 **30/11 (A, S02) — XONG, ĐÃ NHẢ (P4 chuẩn bị, song song với eval Đợt 5): infrastructure/docker-compose.prod.yml, Caddyfile, frontend/Dockerfile.prod, backend (llm_gateway trần lượt/ngày, scripts/reset_demo.py), docs/DEPLOY.md. Thử cụm prod CỤC BỘ với project riêng `collectflow-prod` (volume riêng, không đụng dev). KHÔNG triển khai ra ngoài khi chưa hỏi.**

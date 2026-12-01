@@ -20,12 +20,12 @@
 | 2b | T1 ý định khách (D14) | ✅ M8 (A = 4/10), B sơ bộ M9 |
 | 3 | tầng đồ thị Neo4j, outbox, worker | ✅ M10 (210 nút/343 cạnh khớp) |
 | 4 | truy xuất neo đồ thị + tool | ✅ M11 (B hit@1 20/20 vs A 14/20) |
-| 5 | lệch thận trọng có căn cứ + bộ vanban | 🟡 M12 code xong (A vanban 4/8) · **eval B đang chạy** ⇒ M13 |
+| 5 | lệch thận trọng có căn cứ + bộ vanban | 🟡 M21: demo B 16/18, thu tiền sai 0 · **vanban B 4/8 = A** (tìm ra văn bản nhưng vẫn quyết thu tiền) ⇒ chờ duyệt hướng sửa |
 | 6 | UI Graph RAG | 🟡 M14 build xong · chưa rà trình duyệt |
 | P4 | demo online | 🟡 M15 cụm prod thử cục bộ đạt · chờ máy chủ/tên miền |
 | — | trạng thái hệ thống, tự rà mã | ✅ M16, M17 (156 test + 2 tích hợp) |
 
-**Bước kế tiếp:** (1) eval B Đợt 5 xong ⇒ ghi M13, điền bảng A/B `docs/05` §4, commit file `*_lan4.jsonl`. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
+**Bước kế tiếp:** (1) chủ dự án duyệt hướng sửa bước quyết định trên bộ vanban (M21); chủ dự án đang tìm dữ liệu thật ⇒ trước khi nạp cần chức năng mở hồ sơ cho hoá đơn quá hạn (nhập CSV hiện không tạo hồ sơ) + D15. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
 
 **Trạng thái máy:** Docker collectflow: postgres 5433, backend 8000 (GRAPH_SYNC=on), frontend 5173, neo4j 127.0.0.1:7474/7687; collectflow_db ở migration 0003, đã seed + embed 117 đoạn, đồ thị khớp. `infrastructure/.env` có GEMINI_API_KEY (chủ dự án dán) + NEO4J_PASSWORD + GRAPH_SYNC=on (Claude ghi thêm, KHÔNG đọc/in). Chủ dự án tự push.
 
@@ -46,6 +46,8 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **30/11 22:15 (S02, tiếp 7):** đo lại B trên image M18–M20 ⇒ M21 (235 lượt): demo 16/18, thu tiền sai 0; vanban 4/8 = A. Điền `docs/05` §4. Chủ dự án hỏi nạp dữ liệu thật ⇒ phát hiện nhập CSV không tạo hồ sơ công nợ. Chưa commit.
 
 - **30/11 (S02, tiếp 6):** Đợt 3–6 + P4 + M16–M17 (song song eval). Eval B: bộ tự do gộp 10/10 (M9), bị 503 nhiều ⇒ thêm chạy lại ca hỏng hạ tầng + đồ thị riêng cho eval; eval Đợt 5 đang chạy. Commit theo yêu cầu chủ dự án (trừ file lan4 đang ghi).
 

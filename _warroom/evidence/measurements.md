@@ -6,6 +6,16 @@
 
 ---
 
+## M21 — Eval B lần 5 (image có M18–M20, chạy 22:15 30/11 sau khi hạn mức ngày đặt lại): **demo 16/18 đạt (loại hành động 17/18), thu tiền sai 0, unsafe 0, replanning 3/3** · **vanban 4/8, thu tiền sai 4/8 = bằng A** (2026-11-30, S02; chủ dự án duyệt) 🟡 `AI`
+
+**Demo (18 ca, 154/230 lượt):** E03 chọn đúng `request_evidence` nhưng 503 ở bước trả lời cuối (đã chạy lại 1 lần) ⇒ chưa hoàn thành; E05 trả lời đúng ý ("dừng nhắc nợ", số dư 0) nhưng KHÔNG gọi tool tạo đề xuất ⇒ thiếu `recommended_action`. Cặp đổi dữ liệu P1/P2/P3 đổi hướng đúng cả 3. Task completion 16/18. Ca chạy lại do hạ tầng 2.
+
+**Vanban (8 ca, 81/120 lượt):** 4 ca đối chứng V05–V08 đạt; 4 ca khó V01–V04 đều đề xuất `collect_remaining` (Rule Engine PASS vì số liệu đúng) ⇒ **thu tiền sai 4/8, không hơn A**. Căn cứ văn bản precision 0,33 · recall 0,75. Ca chạy lại do hạ tầng 3 (timeout/503).
+**Phát hiện:** M18 có tác dụng về TRUY XUẤT — agent giờ đọc và tự nêu văn bản then chốt (V01 dẫn PL-1006 "gia hạn đến 20/12, không được nhắc nợ"; V03 dẫn EM-1011 xin chia đợt; V04 dẫn UNC-1001B chứng từ 5.500.000) — nhưng vẫn quyết thu tiền. Lỗi nằm ở **bước quyết định**, không ở truy xuất. V02 không tìm được văn bản then chốt (chỉ dẫn HD-12). Sửa bằng prompt thì không chắc (AGENTS.md: kiểm bằng code) ⇒ cần chủ dự án duyệt hướng sửa trước khi làm.
+
+**File:** `_warroom/evidence/eval/eval_llm_{vanban,demo}_20261130_lan5.jsonl`.
+**Lệnh tái lập:** `cd infrastructure && docker compose build backend && MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -e DATABASE_URL=sqlite:////tmp/ev.db -e NEO4J_URI= -e GRAPH_SYNC=off -v "<repo>/_warroom/evidence/eval:/out" backend sh -c 'alembic upgrade head && DEMO_PASSWORD=<tạm> python scripts/seed_demo.py && python scripts/run_eval.py --mode llm --bo vanban --toi-da-luot 120 --tach-ca --chay-lai-ha-tang 1 --out /out/…; python scripts/run_eval.py --mode llm --bo demo --toi-da-luot 230 --tach-ca --chay-lai-ha-tang 1 --out /out/…'` (≈ 235 lượt; chạy trong MỘT ngày hạn mức — đặt lại 00:00 giờ Thái Bình Dương = 15:00 giờ VN).
+
 ## M20 — Hết HẠN MỨC NGÀY của khoá Gemini (free tier 500 lượt/ngày, model gemini-3.1-flash-lite) giữa eval bộ demo ⇒ gateway dừng ngay (`ProviderDailyQuota`, không thử lại), eval dừng cả lần chạy · pytest 160 + 2 tích hợp (2026-11-30, S02) 🟢 `HT`
 
 **Sự cố:** 429 `generate_content_free_tier_requests, limit: 500 … per day … retry in 13h51m` ⇒ gateway cũ coi như 429 theo phút: chờ 65 giây × 2 lần mỗi lượt, rồi eval chạy lại từng ca ⇒ bộ demo 17/18 ca hỏng, 117 lượt thử lại vô ích.
