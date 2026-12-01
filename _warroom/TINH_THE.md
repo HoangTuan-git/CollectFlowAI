@@ -25,7 +25,7 @@
 | P4 | demo online | 🟡 M15 cụm prod thử cục bộ đạt · chờ máy chủ/tên miền |
 | — | trạng thái hệ thống, tự rà mã | ✅ M16, M17 (156 test + 2 tích hợp) |
 
-**Bước kế tiếp:** (0) **D15 microservices đang chuyển đổi theo `docs/09`:** M0 ✅ (M26), M1 ✅ (M27), M2 ✅ (M28), M3 ✅ (M29), M5 ✅ (M30), M4 ✅ (M31: customer + ledger + case, backend/ đã xoá) — cụm dev CHƯA chuyển ⇒ tiếp M6 triển khai (compose prod chưa theo kiến trúc mới) rồi M7 đo Gemini (cần duyệt trần lượt). Đo Gemini dồn về M7. (1) chủ dự án đang tìm dữ liệu thật ⇒ đã có đường nạp đủ (CSV + mở hồ sơ HS-, M25); cần D15 chốt nguồn (công khai ẩn danh ⇒ A+B; dữ liệu doanh nghiệp ⇒ chỉ A) + gán nhãn mẫu để đánh giá. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
+**Bước kế tiếp:** (0) **D15 microservices đang chuyển đổi theo `docs/09`:** M0 ✅ (M26), M1 ✅ (M27), M2 ✅ (M28), M3 ✅ (M29), M5 ✅ (M30), M4 ✅ (M31: customer + ledger + case, backend/ đã xoá), M6 ✅ (M32: prod thử cục bộ 12/12, reset KHỚP) — cụm dev CHƯA chuyển ⇒ còn M7 đo Gemini (cần chủ dự án duyệt trần lượt) + chuyển cụm dev + triển khai máy chủ thật (chủ dự án chốt máy/tên miền/khoá). Đo Gemini dồn về M7. (1) chủ dự án đang tìm dữ liệu thật ⇒ đã có đường nạp đủ (CSV + mở hồ sơ HS-, M25); cần D15 chốt nguồn (công khai ẩn danh ⇒ A+B; dữ liệu doanh nghiệp ⇒ chỉ A) + gán nhãn mẫu để đánh giá. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
 
 **Trạng thái máy:** Docker collectflow: postgres 5433, backend 8000 (GRAPH_SYNC=on), frontend 5173, neo4j 127.0.0.1:7474/7687; collectflow_db ở migration 0003, đã seed + embed 117 đoạn, đồ thị khớp. `infrastructure/.env` có GEMINI_API_KEY (chủ dự án dán) + NEO4J_PASSWORD + GRAPH_SYNC=on (Claude ghi thêm, KHÔNG đọc/in). Chủ dự án tự push.
 
@@ -47,6 +47,7 @@
 
 ## 3. Nhật ký (mới nhất ở trên)
 
+- **02/12 (S02, tiếp 16):** M6 xong ⇒ M32: prod = lớp ghi đè compose + Caddy HTTPS + reset cả cụm; thử cục bộ 12/12, reset 3 lần KHỚP, RAM ~1,9 GB; 4 lỗi tìm ra (mật khẩu Neo4j, tin thử lại làm sống lại dữ liệu đã xoá, reset chồng sự kiện, script).
 - **02/12 (S02, tiếp 15):** M4 xong ⇒ M31: monolith tách thành customer + ledger + case, backend/ xoá; 236 test đơn vị, cụm 26/26; eval rules qua gateway khớp M8/M12. 5 lỗi tìm ra (cạnh đồ thị lệch thứ tự, audit mất, reset tài liệu, run.sh, SQLite test).
 - **02/12 (S02, tiếp 14):** M5 xong ⇒ M30: agent-service + audit-report-service; 220 test đơn vị, cụm 23/23; eval rules qua gateway demo 18/18, tudo 4/10, vanban 4/8 (khớp M8/M12).
 - **02/12 (S02, tiếp 13):** M3 xong ⇒ M29: approval + payment, luồng tiền saga; 211 test đơn vị, cụm 20/20.

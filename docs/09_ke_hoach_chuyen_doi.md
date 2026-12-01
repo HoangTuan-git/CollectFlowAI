@@ -282,6 +282,20 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 
 **Xong khi:** cụm prod thử cục bộ đạt danh sách kiểm M15: HTTPS, đăng nhập, 12 hồ sơ, đồ thị, chế độ quy tắc, tải tệp 2 MB, reset 2 lần, đồ thị khớp.
 
+### M6 — đã làm (02/12, M32) và chỗ lệch so với kế hoạch trên
+
+- `docker-compose.prod.yml` là LỚP GHI ĐÈ lên `docker-compose.yml` (như cụm test) thay vì tệp riêng: không chép lại 12
+  service; prod chỉ đổi cổng (chỉ Caddy 80/443), `restart`, giới hạn RAM, Caddy HTTPS, service `reset`.
+- Reset cả cụm: `services/agent/scripts/reset_demo.py` (image agent — client DUY NHẤT có scope `demo:reset`), gọi reset của
+  customer → ledger → case → document → approval → payment, chờ đồ thị đứng yên, đối soát; lệch mới dựng lại. Tài khoản
+  demo (identity) không bị reset. Embed tuỳ chọn (`--embed --toi-da-luot N`), mặc định 0 lượt Gemini.
+- api-gateway chặn `/api/internal/*` (và `/api/v1/*` của llm-gateway) từ bên ngoài — cả dev, cụm test, prod.
+- `ensure_env_keys.py` điền cả khoá để trống (sao từ `.env.prod.example`) + sinh mật khẩu Postgres/Neo4j; giá trị dạng hex.
+- AGENTS.md: mục "Ranh giới module (monolith)" thay bằng "Ranh giới service". README + DEPLOY.md viết lại.
+- kg-rag: bỏ qua sự kiện cũ hơn sự kiện đã áp cho cùng nút/nguồn (`applied_versions`, migration kg_0003); dựng lại xoá đoạn
+  văn mồ côi. Hai lỗi này có từ M2 nhưng chỉ lộ khi reset nhiều lần liên tiếp trên cụm có Neo4j thật.
+- Kết quả thử cục bộ: DEPLOY.md §6. **Chưa triển khai lên máy chủ thật** (chủ dự án chốt máy, tên miền, khoá Gemini).
+
 ## M7 — Đo chung (sau cùng; tốn lượt Gemini, cần chủ dự án duyệt trần lượt lúc đó)
 
 | Đo | Lệnh | So với |

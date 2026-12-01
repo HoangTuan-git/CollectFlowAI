@@ -54,4 +54,14 @@ class DeferredEdge(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class AppliedVersion(Base):
+    """Thời điểm (occurred_at) của sự kiện MỚI NHẤT đã áp cho một nút đồ thị / một nguồn đoạn văn (D15 M6).
+    Tin cũ hơn ⇒ bỏ qua: consumer thử lại tin lỗi SAU các tin tới sau nó (claim lại khi quá hạn) ⇒ không còn đúng thứ tự
+    trong stream; thiếu kiểm này thì 'upsert' thử lại sau 'delete' làm SỐNG LẠI nút/đoạn đã xoá (lỗi tìm ra khi thử prod)."""
+    __tablename__ = "applied_versions"
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)      # node | source
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)      # "<label>:<id>" | "<source_type>:<source_id>"
+    last_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 Inbox = make_inbox_model(Base)

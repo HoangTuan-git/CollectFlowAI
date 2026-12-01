@@ -12,7 +12,7 @@ keys = ["POSTGRES_SUPERUSER_PASSWORD", "APP_DB_PASSWORD", "JWT_SECRET", "DEMO_PA
        [f"{s.upper()}_DB_PASSWORD" for s in "identity customer ledger case approval payment document kgrag agent llm report".split()]
 with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as f:
     for k in keys:
-        f.write(f"{k}={secrets.token_urlsafe(24)}\n")
+        f.write(f"{k}={secrets.token_hex(24)}\n")
 PY
 fi
 python ../scripts/ensure_env_keys.py "$ENVF" >/dev/null     # mật khẩu DB từng service + bí mật client dịch vụ

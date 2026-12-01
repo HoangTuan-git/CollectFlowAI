@@ -221,13 +221,20 @@ def rebuild(db: Session, store: GraphStore) -> dict:
         apply_projection(store, p, idx, edges=False)
     for p in projections:
         apply_projection(store, p, idx, nodes=False)
+    # đoạn văn MỒ CÔI (nguồn không còn trong ảnh chụp của service sở hữu — vd tin xoá bị lỡ) ⇒ xoá: không để truy xuất trả
+    # nội dung của tài liệu đã xoá (D15 M6). Nguồn được xác định bằng (nhãn nguồn, id) có trong ảnh chụp.
+    keys = {(p["label"], p["id"]) for p in projections}
+    orphans = [c for c in db.scalars(select(Chunk)) if (c.source_label, c.source_id) not in keys]
+    for c in orphans:
+        db.delete(c)
+    db.flush()
     rows = list(db.scalars(select(Chunk)))
     project_chunks(db, store, rows)
     for p in projections:
         gov = (p.get("governs") or None)
         if gov:
             apply_governs(store, p["id"], gov.get("text", ""), gov)
-    return {"projections": len(projections), "chunks": len(rows)}
+    return {"projections": len(projections), "chunks": len(rows), "orphan_chunks_removed": len(orphans)}
 
 
 def expected_counts(db: Session, store: GraphStore) -> dict[str, dict[str, int]]:

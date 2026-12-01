@@ -20,3 +20,12 @@ def test_rules_mode_investigation(api, staff):
     assert r.status_code == 200, r.text
     act = r.json()["result"]["recommended_action"]
     assert act["type"] == "collect_remaining" and act["amount"] == 5_500_000
+
+
+def test_internal_apis_never_reachable_through_gateway(api):
+    """D15 M6: /api/internal/* (reset demo, ghi sổ, Rule Engine nội bộ…) và /api/v1/* (llm-gateway) chỉ gọi TRỰC TIẾP trong
+    mạng Docker — qua gateway luôn 404, kể cả khi gửi kèm token."""
+    for method, path in (("post", "/internal/admin/reset-demo"), ("post", "/internal/payments/record"),
+                         ("post", "/internal/rules/check-action"), ("get", "/internal/scope/x"), ("post", "/v1/generate")):
+        r = getattr(api, method)(path, headers={"Authorization": "Bearer x"})
+        assert r.status_code == 404, (path, r.status_code)

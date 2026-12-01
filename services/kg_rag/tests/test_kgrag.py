@@ -213,3 +213,45 @@ def test_cross_service_edge_arriving_before_its_node_is_deferred_then_connected(
     assert db.query(DeferredEdge).count() == 0
     on_graph_upsert(db, Envelope("graph.upsert", "ledger", "i-9", inv))       # nguồn chiếu lại sau ⇒ cạnh vẫn còn
     assert ("Contract", "c-9", "HAS_INVOICE", "Invoice", "i-9") in st.edges
+
+
+def test_retried_old_event_does_not_resurrect_deleted_source_or_node(db):
+    """D15 M6 (lỗi tìm ra khi thử prod): tin 'upsert' lỗi được thử lại SAU tin 'delete' (claim lại khi quá hạn) ⇒ KHÔNG
+    được làm sống lại đoạn văn / nút đã xoá. Tin mới hơn cho cùng id (vd đề xuất demo id tất định tạo lại) vẫn áp."""
+    from collectflow_common.events import Envelope
+    from kgrag_service import graph
+    from kgrag_service.consumer import on_graph_delete, on_graph_upsert, on_source_deleted, on_source_upserted
+    from kgrag_service.models import Chunk
+    from kgrag_service.store import InMemoryGraphStore
+    st = InMemoryGraphStore()
+    graph.set_store(st)
+    src = {"source_type": "document", "source_id": "d-9", "source_label": "Document", "text": "Điều 1. Nội dung hợp đồng.",
+           "meta": {"title": "t", "kind": "contract_text"}, "scope": {"public": False, "owners": ["u"]}}
+    up = Envelope("chunk.source_upserted", "document", "d-9", src, occurred_at="2026-12-02T10:00:00+00:00")
+    dl = Envelope("chunk.source_deleted", "document", "d-9", {"source_type": "document", "source_id": "d-9"},
+                  occurred_at="2026-12-02T10:00:05+00:00")
+    on_source_deleted(db, dl)                     # xoá tới TRƯỚC (tin upsert cũ hơn đang chờ thử lại)
+    on_source_upserted(db, up)                    # thử lại tới muộn ⇒ bỏ qua
+    db.commit()
+    assert db.query(Chunk).filter_by(source_id="d-9").count() == 0
+    node = {"label": "Proposal", "id": "p-9", "src": "proposals:p-9", "edges": [],
+            "node": {"id": "p-9", "type": "collect_remaining", "status": "APPROVED", "public": False, "owners": ["u"]}}
+    on_graph_delete(db, Envelope("graph.delete", "approval", "p-9", {"label": "Proposal", "id": "p-9", "src": None},
+                                 occurred_at="2026-12-02T10:00:05+00:00"))
+    on_graph_upsert(db, Envelope("graph.upsert", "approval", "p-9", node, occurred_at="2026-12-02T10:00:00+00:00"))
+    assert ("Proposal", "p-9") not in st.nodes
+    on_graph_upsert(db, Envelope("graph.upsert", "approval", "p-9", node, occurred_at="2026-12-02T10:00:09+00:00"))
+    assert ("Proposal", "p-9") in st.nodes        # cùng id, tin MỚI hơn ⇒ áp (seed lại với id tất định)
+
+
+def test_rebuild_removes_orphan_chunks_of_deleted_sources(db, store):
+    """D15 M6: đoạn văn của nguồn KHÔNG còn trong ảnh chụp (tài liệu đã xoá mà tin xoá bị lỡ) ⇒ dựng lại xoá chúng; truy
+    xuất không bao giờ trả nội dung của tài liệu đã xoá."""
+    from kgrag_service.models import Chunk
+    db.add(Chunk(source_type="document", source_id="doc-da-xoa", source_label="Document", ord=0, text="[TEST] mồ côi",
+                 scope={"public": False, "owners": ["u"]}))
+    db.commit()
+    out = graph.rebuild(db, store)
+    db.commit()
+    assert out["orphan_chunks_removed"] == 1 and db.query(Chunk).filter_by(source_id="doc-da-xoa").count() == 0
+    assert graph.check(db, store)["ok"]

@@ -7,18 +7,45 @@ Chưa cấu hình Neo4j ⇒ vẫn giữ bảng chunks (truy xuất từ khoá d�
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy.orm import Session
 
 from collectflow_common.events import Envelope, stream_of
 from kgrag_service import chunks, graph
-from kgrag_service.models import Inbox
+from kgrag_service.models import AppliedVersion, Inbox
 
 STREAMS = [stream_of("case"), stream_of("ledger"), stream_of("customer"), stream_of("document"), stream_of("approval"), stream_of("payment"), stream_of("agent")]
 GROUP = "kg-rag"
 _LABEL_TO_SOURCE = {v: k for k, v in graph.SOURCE_LABEL.items()}
 
 
+def _at(env: Envelope) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(env.occurred_at).replace("Z", "+00:00")).astimezone(timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError):
+        return None
+
+
+def stale(db: Session, kind: str, key: str, env: Envelope) -> bool:
+    """True ⇒ đã áp một sự kiện MỚI HƠN cho đúng thực thể này ⇒ bỏ qua tin này (tin thử lại tới muộn). Ngược lại ghi mốc."""
+    at = _at(env)
+    if at is None:
+        return False
+    row = db.get(AppliedVersion, (kind, key))
+    if row is not None and at < row.last_at:
+        return True
+    if row is None:
+        db.add(AppliedVersion(kind=kind, key=key, last_at=at))
+    else:
+        row.last_at = at
+    db.flush()
+    return False
+
+
 def on_graph_upsert(db: Session, env: Envelope) -> None:
+    if stale(db, "node", f"{env.data['label']}:{env.data['id']}", env):
+        return
     store = graph.get_store()
     if store is None:
         return
@@ -29,12 +56,20 @@ def on_graph_upsert(db: Session, env: Envelope) -> None:
 
 
 def on_graph_delete(db: Session, env: Envelope) -> None:
+    if stale(db, "node", f"{env.data['label']}:{env.data['id']}", env):
+        return
     store = graph.get_store()
     if store is not None:
         graph.apply_delete(store, env.data["label"], env.data["id"])
 
 
+def _source_stale(db: Session, env: Envelope) -> bool:
+    return stale(db, "source", f"{env.data['source_type']}:{env.data['source_id']}", env)
+
+
 def on_source_upserted(db: Session, env: Envelope) -> None:
+    if _source_stale(db, env):
+        return
     d = env.data
     old_ids, rows = chunks.index_source(db, d["source_type"], d["source_id"], d.get("text") or "",
                                         meta=d.get("meta"), scope=d.get("scope"))
@@ -48,6 +83,8 @@ def on_source_upserted(db: Session, env: Envelope) -> None:
 
 
 def on_source_deactivated(db: Session, env: Envelope) -> None:
+    if _source_stale(db, env):
+        return
     rows = chunks.deactivate_source(db, env.data["source_type"], env.data["source_id"])
     store = graph.get_store()
     if store is not None:
@@ -55,6 +92,8 @@ def on_source_deactivated(db: Session, env: Envelope) -> None:
 
 
 def on_source_deleted(db: Session, env: Envelope) -> None:
+    if _source_stale(db, env):
+        return
     ids = chunks.delete_source(db, env.data["source_type"], env.data["source_id"])
     store = graph.get_store()
     if store is not None:

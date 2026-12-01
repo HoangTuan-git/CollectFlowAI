@@ -67,6 +67,7 @@ def case_graph(case_ref: str, depth: int = 2, user: Principal = Depends(auth.use
 def rebuild(_u: Principal = Depends(auth.require_role("admin")), db: Session = Depends(get_db)):
     store = _store()
     out = graph.rebuild(db, store)
+    db.commit()                      # xoá đoạn mồ côi + cạnh hoãn (bảng của kg-rag) cùng lần dựng lại
     return {**out, "check": graph.check(db, store)}
 
 

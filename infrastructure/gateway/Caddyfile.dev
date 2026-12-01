@@ -1,4 +1,4 @@
-# api-gateway (D15, docs/08 §2.1) — bản DEV, cổng 8080, không TLS.
+# api-gateway (D15, docs/08 §2.1) — cổng 8080, không TLS (dev, cụm test VÀ prod: HTTPS do Caddy ngoài cùng lo).
 # Chỉ định tuyến + gắn X-Request-Id; KHÔNG có nghiệp vụ, KHÔNG kiểm quyền thay service (mỗi service tự kiểm JWT).
 # Mỗi đợt tách service (docs/09) thêm khối `handle` cho tiền tố của service đó, ĐẶT TRƯỚC khối mặc định.
 {
@@ -13,6 +13,13 @@
 	# Gắn request id nếu client chưa gửi
 	@noreqid not header X-Request-Id *
 	request_header @noreqid X-Request-Id {http.request.uuid}
+
+	# ---- API NỘI BỘ không bao giờ mở ra ngoài (D15 M6): service gọi nhau TRỰC TIẾP trong mạng Docker, không qua gateway.
+	# Lớp thứ hai sau kiểm token dịch vụ + scope ở từng service (vd reset demo cần demo:reset + DEMO_RESET_ENABLED).
+	@internal path /api/internal/* /api/v1/*
+	handle @internal {
+		respond "not found" 404
+	}
 
 	# ---- M1: identity-service (đăng nhập, người dùng). llm-gateway KHÔNG mở ra ngoài. ----
 	@identity path /api/auth/* /api/me /api/admin/users /api/admin/users/*

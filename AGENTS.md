@@ -14,18 +14,37 @@ Hai nguồn mâu thuẫn ⇒ chọn nguồn cao hơn **và ghi mâu thuẫn vào
    `submit_for_approval`). Không có tool nào tạo payment request, đổi số dư hay đổi trạng thái thanh toán.
 2. **Số dư chỉ tính từ dữ liệu đã xác minh:** `số dư = nghĩa vụ − giao dịch SUCCESS đã xác minh − điều chỉnh đã duyệt`.
    PENDING/FAILED/UNKNOWN và lời khách tự khai **không bao giờ** được tính là đã thu.
-3. **Rule Engine chỉ có MỘT bản**, module thuần `backend/app/rules/engine.py`. Agent gọi nó qua tool `check_rules`;
+3. **Rule Engine chỉ có MỘT bản**, module thuần `services/ledger/ledger_service/engine.py` (ledger-service). Agent gọi nó qua tool `check_rules`;
    services gọi lại nó **ngay lúc thực thi** (duyệt, phát hành payment request) vì dữ liệu có thể đã đổi
    từ lúc agent đề xuất. *(NH: thứ gì có hai hiện thực thì sẽ lệch nhau âm thầm.)*
 4. **Phát hành payment request** chỉ khi Approval = `APPROVED`, người duyệt trong hạn mức, và không có request
    `ISSUED/PENDING` cho cùng nghĩa vụ. Callback/IPN lặp không được cộng tiền lần hai (khoá idempotency).
 5. Mọi phê duyệt lưu: người duyệt, thời điểm, chính sách áp dụng (id + phiên bản), trạng thái trước/sau, căn cứ.
 
-## Ranh giới module (monolith)
+## Ranh giới service (microservices, D15 — docs/08)
 
-- `routes/` chỉ parse/validate + gọi `services/`; **mọi thay đổi dữ liệu đi qua `services/`** (route lẫn tool của agent dùng chung một hàm, không viết lại nghiệp vụ hai nơi).
-- Tool của agent gọi services **với user hiện tại**: staff chỉ thấy case được giao (least privilege); không có tool ghi tiền.
-- Mọi route trừ `/api/auth/login` yêu cầu JWT; kiểm vai trò bằng `require_role`.
+- **Mỗi service sở hữu dữ liệu của mình, DB riêng.** KHÔNG đọc/ghi DB của service khác; hỏi qua API nội bộ hoặc nhận sự kiện.
+  | Dữ liệu | Service sở hữu |
+  | :-- | :-- |
+  | người dùng, JWT, token dịch vụ | identity |
+  | khách, hợp đồng | customer |
+  | hoá đơn, giao dịch, điều chỉnh, thoả thuận, tranh chấp + **Rule Engine** | ledger |
+  | hồ sơ, phản hồi + ý định khách, chứng cứ | case |
+  | đề xuất, phê duyệt | approval |
+  | yêu cầu thanh toán, MoMo Mock | payment |
+  | chính sách, tài liệu | document |
+  | đoạn văn, Knowledge Graph (bản chiếu) | kg-rag |
+  | lượt chạy agent, vết tool | agent |
+  | nhật ký kiểm toán | audit-report |
+- **Số dư/khuyến nghị chỉ do ledger tính**; service khác hỏi ledger, không tự tính, không chép engine.
+- **Đọc theo phạm vi hồ sơ luôn đi qua case-service** (staff không phải chủ ⇒ audit + 404). Route nội bộ `/internal/*` chỉ nhận
+  token dịch vụ đúng scope; danh mục scope nằm trong `services/identity/identity_service/clients.py` (mở quyền = qua review).
+- **Mọi lượt LLM đi qua llm-gateway-service** — nơi DUY NHẤT giữ `GEMINI_API_KEY`.
+- Trong một service: `routes` chỉ parse/validate + gọi tầng nghiệp vụ; route lẫn tool của agent dùng chung một hàm.
+- Tool của agent gọi service khác **bằng JWT của người dùng** (chuyển tiếp); không có tool/scope ghi tiền hay duyệt.
+- Thay đổi dữ liệu kèm sự kiện ⇒ ghi **outbox cùng giao dịch**; nhận sự kiện ⇒ **inbox** chống lặp. Không gọi HTTP sang service
+  khác bên trong giao dịch ghi (dùng hàng đợi `collectflow_common.projq` nếu cần).
+- api-gateway chỉ định tuyến; **`/api/internal/*` không bao giờ mở qua gateway**.
 
 ## Agent và LLM
 

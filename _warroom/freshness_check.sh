@@ -43,6 +43,8 @@ echo; echo "${DIM}[3] Hạ tầng${RST}"
 if docker info >/dev/null 2>&1; then
   # 01/12 (S02, M26): postgres + backend + frontend + neo4j + redis + gateway đang chạy (cụm test collectflow-ct không tính) (container eval dùng một lần làm số tạm tăng). Tắt Docker thì dòng này LỆCH — chỉ là nhắc, không phải lỗi.
   row "container collectflow đang chạy" "6" "$(docker ps --filter 'label=com.docker.compose.project=collectflow' -q | wc -l | tr -d ' ')"
+  # 02/12 (S02, M32): compose khai báo 11 service Python (identity … audit-report) + api-gateway = 12 service. Số này đổi ⇔ thêm/bớt service.
+  row "service Python khai báo trong compose" "11" "$(grep -cE '^  (identity|llm-gateway|customer|ledger|case|document|kg-rag|approval|payment|agent|report):$' infrastructure/docker-compose.yml)"
 else printf "  ${DIM}--  Docker chưa chạy, bỏ qua${RST}\n"; fi
 
 echo

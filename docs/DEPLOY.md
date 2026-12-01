@@ -1,57 +1,82 @@
-# DEPLOY — đưa CollectFlow AI lên mạng cho giám khảo (P4)
+# DEPLOY — đưa CollectFlow AI lên mạng cho giám khảo (P4; D15 M6: kiến trúc microservices)
 
 > Mục tiêu PDF §12: **giám khảo truy cập không phụ thuộc máy nhóm** — Docker, HTTPS, tài khoản kiểm thử, dữ liệu reset.
-> Toàn bộ dữ liệu là **GIẢ LẬP**. Đã thử cục bộ (M15): HTTPS + HSTS, HTTP → HTTPS, đăng nhập, 12 hồ sơ, đồ thị, chế độ quy tắc, tải tệp 2 MB, reset 2 lần khi worker đang chạy ⇒ đồ thị khớp.
+> Toàn bộ dữ liệu là **GIẢ LẬP**. Danh sách kiểm (M15) đã chạy lại trên kiến trúc mới — kết quả ở mục 6.
 
 ## 1. Kiến trúc chạy
 
 ```
-Internet ──443/80──► Caddy (HTTPS tự động) ──► frontend (nginx: SPA + /api) ──► backend (FastAPI + worker đồ thị)
-                                                                                 ├─► postgres (nguồn đúng duy nhất)
-                                                                                 └─► neo4j (bản chiếu + vector index)
+Internet ──443/80──► Caddy (HTTPS tự động) ──► frontend (nginx: SPA + /api) ──► api-gateway (Caddy nội bộ, chỉ định tuyến)
+   ──► identity · customer · ledger · case · approval · payment · document · kg-rag · agent · llm-gateway · audit-report
+   ──► Postgres (mỗi service một DB) · Redis Streams (sự kiện) · Neo4j (bản chiếu đồ thị + vector)
+   + reset (image agent): đặt lại dữ liệu demo mỗi RESET_EVERY_HOURS giờ
 ```
-Chỉ Caddy mở cổng. File: `infrastructure/docker-compose.prod.yml`, `infrastructure/Caddyfile`, `infrastructure/.env.prod.example`.
+- Chỉ Caddy ngoài cùng mở cổng (80/443). Mọi container khác chỉ trong mạng Docker.
+- `/api/internal/*` **không bao giờ** đi qua gateway (trả 404); service gọi nhau trực tiếp bằng token dịch vụ đúng scope.
+- Tệp: `infrastructure/docker-compose.yml` (cấu hình gốc) + `infrastructure/docker-compose.prod.yml` (lớp ghi đè prod:
+  bỏ cổng, `restart`, giới hạn RAM, Caddy, reset), `infrastructure/Caddyfile`, `infrastructure/.env.prod.example`.
 
 ## 2. Cần chuẩn bị (chủ dự án quyết)
 
 | Việc | Gợi ý | Ghi chú |
 | :-- | :-- | :-- |
-| Máy chủ | VPS Linux 2 vCPU / 4 GB RAM / 20 GB đĩa, có Docker + Compose v2 | Neo4j + Postgres + backend ~2,5 GB RAM |
+| Máy chủ | VPS Linux **4 vCPU / 8 GB RAM / 30 GB đĩa**, Docker + Compose v2 (≥ 2.24 vì dùng `!reset`) | tổng giới hạn RAM các container ≈ 6,4 GB |
 | Tên miền | bản ghi A trỏ về IP máy chủ | Caddy cần cổng 80/443 mở để xin chứng chỉ Let's Encrypt |
 | Khoá Gemini | khoá RIÊNG cho demo, gói có hạn mức | để trống ⇒ chỉ chế độ Quy tắc; `GEMINI_DAILY_CAP` chặn tiêu quá |
-| Tài khoản giám khảo | dùng 3 tài khoản demo (admin/staff/staff2) với `DEMO_PASSWORD` riêng | gửi mật khẩu qua kênh riêng, KHÔNG ghi vào repo/slide |
+| Tài khoản giám khảo | 3 tài khoản demo (admin/staff/staff2) với `DEMO_PASSWORD` riêng | gửi mật khẩu qua kênh riêng, KHÔNG ghi vào repo/slide |
 
-## 3. Các bước
+## 3. Các bước (trong thư mục `infrastructure/` trên máy chủ)
 
 ```bash
-git clone <repo> collectflow && cd collectflow/infrastructure
-cp .env.prod.example .env.prod          # điền mọi giá trị; sinh bí mật: python3 -c "import secrets;print(secrets.token_urlsafe(32))"
-chmod 600 .env.prod
-docker compose -p collectflow-prod -f docker-compose.prod.yml --env-file .env.prod up -d --build
-# Dữ liệu demo + embed (≈ 2 lượt Gemini) + dựng đồ thị:
-docker compose -p collectflow-prod -f docker-compose.prod.yml --env-file .env.prod exec backend python scripts/reset_demo.py
-# Reset định kỳ mỗi RESET_EVERY_HOURS giờ:
-docker compose -p collectflow-prod -f docker-compose.prod.yml --env-file .env.prod --profile reset up -d reset
+cp .env.prod.example .env.prod && chmod 600 .env.prod
+# điền DOMAIN, DEMO_PASSWORD (+ GEMINI_API_KEY nếu có); sinh MỌI mật khẩu DB + bí mật client còn trống (không in giá trị):
+python3 ../scripts/ensure_env_keys.py .env.prod
+PROD=(docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml)
+"${PROD[@]}" up -d --wait postgres redis
+"${PROD[@]}" --profile init run --rm db-init                   # DB + user riêng từng service (chạy lại được)
+"${PROD[@]}" up -d --build --wait                              # 12 service + gateway + frontend + Caddy + reset
+"${PROD[@]}" exec identity python scripts/seed_demo.py         # 3 tài khoản demo (mật khẩu = DEMO_PASSWORD)
+"${PROD[@]}" run --rm reset python scripts/reset_demo.py       # dữ liệu demo + dựng đồ thị + đối soát (0 lượt Gemini)
+# (tuỳ chọn, TỐN ≤ 4 lượt Gemini) embed đoạn văn để Graph RAG dùng vector thay vì từ khoá:
+"${PROD[@]}" run --rm reset python scripts/reset_demo.py --embed --toi-da-luot 4
 ```
 
-Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` = `{"status":"ok"}` · đăng nhập staff ⇒ 12 hồ sơ · CF-1004 › "Xem đồ thị" có nút · Agent Workspace chế độ Quy tắc chạy ra đề xuất · `exec backend python scripts/rebuild_graph.py --check` ⇒ KHỚP.
+Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` ok · đăng nhập staff ⇒ 12 hồ sơ · CF-1004 ›
+"Xem đồ thị" có nút · Agent Workspace chế độ Quy tắc ra đề xuất · `https://<DOMAIN>/api/internal/...` ⇒ 404 · lệnh reset in
+"Đồ thị … KHỚP".
 
 ## 4. An toàn cho bản demo công khai
 
-- Bí mật chỉ ở `.env.prod` (gitignore chặn mọi `.env.*` trừ `*.example`); không in ra log.
-- `GEMINI_DAILY_CAP` (mặc định 300 lượt/ngày UTC, đếm cả embed và lượt hỏng). Hết ⇒ agent trả lời rõ "đã dùng hết…", truy xuất tự rơi về từ khoá.
+- Bí mật chỉ ở `.env.prod` (gitignore chặn mọi `.env.*` trừ `*.example`); script sinh khoá không in giá trị.
+- Khoá Gemini CHỈ ở llm-gateway; `GEMINI_DAILY_CAP` (mặc định 300 lượt/ngày UTC, đếm cả embed và lượt hỏng).
 - `AGENT_MODE=rules` là mặc định; giám khảo chọn LLM trên giao diện.
-- Agent không có đường nào đổi tiền; thanh toán là MoMo **Mock**.
-- Reset xoá thay đổi của người dùng trên dữ liệu demo (theo mã CF-/KH-/POL-), giữ tài khoản demo.
+- Agent không có đường nào đổi tiền (không scope ghi tiền/duyệt); thanh toán là MoMo **Mock**.
+- Reset demo: route `/internal/admin/reset-demo` cần token dịch vụ scope `demo:reset` (chỉ client agent) **và**
+  `DEMO_RESET_ENABLED=on` ở service đích, **và** không đi qua gateway. Điều khiển eval của agent-service TẮT trên prod.
+- Reset xoá thay đổi của người dùng trên dữ liệu demo (hồ sơ CF-, khách KH-, chính sách POL-, tài liệu gắn dữ liệu demo),
+  giữ tài khoản demo.
 
 ## 5. Vận hành
 
-| Việc | Lệnh |
+| Việc | Lệnh (`"${PROD[@]}"` như mục 3) |
 | :-- | :-- |
-| Xem log | `docker compose -p collectflow-prod -f docker-compose.prod.yml logs -f backend caddy` |
-| Cập nhật mã | `git pull && docker compose -p collectflow-prod -f docker-compose.prod.yml --env-file .env.prod up -d --build` (build **cả** backend và reset) |
-| Sao lưu Postgres | `docker compose ... exec postgres pg_dump -U postgres collectflow_db > backup.sql` |
-| Dựng lại đồ thị | `docker compose ... exec backend python scripts/rebuild_graph.py --rebuild --check` (không tốn Gemini) |
-| Đổi mật khẩu demo | sửa `DEMO_PASSWORD` ⇒ `up -d` ⇒ `exec backend python scripts/reset_demo.py` |
+| Xem log | `"${PROD[@]}" logs -f case ledger caddy` |
+| Cập nhật mã | `git pull && "${PROD[@]}" up -d --build --wait` (migration chạy khi container khởi động) |
+| Sao lưu Postgres | `"${PROD[@]}" exec postgres pg_dumpall -U postgres > backup.sql` (mọi DB) |
+| Reset ngay | `"${PROD[@]}" run --rm reset python scripts/reset_demo.py` |
+| Dựng lại đồ thị | admin: `POST /api/admin/graph/rebuild` (không tốn Gemini) — hoặc chạy reset |
+| Đổi mật khẩu demo | sửa `DEMO_PASSWORD` ⇒ `"${PROD[@]}" up -d` ⇒ `exec identity python scripts/seed_demo.py` |
 
-⚠️ KHÔNG `docker compose down -v` (mất volume dữ liệu).
+⚠️ KHÔNG `docker compose down -v` (mất volume Postgres, Neo4j và **khoá ký JWT** của identity).
+
+## 6. Kết quả thử cục bộ (M32, 02/12, DOMAIN=localhost, 0 lượt Gemini)
+
+- 18 container (12 service + Postgres, Redis, Neo4j, frontend, Caddy, reset), chỉ Caddy mở 80/443.
+- Danh sách kiểm **12/12 ĐẠT** (trước và sau reset): HTTPS 200 · HSTS · HTTP → HTTPS · `/api/health` · `/api/internal/*` ⇒ 404 ·
+  staff thấy 12 hồ sơ · staff2 ⇒ 404 · đồ thị CF-1004 có nút · chế độ Quy tắc CF-1001 ⇒ thu 5.500.000 (0,9 s) · tải tệp 2,5 MB ·
+  dashboard · admin xem nhật ký.
+- Reset 3 lần liên tiếp khi cụm đang chạy: mỗi lần 4–10 s + chờ đồ thị đứng yên 15–37 s ⇒ **KHỚP** (211 nút, 343 cạnh).
+- RAM thực tế ≈ **1,9 GB** (Neo4j 714 MB lớn nhất; mỗi service Python ~75–140 MB) — dưới xa giới hạn 6,4 GB.
+- Lỗi tìm ra khi thử (đã sửa, có test): mật khẩu sinh ngẫu nhiên bắt đầu bằng "-" làm Neo4j không đặt được mật khẩu
+  (nay sinh hex) · tin "upsert" thử lại tới SAU tin "xoá" làm sống lại đoạn văn/nút đã xoá (kg-rag nay bỏ qua tin cũ hơn tin
+  đã áp) · dựng lại đồ thị chạy chồng với luồng sự kiện (reset nay chờ đồ thị đứng yên; dựng lại tự dọn đoạn văn mồ côi).
