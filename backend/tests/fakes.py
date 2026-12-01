@@ -141,10 +141,98 @@ class FakeDocument:
         return {"id": det_id("document", kw["code"]), "code": kw["code"], "status": "approved"}
 
 
+class FakeApproval:
+    """approval-service giả cho test monolith (agent tạo/gửi duyệt). Rule Engine gọi ĐÚNG bản của monolith
+    (`rules_api`, session `bind`) — không chép luật. Luật riêng của approval-service kiểm ở services/approval/tests."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.records: dict[str, dict] = {}
+        self.calls: list[tuple] = []
+        self.db = None
+
+    def bind(self, db):
+        self.db = db
+
+    def _case(self, ref):
+        from sqlalchemy import or_, select
+        from app.models import DebtCase
+        return self.db.scalar(select(DebtCase).where(or_(DebtCase.id == ref, DebtCase.code == ref)))
+
+    def create(self, user_token, body):
+        from collectflow_common.context import agent_run_var
+        from app.services import rules_api
+        case = self._case(body["case_id"])
+        if case.status in ("RESOLVED", "CLOSED"):    # phản hồi của approval-service (luật kiểm ở services/approval)
+            from collectflow_common.errors import Conflict
+            raise Conflict("Hồ sơ đã đóng, không tạo đề xuất mới.")
+        chk = rules_api.check_action(self.db, case.invoice_id, body["type"], body.get("amount"))
+        pid = det_id("proposal", f"{len(self.records)}:{body['case_id']}:{body['type']}")
+        rec = {"id": pid, "case_id": case.id, "invoice_id": case.invoice_id, "type": body["type"], "amount": chk["amount"],
+               "reason": body["reason"], "evidence_refs": body.get("evidence_refs") or [], "rule_result": chk["result"],
+               "status": "DRAFT", "created_by": "", "agent_run_id": agent_run_var.get(),
+               "created_at": "2026-11-30T09:00:00"}
+        self.records[pid] = rec
+        self.calls.append(("create", body, agent_run_var.get()))
+        return dict(rec)
+
+    def submit(self, user_token, proposal_id):
+        from collectflow_common.errors import Conflict
+        from app.services import rules_api
+        rec = self.records[proposal_id]
+        rr = rules_api.check_action(self.db, rec["invoice_id"], rec["type"], rec["amount"])["result"]
+        rec["rule_result"] = rr
+        if rr["status"] == "BLOCK":
+            raise Conflict("Rule Engine chặn đề xuất: " + " ".join(rr["reasons"]))
+        rec["status"] = "PENDING_APPROVAL"
+        return dict(rec)
+
+    def by_case(self, case_id):
+        return {"proposals": [dict(r) for r in self.records.values() if r["case_id"] == case_id], "approvals": []}
+
+    def pending_count(self, owner_id):
+        return sum(1 for r in self.records.values() if r["status"] == "PENDING_APPROVAL")
+
+
+class FakePayment:
+    """payment-service giả: yêu cầu ISSUED demo của CF-1009 (MOCK-DEMO1009 — seed thật ở services/payment) ⇒ Rule Engine
+    thấy "đang mở" như trước D15. `down` ⇒ 503 (snapshot KHÔNG được coi là 0)."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.open_by_invoice_no = {"INV-1009": [{"id": "pr-1009", "provider_ref": "MOCK-DEMO1009", "amount": 2_000_000,
+                                                 "status": "ISSUED", "ledger_ack": False}]}
+        self.db = None
+        self.down = False
+
+    def bind(self, db):
+        self.db = db
+
+    def _no(self, invoice_id):
+        from app.models import Invoice
+        inv = self.db.get(Invoice, invoice_id) if self.db is not None else None
+        return inv.invoice_no if inv else None
+
+    def open_requests(self, invoice_id):
+        if self.down:
+            raise Unavailable("Không kết nối được payment.")
+        rows = self.open_by_invoice_no.get(self._no(invoice_id), [])
+        return {"count": len(rows), "requests": rows}
+
+    def by_case(self, case_id):
+        return []
+
+
 IDENTITY = FakeIdentity()
 LLM = FakeLlm()
 KGRAG = FakeKgrag()
 DOCUMENT = FakeDocument()
+APPROVAL = FakeApproval()
+PAYMENT = FakePayment()
 
 
 def install_fakes() -> None:
@@ -156,9 +244,22 @@ def install_fakes() -> None:
     remote.set_llm(LLM)
     remote.set_kgrag(KGRAG)
     remote.set_document(DOCUMENT)
+    remote.set_approval(APPROVAL)
+    remote.set_payment(PAYMENT)
 
 
 def identity_token(email: str) -> str:
     u = user_dict(email)
     return auth.sign(PRIV, KID, {"typ": "user", "sub": u["id"], "role": u["role"], "email": email,
                                  "name": u["full_name"], "approval_limit": u["approval_limit"]}, 60)
+
+
+def prop(proposal_id):
+    """Đề xuất agent đã tạo (qua approval-service giả) dưới dạng đối tượng thuộc tính — thay cho `db.get(Proposal, id)`."""
+    from types import SimpleNamespace
+    rec = APPROVAL.records.get(proposal_id)
+    return SimpleNamespace(**rec) if rec else None
+
+
+def props_of_case(case_id):
+    return [r for r in APPROVAL.records.values() if r["case_id"] == case_id]

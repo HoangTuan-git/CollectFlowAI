@@ -4,7 +4,7 @@ from collections import Counter
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import DebtCase, Proposal, User
+from app.models import DebtCase, User
 from app.rules import engine
 from app.rules.transitions import CASE_CLOSED_STATUSES
 from app.services.snapshots import build_snapshot
@@ -26,9 +26,12 @@ def get_dashboard(db: Session, user: User) -> dict:
         by_rec[ev.recommended] += 1
         if ev.overdue_days > 0:
             overdue_total += ev.balance
-    pend = select(func.count()).select_from(Proposal).join(DebtCase, DebtCase.id == Proposal.case_id).where(
-        Proposal.status == "PENDING_APPROVAL")
-    if user.role != "admin":
-        pend = pend.where(DebtCase.owner_id == user.id)
+    from app.services import remote
+    from app.services.errors import ServiceError
+
+    try:   # D15 M3: đề xuất ở approval-service; không với tới ⇒ 0 (dashboard vẫn hiển thị)
+        pending = remote.approval().pending_count(None if user.role == "admin" else user.id)
+    except ServiceError:
+        pending = 0
     return {"overdue_balance_total": overdue_total, "open_cases": open_cases, "cases_by_status": dict(by_status),
-            "pending_proposals": db.scalar(pend) or 0, "cases_by_recommended": dict(by_rec)}
+            "pending_proposals": pending, "cases_by_recommended": dict(by_rec)}

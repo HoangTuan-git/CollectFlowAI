@@ -5,8 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_as_of
-from app.models import (Adjustment, Agreement, CustomerResponse, DebtCase, Dispute, Invoice, Payment,
-                        PaymentRequest)
+from app.models import (Adjustment, Agreement, CustomerResponse, DebtCase, Dispute, Invoice, Payment)
 from app.rules.engine import INTENTS, AgreementRow, Evaluation, PaymentRow, Snapshot, evaluate
 from app.services.errors import NotFound
 
@@ -21,8 +20,11 @@ def build_snapshot(db: Session, invoice_id: str, as_of: date | None = None) -> S
     agreements = list(db.scalars(select(Agreement).where(Agreement.invoice_id == invoice_id)))
     open_disputes = db.scalar(select(func.count()).select_from(Dispute).where(
         Dispute.invoice_id == invoice_id, Dispute.status == "open")) or 0
-    open_reqs = db.scalar(select(func.count()).select_from(PaymentRequest).where(
-        PaymentRequest.invoice_id == invoice_id, PaymentRequest.status.in_(("ISSUED", "PENDING")))) or 0
+    # D15 M3: yêu cầu thanh toán ở payment-service — hỏi ĐỒNG BỘ; không trả lời ⇒ Unavailable (503), KHÔNG coi là 0
+    # (coi là 0 có thể dẫn tới phát hành request trùng — docs/08 §3). SUCCEEDED chưa được sổ xác nhận vẫn tính là mở.
+    from app.services import remote
+
+    open_reqs = int(remote.payment().open_requests(invoice_id).get("count", 0))
 
     # Lời khai "đã trả": phản hồi gần nhất được đánh dấu, và chưa có giao dịch SUCCESS đã xác minh sau đó
     latest = db.scalar(select(CustomerResponse).join(DebtCase, DebtCase.id == CustomerResponse.case_id)

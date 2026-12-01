@@ -160,7 +160,7 @@ def apply_governs(store: GraphStore, source_id: str, text: str, governs: dict | 
 # ---------- dựng lại + đối soát
 def _exports() -> list[dict]:
     out: list[dict] = []
-    for name, client in (("monolith", remote.monolith()), ("document", remote.document())):
+    for _name, client in remote.exporters():
         exp = client.export_graph()
         out += exp.get("projections", [])
     return out

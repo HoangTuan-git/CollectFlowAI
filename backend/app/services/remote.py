@@ -9,7 +9,8 @@ from collectflow_common.http import ServiceHttp
 
 from app.config import settings
 
-SCOPES = ["identity:users:read", "llm:generate", "llm:embed", "llm:usage", "document:read", "document:write", "kgrag:read"]
+SCOPES = ["identity:users:read", "llm:generate", "llm:embed", "llm:usage", "document:read", "document:write", "kgrag:read",
+          "approval:read", "payment:read"]
 
 
 class IdentityApi(Protocol):
@@ -103,10 +104,46 @@ class HttpDocument:
         return self.h.as_service().post("/api/internal/documents", None, files={"file": (filename, data)}, data=form)
 
 
+class HttpApproval:
+    """approval-service: agent tạo/gửi duyệt đề xuất THAY người dùng (JWT chuyển tiếp + X-Agent-Run-Id ⇒ không duyệt được);
+    đọc đề xuất của hồ sơ (timeline, chi tiết, dashboard) bằng token dịch vụ."""
+
+    def __init__(self):
+        self.h = ServiceHttp(settings.approval_url, "approval", service_token=_token, timeout=30.0)
+
+    def create(self, user_token: str, body: dict) -> dict:
+        return self.h.as_user(user_token).post("/api/proposals", body)
+
+    def submit(self, user_token: str, proposal_id: str) -> dict:
+        return self.h.as_user(user_token).post(f"/api/proposals/{proposal_id}/submit", {})
+
+    def by_case(self, case_id: str) -> dict:
+        return self.h.as_service().get("/api/internal/proposals", params={"case_id": case_id})
+
+    def pending_count(self, owner_id: str | None) -> int:
+        params = {"owner_id": owner_id} if owner_id else {}
+        return int(self.h.as_service().get("/api/internal/proposals/pending-count", params=params).get("count", 0))
+
+
+class HttpPayment:
+    """payment-service: số request đang mở (snapshot Rule Engine — B3/B4) + request của hồ sơ (chi tiết)."""
+
+    def __init__(self):
+        self.h = ServiceHttp(settings.payment_url, "payment", service_token=_token, timeout=10.0)
+
+    def open_requests(self, invoice_id: str) -> dict:
+        return self.h.as_service().get(f"/api/internal/invoices/{invoice_id}/open-requests")
+
+    def by_case(self, case_id: str) -> list[dict]:
+        return self.h.as_service().get("/api/internal/payment-requests", params={"case_id": case_id})
+
+
 _identity: Any = None
 _llm: Any = None
 _kgrag: Any = None
 _document: Any = None
+_approval: Any = None
+_payment: Any = None
 
 
 def identity() -> IdentityApi:
@@ -135,6 +172,30 @@ def document() -> HttpDocument:
     if _document is None:
         _document = HttpDocument()
     return _document
+
+
+def approval() -> HttpApproval:
+    global _approval
+    if _approval is None:
+        _approval = HttpApproval()
+    return _approval
+
+
+def payment() -> HttpPayment:
+    global _payment
+    if _payment is None:
+        _payment = HttpPayment()
+    return _payment
+
+
+def set_approval(impl: Any) -> None:
+    global _approval
+    _approval = impl
+
+
+def set_payment(impl: Any) -> None:
+    global _payment
+    _payment = impl
 
 
 def kgrag_available() -> bool:

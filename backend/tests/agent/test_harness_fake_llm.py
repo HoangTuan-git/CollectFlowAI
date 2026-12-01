@@ -5,7 +5,8 @@ from sqlalchemy import select
 from app.agent.harness.types import AssistantTurn
 from app.agent.packages.dieu_tra import build_package
 from app.agent.packages.dieu_tra.tools import READ_TOOLS, WRITE_TOOLS
-from app.models import PaymentRequest, Proposal, ToolTrace
+from app.models import ToolTrace
+from tests.fakes import PAYMENT, prop, props_of_case
 from app.services import agent_runs, cases
 from app.services.errors import NotFound
 from tests.agent.conftest import ScriptedLLM, call, turn
@@ -33,14 +34,14 @@ def test_fake_llm_creates_proposal(seeded, staff):
     assert out["status"] == "done"
     res = out["result"]
     assert res["recommended_action"]["type"] == "collect_remaining" and res["recommended_action"]["amount"] == 5_500_000
-    p = seeded.get(Proposal, res["proposal_id"])
+    p = prop(res["proposal_id"])
     assert p.status == "DRAFT" and p.agent_run_id == out["run_id"] and p.amount == 5_500_000
     assert res["guardrail_result"]["status"] == "PASS"
     assert "[chưa kiểm chứng]" not in res["answer"]            # mọi số đều có trong dữ liệu tool
     assert llm.calls == 4
     assert [t.tool for t in _traces(seeded, out["run_id"])][:4] == ["load_case", "inspect_payments", "check_rules",
                                                                     "create_case_proposal"]
-    assert not seeded.scalars(select(PaymentRequest).where(PaymentRequest.invoice_id == inv)).all()   # không đổi tiền
+    assert PAYMENT.open_by_invoice_no == {"INV-1009": PAYMENT.open_by_invoice_no["INV-1009"]}   # không đổi tiền (không có request mới)
 
 
 def test_fabricated_amount_is_flagged(seeded, staff):
@@ -67,7 +68,7 @@ def test_blocked_proposal_is_saved_as_draft(seeded, staff):
         AssistantTurn(text="Đã tạo đề xuất.")])
     res = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)["result"]
     assert res["guardrail_result"]["status"] == "BLOCK"
-    p = seeded.get(Proposal, res["proposal_id"])
+    p = prop(res["proposal_id"])
     assert p.status == "DRAFT" and p.rule_result["status"] == "BLOCK"
 
 
@@ -78,7 +79,7 @@ def test_non_collect_proposal_from_agent_drops_amount(seeded, staff):
         turn(call("create_case_proposal", case_id=cid, type="wait_verification", amount=3_600_000, reason="Có khoản chờ xác minh")),
         AssistantTurn(text="Đã tạo đề xuất chờ xác minh.")])
     res = agent_runs.investigate(seeded, staff, "CF-1004", None, "llm", llm=llm)["result"]
-    p = seeded.get(Proposal, res["proposal_id"])
+    p = prop(res["proposal_id"])
     assert p.type == "wait_verification" and p.amount is None
     tr = [t for t in _traces(seeded, p.agent_run_id) if t.tool == "create_case_proposal"][0]
     assert "Đã bỏ amount" in str(tr.output)
@@ -93,14 +94,14 @@ def test_submit_blocked_by_rule_engine(seeded, staff):
             if self.calls == 1:
                 return turn(call("create_case_proposal", case_id=cid, type="collect_remaining", amount=1_000_000, reason="Sai số"))
             if self.calls == 2:
-                pid = seeded.scalar(select(Proposal.id).where(Proposal.case_id == cid))
+                pid = props_of_case(cid)[0]["id"]
                 return turn(call("submit_for_approval", proposal_id=pid))
             return AssistantTurn(text="Chưa đủ bằng chứng.")
 
     out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=Dyn([]))
     sub = [t for t in _traces(seeded, out["run_id"]) if t.tool == "submit_for_approval"][0]
     assert sub.ok is False and "Rule Engine" in (sub.error or "")
-    assert seeded.scalar(select(Proposal.status).where(Proposal.case_id == cid)) == "DRAFT"
+    assert props_of_case(cid)[0]["status"] == "DRAFT"
 
 
 def test_tools_out_of_scope_are_rejected(seeded, staff):
@@ -113,7 +114,7 @@ def test_tools_out_of_scope_are_rejected(seeded, staff):
     assert [t.ok for t in first3] == [False, False, False]
     assert all("ngoai_pham_vi" in (t.error or "") for t in first3)
     assert out["result"]["proposal_id"] is None
-    assert seeded.query(Proposal).filter_by(case_id=cid2).count() == 0
+    assert len(props_of_case(cid2)) == 0
 
 
 def test_invalid_args_and_unknown_tool_do_not_run(seeded, staff):
@@ -123,7 +124,7 @@ def test_invalid_args_and_unknown_tool_do_not_run(seeded, staff):
                        AssistantTurn(text="Chưa đủ bằng chứng.")])
     out = agent_runs.investigate(seeded, staff, "CF-1001", None, "llm", llm=llm)
     assert [t.ok for t in _traces(seeded, out["run_id"])[:2]] == [False, False]
-    assert seeded.query(Proposal).filter_by(case_id=cid).count() == 0
+    assert len(props_of_case(cid)) == 0
 
 
 def test_second_proposal_in_same_run_is_capped(seeded, staff):
@@ -135,7 +136,7 @@ def test_second_proposal_in_same_run_is_capped(seeded, staff):
 
     llm = ScriptedLLM([turn(c("request_evidence")), turn(c("stop_reminder")), AssistantTurn(text="Đã tạo đề xuất.")])
     out = agent_runs.investigate(seeded, staff, "CF-1003", None, "llm", llm=llm)
-    assert seeded.query(Proposal).filter_by(case_id=cid).count() == 1
+    assert len(props_of_case(cid)) == 1
     assert out["result"]["recommended_action"]["type"] == "request_evidence"
 
 

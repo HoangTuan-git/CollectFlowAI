@@ -170,6 +170,18 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - khoảng trễ `ledger_ack`: callback SUCCESS khi ledger tắt rồi phát hành lại thì bị chặn; bật ledger lại thì số dư đúng;
 - đổi dữ liệu giữa lúc duyệt và lúc phát hành thì Rule Engine chặn.
 
+### M3 — đã làm (02/12, M29) và chỗ lệch so với kế hoạch trên
+
+- Callback SUCCESS: payment-service ghi request + sự kiện `settled` (cùng giao dịch) rồi gọi sổ công nợ **đồng bộ**
+  `/internal/payments/record` (idempotent theo (provider, provider_ref)) để phản hồi callback vẫn có số dư/trạng thái hồ sơ
+  như trước; sự kiện là đường bền nếu lời gọi lỗi (`ledger_ack` = false ⇒ request vẫn tính là ĐANG MỞ).
+- Chuyển trạng thái hồ sơ (PROPOSED khi duyệt thu, IN_PAYMENT khi phát hành, RESOLVED/INVESTIGATING theo callback) qua API
+  nội bộ đồng bộ của monolith (hồ sơ vẫn của monolith tới M4).
+- Loại hành động hợp lệ + chỉ `collect_remaining` mang số tiền: approval-service HỎI Rule Engine (monolith trả `amount` đã
+  chuẩn hoá) — không chép luật.
+- Bảng proposals/approvals/payment_requests cũ của monolith giữ (không ORM) cho script chuyển dữ liệu; migration 0007 gỡ FK.
+- Kịch bản "sổ công nợ tắt giữa callback" chỉ kiểm ở test đơn vị payment-service (cụm test không điều khiển được container).
+
 ## M4 — customer + case; phần còn lại thành ledger (ước 3–4 ngày)
 
 **customer-service** (UC02 phần khách/hợp đồng): bảng `customers`, `contracts`; nhập CSV `customers`, `contracts`;

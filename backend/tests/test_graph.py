@@ -48,7 +48,7 @@ def test_no_money_and_no_payment_status_in_projections(seeded):
 def test_core_edges_with_provenance(seeded):
     exp = graph.export(seeded)
     rels = {e["rel"] for p in exp for e in p["edges"]}
-    for rel in ("HAS_CONTRACT", "HAS_INVOICE", "PAID_BY", "HAS_CASE", "HAS_RESPONSE", "HAS_PAYMENT_REQUEST",
+    for rel in ("HAS_CONTRACT", "HAS_INVOICE", "PAID_BY", "HAS_CASE", "HAS_RESPONSE",   # HAS_PAYMENT_REQUEST: payment-service
                 "HAS_AGREEMENT", "HAS_DISPUTE", "ASSIGNED_TO"):
         assert rel in rels, rel
     inv = next(p for p in exp if p["label"] == "Invoice" and p["node"]["invoice_no"] == "INV-1001")

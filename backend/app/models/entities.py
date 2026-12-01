@@ -157,55 +157,6 @@ class Evidence(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-class Proposal(Base):
-    __tablename__ = "proposals"
-    id: Mapped[str] = _pk()
-    case_id: Mapped[str] = _fk("debt_cases.id")
-    type: Mapped[str] = mapped_column(String(30))
-    amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    reason: Mapped[str] = mapped_column(Text)
-    evidence_refs: Mapped[list] = mapped_column(JSON, default=list)
-    rule_result: Mapped[dict] = mapped_column(JSON, default=dict)
-    status: Mapped[str] = mapped_column(String(20), default="DRAFT")
-    created_by: Mapped[str] = _fk("users.id")
-    agent_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-
-class Approval(Base):
-    __tablename__ = "approvals"
-    id: Mapped[str] = _pk()
-    proposal_id: Mapped[str] = _fk("proposals.id")
-    decision: Mapped[str] = mapped_column(String(20))  # APPROVED | REJECTED
-    approver_id: Mapped[str] = _fk("users.id")
-    # D15 M2: phiên bản chính sách nằm ở document-service ⇒ chỉ lưu id (không khoá ngoại); B5 vẫn lưu id + phiên bản
-    policy_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    policy_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    policy_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    decided_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-
-class PaymentRequest(Base):
-    __tablename__ = "payment_requests"
-    # Tối đa 1 request ISSUED/PENDING mỗi invoice (ràng buộc cả ở DB lẫn service)
-    __table_args__ = (
-        Index(
-            "uq_payment_requests_open_invoice", "invoice_id", unique=True,
-            postgresql_where=text("status IN ('ISSUED','PENDING')"),
-            sqlite_where=text("status IN ('ISSUED','PENDING')"),
-        ),
-    )
-    id: Mapped[str] = _pk()
-    invoice_id: Mapped[str] = _fk("invoices.id")
-    proposal_id: Mapped[str] = _fk("proposals.id")
-    amount: Mapped[int] = mapped_column(BigInteger)
-    status: Mapped[str] = mapped_column(String(20), default="ISSUED")
-    provider_ref: Mapped[str] = mapped_column(String(100), unique=True)
-    issued_by: Mapped[str] = _fk("users.id")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id: Mapped[str] = _pk()

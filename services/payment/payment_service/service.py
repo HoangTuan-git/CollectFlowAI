@@ -1,0 +1,173 @@
+"""Phát hành yêu cầu thanh toán (mock) + callback idempotent — chuyển từ monolith app/services/payment_requests.py, giữ
+thông điệp. Agent KHÔNG có đường vào service này (B1: không token/tool nào của agent gọi tới đây).
+
+Phát hành (B4): đề xuất APPROVED + collect_remaining (approval-service) · vai trò + hạn mức TƯƠI của người đã duyệt
+(identity) · Rule Engine `check_approval` trên snapshot MỚI (monolith/ledger — snapshot hỏi lại chính service này số
+request đang mở) · chỉ mục duy nhất chặn request mở thứ hai kể cả khi đua. Service nào không trả lời ⇒ 503, không phát hành.
+Callback SUCCESS: ghi request + sự kiện `settled` (cùng giao dịch) ⇒ gọi ĐỒNG BỘ sổ công nợ ghi giao dịch (idempotent);
+lỗi ⇒ sự kiện hoàn tất về sau, trong lúc đó request SUCCEEDED-chưa-ack vẫn tính là "đang mở" (không phát hành trùng)."""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from collectflow_common.auth import Principal
+from collectflow_common.errors import Conflict, Invalid, NotFound, ServiceError
+from payment_service import events, remote
+from payment_service.models import PaymentRequest
+
+OPEN_STATUSES = ("ISSUED", "PENDING")
+TRANSITIONS: dict[str, set[str]] = {   # máy trạng thái request (service này SỞ HỮU trạng thái request)
+    "ISSUED": {"PENDING", "CANCELLED"},
+    "PENDING": {"SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"},
+    "SUCCEEDED": set(), "FAILED": set(), "EXPIRED": set(), "CANCELLED": set(),
+}
+
+
+def open_query(invoice_id: str):
+    """Request đang mở của một hoá đơn: ISSUED/PENDING, CỘNG SUCCEEDED mà sổ chưa xác nhận đã ghi (ledger_ack)."""
+    return select(PaymentRequest).where(PaymentRequest.invoice_id == invoice_id, or_(
+        PaymentRequest.status.in_(OPEN_STATUSES),
+        (PaymentRequest.status == "SUCCEEDED") & (PaymentRequest.ledger_ack.is_(False))))
+
+
+def _move(r: PaymentRequest, new: str) -> None:
+    if new not in TRANSITIONS.get(r.status, set()):
+        raise Conflict(f"Yêu cầu {r.provider_ref} đang ở {r.status}, không thể chuyển sang {new}.")
+    r.status = new
+
+
+def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
+    p = remote.get("approval").proposal(proposal_id)                    # 404 nếu không có
+    case = remote.get("monolith").resolve_case(user, p["case_id"])     # staff không phải chủ ⇒ 404 + audit
+    if p["status"] != "APPROVED":
+        raise Conflict(f"Chỉ đề xuất đã duyệt (APPROVED) mới phát hành yêu cầu thanh toán; hiện là {p['status']}.")
+    if p["type"] != "collect_remaining":
+        raise Conflict("Chỉ đề xuất collect_remaining mới phát hành yêu cầu thanh toán.")
+    inv = p["invoice_id"]
+    if db.scalar(open_query(inv).limit(1)):
+        events.audit(db, user.id, "issue_blocked", "payment_request", None, after={"proposal_id": p["id"], "reason": "đã có yêu cầu mở"})
+        db.commit()
+        raise Conflict("Hóa đơn này đã có yêu cầu thanh toán đang mở (ISSUED/PENDING).")
+    approved = p.get("approved") or {}
+    if not approved.get("approver_id"):
+        raise Conflict("Đề xuất chưa có bản ghi phê duyệt.")
+    role, limit = remote.fresh_approver(approved["approver_id"])        # vai trò + hạn mức TƯƠI của người đã duyệt
+    rr = remote.get("monolith").check_approval(inv, p["type"], p["amount"], role, limit)   # Rule Engine lúc phát hành
+    if rr["status"] == "BLOCK":
+        events.audit(db, user.id, "issue_blocked", "payment_request", None, after={"proposal_id": p["id"], **rr})
+        db.commit()
+        raise Conflict("Rule Engine chặn phát hành: " + " ".join(rr["reasons"]))
+    req = PaymentRequest(invoice_id=inv, case_id=p["case_id"], owner_id=(case.get("owners") or [None])[0],
+                         proposal_id=p["id"], amount=int(p["amount"]), status="ISSUED",
+                         provider_ref=f"MOCK-{uuid.uuid4().hex[:8]}", issued_by=user.id)
+    db.add(req)
+    try:
+        db.flush()
+    except IntegrityError:          # đua điều kiện: chỉ mục duy nhất từng phần chặn request mở thứ hai
+        db.rollback()
+        events.audit(db, user.id, "issue_blocked", "payment_request", None, after={"proposal_id": p["id"], "reason": "đua điều kiện"})
+        db.commit()
+        raise Conflict("Hóa đơn này đã có yêu cầu thanh toán đang mở (ISSUED/PENDING).")
+    events.project(db, req)
+    events.audit(db, user.id, "issue", "payment_request", req.id, after={"proposal_id": p["id"], "amount": req.amount,
+                                                                        "provider_ref": req.provider_ref})
+    db.commit()
+    try:
+        remote.get("monolith").advance_case(req.case_id, "IN_PAYMENT", user)
+    except ServiceError:
+        pass   # hồ sơ chuyển IN_PAYMENT là phụ; request đã phát hành hợp lệ (ghi nhận, không làm hỏng)
+    return req
+
+
+def list_requests(db: Session, user: Principal) -> list[PaymentRequest]:
+    stmt = select(PaymentRequest).order_by(PaymentRequest.created_at.desc())
+    if user.role != "admin":
+        stmt = stmt.where(PaymentRequest.case_id.in_(remote.get("monolith").scope(user.id).get("case_ids", [])))
+    return list(db.scalars(stmt))
+
+
+def get_request(db: Session, user: Principal, request_id: str) -> PaymentRequest:
+    req = db.get(PaymentRequest, request_id)
+    if req is None:
+        raise NotFound("Không tìm thấy yêu cầu thanh toán.")
+    remote.get("monolith").resolve_case(user, req.case_id)
+    return req
+
+
+def _record(db: Session, req: PaymentRequest, body: dict) -> dict | None:
+    """Gọi sổ công nợ ghi giao dịch (đồng bộ, idempotent). Thành công ⇒ ledger_ack."""
+    try:
+        out = remote.get("monolith").record_payment(body)
+    except ServiceError:
+        return None
+    req.ledger_ack, req.payment_id = True, out.get("payment_id")
+    db.commit()
+    return out
+
+
+def mock_callback(db: Session, user: Principal, provider_ref: str, result: str) -> dict:
+    """Idempotent theo provider_ref (TC-09): SUCCESS lần 2 không tạo giao dịch thứ hai, trả kết quả cũ."""
+    if result not in ("SUCCESS", "FAILED", "PENDING"):
+        raise Invalid("result phải là SUCCESS, FAILED hoặc PENDING.")
+    req = db.scalar(select(PaymentRequest).where(PaymentRequest.provider_ref == provider_ref))
+    if req is None:
+        raise NotFound("Không tìm thấy yêu cầu thanh toán với provider_ref này.")
+    remote.get("monolith").resolve_case(user, req.case_id)
+    target = {"SUCCESS": "SUCCEEDED", "FAILED": "FAILED", "PENDING": "PENDING"}[result]
+    if req.status == target or req.status == "SUCCEEDED":
+        events.audit(db, user.id, "callback_duplicate" if req.status == target else "callback_ignored",
+                     "payment_request", req.id, after={"result": result})
+        db.commit()
+        out = None
+        if req.status == "SUCCEEDED" and not req.ledger_ack:     # lần trước chưa ghi được sổ ⇒ thử lại (idempotent)
+            out = _record(db, req, {"request_id": req.id, "invoice_id": req.invoice_id, "case_id": req.case_id,
+                                    "provider": "momo_mock", "provider_ref": req.provider_ref, "amount": req.amount,
+                                    "verified_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat()})
+        return _result(req, out, True)
+    before = req.status
+    out = None
+    if result == "PENDING":
+        _move(req, "PENDING")
+    elif result == "FAILED":
+        if req.status == "ISSUED":
+            _move(req, "PENDING")
+        _move(req, "FAILED")
+        body = events.failed(db, req)
+    else:
+        if req.status == "ISSUED":
+            _move(req, "PENDING")
+        _move(req, "SUCCEEDED")
+        body = events.settled(db, req, datetime.now(timezone.utc).replace(tzinfo=None).isoformat())
+    events.audit(db, user.id, "callback", "payment_request", req.id, before={"status": before},
+                 after={"status": req.status, "result": result})
+    events.project(db, req)
+    db.commit()
+    if result == "SUCCESS":
+        out = _record(db, req, body)
+    elif result == "FAILED":
+        try:
+            out = remote.get("monolith").request_failed(body)
+        except ServiceError:
+            out = None
+    return _result(req, out, False)
+
+
+def _result(req: PaymentRequest, ledger: dict | None, idempotent: bool) -> dict:
+    ledger = ledger or {}
+    return {"provider_ref": req.provider_ref, "request_status": req.status,
+            "payment_id": ledger.get("payment_id", req.payment_id),
+            "payment_status": "SUCCESS" if req.status == "SUCCEEDED" and req.ledger_ack else ledger.get("payment_status"),
+            "idempotent": idempotent, "case_status": ledger.get("case_status"), "balance": ledger.get("balance"),
+            "ledger_ack": req.ledger_ack}
+
+
+def on_payment_recorded(db: Session, provider_ref: str, payment_id: str | None) -> None:
+    """Sự kiện `payment.recorded` từ sổ công nợ ⇒ đánh dấu request đã được ghi (ledger_ack)."""
+    req = db.scalar(select(PaymentRequest).where(PaymentRequest.provider_ref == provider_ref))
+    if req is not None and not req.ledger_ack:
+        req.ledger_ack, req.payment_id = True, payment_id or req.payment_id

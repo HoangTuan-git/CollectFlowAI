@@ -11,12 +11,17 @@ import os
 CLIENTS: dict[str, tuple[str, ...]] = {
     # monolith (thu nhỏ dần qua docs/09; cuối M4 thành ledger)
     "monolith": ("identity:users:read", "llm:generate", "llm:embed", "llm:usage", "document:read", "kgrag:read",
-                 "document:write"),   # document:write CHỈ để eval nạp tài liệu của ca (thay người dùng của ca)
+                 "document:write", "approval:read", "payment:read"),   # document:write CHỈ để eval nạp tài liệu
     "llm-gateway": ("identity:users:read",),
     # M2: document-service tra liên kết/phạm vi hồ sơ ở monolith, đọc đoạn văn ở kg-rag
     "document": ("monolith:refs", "kgrag:read"),
     # M2: kg-rag embed qua llm-gateway, kiểm quyền hồ sơ + lấy ảnh chụp phép chiếu ở monolith/document
-    "kg-rag": ("llm:embed", "monolith:refs", "monolith:graph", "document:graph"),
+    "kg-rag": ("llm:embed", "monolith:refs", "monolith:graph", "document:graph", "approval:graph", "payment:graph"),
+    # M3: approval gọi Rule Engine + chuyển trạng thái hồ sơ + hạn mức tươi + chính sách hiệu lực (KHÔNG ghi tiền)
+    "approval": ("monolith:refs", "rules:check", "cases:write", "identity:users:read", "document:read"),
+    # M3: payment là service DUY NHẤT có scope ghi giao dịch vào sổ (ledger:payments:write) — B1: agent không có
+    "payment": ("monolith:refs", "rules:check", "cases:write", "ledger:payments:write", "identity:users:read",
+                "approval:read"),
 }
 
 

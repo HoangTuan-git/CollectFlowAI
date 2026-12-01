@@ -19,7 +19,6 @@ from app.services import agreements, cases, payments, remote
 from app.services.errors import ServiceError
 
 logger = logging.getLogger(__name__)
-from app.services import proposals as proposal_service
 
 # Tool chỉ-đọc / tool ghi (tạo đề xuất) — test liệt kê để chắc không có tool đổi tiền
 READ_TOOLS = ("load_case", "inspect_payments", "inspect_agreements", "inspect_timeline", "retrieve_policy",
@@ -193,8 +192,9 @@ def _record_response_intent(args: dict, ctx: RunContext) -> dict:
             "luu_y": "Đã ghi. Gọi check_rules để Rule Engine tính lại theo ý định này."}
 
 
-def _proposal_dict(p) -> dict:
-    return {"proposal_id": p.id, "type": p.type, "amount": p.amount, "status": p.status, "rule_result": p.rule_result}
+def _proposal_dict(p: dict) -> dict:
+    return {"proposal_id": p["id"], "type": p["type"], "amount": p["amount"], "status": p["status"],
+            "rule_result": p["rule_result"]}
 
 
 def _require_document_check(args: dict, ctx: RunContext) -> dict | None:
@@ -271,6 +271,17 @@ def _check_deviation(args: dict, ctx: RunContext) -> dict | None:
     return None
 
 
+def _approval_call(fn, ctx: RunContext):
+    """Gọi approval-service trong ngữ cảnh lượt chạy: header X-Agent-Run-Id gắn tự động (collectflow_common.http)."""
+    from collectflow_common.context import agent_run_var
+
+    tok = agent_run_var.set(ctx.run_id)
+    try:
+        return fn()
+    finally:
+        agent_run_var.reset(tok)
+
+
 def _create_case_proposal(args: dict, ctx: RunContext) -> dict:
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
@@ -280,19 +291,21 @@ def _create_case_proposal(args: dict, ctx: RunContext) -> dict:
         if err:
             return err
     reason = args["reason"] + (_review_note(args, ctx) if args.get("type") == "collect_remaining" else "")
-    p = proposal_service.create(ctx.db, ctx.user, _case_ref(ctx), args["type"], args.get("amount"), reason,
-                                args.get("evidence_refs") or [], agent_run_id=ctx.run_id)
-    ctx.proposal_ids.append(p.id)
+    # D15 M3: approval-service, THAY người dùng (JWT chuyển tiếp) + X-Agent-Run-Id (approval chặn mọi lời gọi duyệt từ agent)
+    p = _approval_call(lambda: remote.approval().create(_user_token(), {
+        "case_id": _case_ref(ctx), "type": args["type"], "amount": args.get("amount"), "reason": reason,
+        "evidence_refs": args.get("evidence_refs") or []}), ctx)
+    ctx.proposal_ids.append(p["id"])
     out = _proposal_dict(p)
-    if args.get("amount") is not None and p.amount is None:
-        out["luu_y"] = f"Đã bỏ amount: loại {p.type} không thu tiền, không mang số tiền."
+    if args.get("amount") is not None and p["amount"] is None:
+        out["luu_y"] = f"Đã bỏ amount: loại {p['type']} không thu tiền, không mang số tiền."
     return out
 
 
 def _submit_for_approval(args: dict, ctx: RunContext) -> dict:
     if args["proposal_id"] not in ctx.proposal_ids:
         return {"error": "ngoai_pham_vi", "huong_dan": "Chỉ gửi duyệt đề xuất do chính lượt chạy này tạo."}
-    return _proposal_dict(proposal_service.submit(ctx.db, ctx.user, args["proposal_id"]))
+    return _proposal_dict(_approval_call(lambda: remote.approval().submit(_user_token(), args["proposal_id"]), ctx))
 
 
 _STR = {"type": "string"}

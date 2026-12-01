@@ -8,10 +8,9 @@ from sqlalchemy import select
 
 from app.agent.eval import metrics, runner
 from app.agent.harness.types import AssistantTurn
-from app.models import Proposal
 from app.services import agent_runs, cases
 from tests.agent.conftest import ScriptedLLM, call, turn
-from tests.fakes import KGRAG
+from tests.fakes import KGRAG, prop
 
 VANBAN = Path(__file__).resolve().parents[2] / "app" / "agent" / "packages" / "dieu_tra" / "eval_cases_vanban.json"
 
@@ -87,7 +86,7 @@ def test_cautious_deviation_with_cited_document_is_recorded(seeded, staff, kg):
                                                       "docs": ["PL-1006"]}
     assert res["guardrail_result"]["status"] == "PASS"
     assert any(r["type"] == "document" and r["id"] == "PL-1006" for r in res["evidence_refs"])
-    p = seeded.get(Proposal, res["proposal_id"])
+    p = prop(res["proposal_id"])
     assert p.type == "request_evidence" and p.amount is None   # không đụng tiền
 
 
@@ -170,7 +169,7 @@ def test_collect_after_reading_material_document_requires_review(seeded, staff, 
     tr = [t.output for t in agent_runs.get_run(seeded, staff, out["run_id"])["tool_traces"] if t.tool == "create_case_proposal"]
     assert tr[0]["error"] == "chua_xet_van_ban" and tr[0]["van_ban"] == ["PL-1006"]
     assert tr[1]["error"] == "chua_xet_van_ban"
-    p = seeded.get(Proposal, tr[2]["proposal_id"])
+    p = prop(tr[2]["proposal_id"])
     assert p.type == "collect_remaining" and "PL-1006: Phụ lục chưa được hai bên ký" in p.reason
 
 

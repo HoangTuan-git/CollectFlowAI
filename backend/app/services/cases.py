@@ -5,8 +5,8 @@ from datetime import date
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.models import (Adjustment, Agreement, Approval, Contract, Customer, CustomerResponse, DebtCase, Dispute,
-                        Evidence, Invoice, Payment, PaymentRequest, Proposal, User, utcnow)
+from app.models import (Adjustment, Agreement, Contract, Customer, CustomerResponse, DebtCase, Dispute,
+                        Evidence, Invoice, Payment, User, utcnow)
 from app.rules import engine
 from app.rules.transitions import InvalidTransition, assert_transition, can_transition
 from app.services import audit, rag_events
@@ -50,6 +50,32 @@ def list_cases(db: Session, user: User, status: str | None = None, q: str | None
     return [_case_row(db, c) for c in db.scalars(stmt)]
 
 
+def _dt(v):
+    from datetime import datetime
+    return v if isinstance(v, datetime) else datetime.fromisoformat(str(v)[:26])
+
+
+def _remote_proposals(case_id: str) -> dict:
+    """Đề xuất + phê duyệt của hồ sơ từ approval-service (D15 M3). Không với tới ⇒ rỗng (chi tiết vẫn xem được)."""
+    from app.services import remote
+    from app.services.errors import ServiceError
+
+    try:
+        return remote.approval().by_case(case_id)
+    except ServiceError:
+        return {"proposals": [], "approvals": []}
+
+
+def _remote_requests(case_id: str) -> list[dict]:
+    from app.services import remote
+    from app.services.errors import ServiceError
+
+    try:
+        return remote.payment().by_case(case_id)
+    except ServiceError:
+        return []
+
+
 def get_case_detail(db: Session, user: User, ref: str) -> dict:
     c = get_case_for(db, user, ref)
     inv = db.get(Invoice, c.invoice_id)
@@ -57,22 +83,24 @@ def get_case_detail(db: Session, user: User, ref: str) -> dict:
     customer = db.get(Customer, contract.customer_id)
     responses = list(db.scalars(select(CustomerResponse).where(CustomerResponse.case_id == c.id).order_by(CustomerResponse.received_at)))
     evidence = list(db.scalars(select(Evidence).where(Evidence.case_id == c.id).order_by(Evidence.created_at)))
-    proposals = list(db.scalars(select(Proposal).where(Proposal.case_id == c.id).order_by(Proposal.created_at)))
+    props = _remote_proposals(c.id)
+    proposals, approvals = props["proposals"], props["approvals"]
     payments = list(db.scalars(select(Payment).where(Payment.invoice_id == inv.id).order_by(Payment.created_at)))
     agreements = list(db.scalars(select(Agreement).where(Agreement.invoice_id == inv.id)))
     disputes = list(db.scalars(select(Dispute).where(Dispute.invoice_id == inv.id)))
-    reqs = list(db.scalars(select(PaymentRequest).where(PaymentRequest.invoice_id == inv.id).order_by(PaymentRequest.created_at)))
+    reqs = _remote_requests(c.id)
     adjustments = list(db.scalars(select(Adjustment).where(Adjustment.invoice_id == inv.id)))
-    approvals = list(db.scalars(select(Approval).join(Proposal, Proposal.id == Approval.proposal_id)
-                                .where(Proposal.case_id == c.id).order_by(Approval.decided_at)))
     ev = engine.evaluate(build_snapshot(db, inv.id))
 
     timeline = (
         [{"at": r.received_at, "kind": "response", "summary": f"Phản hồi khách ({r.channel}): {r.text}", "ref_id": r.id} for r in responses]
         + [{"at": e.created_at, "kind": "evidence", "summary": f"Chứng cứ {e.ref_type}: {e.note or e.ref_id or ''}", "ref_id": e.id} for e in evidence]
-        + [{"at": p.created_at, "kind": "proposal", "summary": f"Đề xuất {p.type} ({p.status})", "ref_id": p.id} for p in proposals]
-        + [{"at": a.decided_at, "kind": "approval", "summary": f"Quyết định {a.decision}", "ref_id": a.id} for a in approvals]
-        + [{"at": r.created_at, "kind": "payment_request", "summary": f"Yêu cầu thanh toán {r.provider_ref} ({r.status})", "ref_id": r.id} for r in reqs]
+        + [{"at": _dt(p["created_at"]), "kind": "proposal", "summary": f"Đề xuất {p['type']} ({p['status']})", "ref_id": p["id"]}
+           for p in proposals]
+        + [{"at": _dt(a["decided_at"]), "kind": "approval", "summary": f"Quyết định {a['decision']}", "ref_id": a["id"]}
+           for a in approvals]
+        + [{"at": _dt(r["created_at"]), "kind": "payment_request", "summary": f"Yêu cầu thanh toán {r['provider_ref']} ({r['status']})",
+            "ref_id": r["id"]} for r in reqs]
         + [{"at": p.created_at, "kind": "payment", "summary": f"Giao dịch {p.provider} {p.status}", "ref_id": p.id} for p in payments]
     )
     timeline.sort(key=lambda t: t["at"])
@@ -223,11 +251,11 @@ def inspect_timeline(db: Session, user: User, ref: str) -> dict:
     c = get_case_for(db, user, ref)
     rs = db.scalars(select(CustomerResponse).where(CustomerResponse.case_id == c.id).order_by(CustomerResponse.received_at))
     es = db.scalars(select(Evidence).where(Evidence.case_id == c.id).order_by(Evidence.created_at))
-    ps = db.scalars(select(Proposal).where(Proposal.case_id == c.id).order_by(Proposal.created_at))
+    ps = _remote_proposals(c.id)["proposals"]
     return {
         "responses": [{"id": r.id, "text": r.text, "channel": r.channel, "claims_paid": r.claims_paid,
                        "received_at": r.received_at.isoformat(), "intents": r.intents, "intent_source": r.intent_source}
                       for r in rs],
         "evidence": [{"id": e.id, "ref_type": e.ref_type, "ref_id": e.ref_id, "source": e.source, "note": e.note} for e in es],
-        "proposals": [{"id": p.id, "type": p.type, "amount": p.amount, "status": p.status} for p in ps],
+        "proposals": [{"id": p["id"], "type": p["type"], "amount": p["amount"], "status": p["status"]} for p in ps],
     }

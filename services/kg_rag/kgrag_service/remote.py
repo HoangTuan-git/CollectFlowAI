@@ -17,7 +17,8 @@ def _token() -> str:
     if _tokens is None:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
                                        settings.svc_client_secret,
-                                       ["llm:embed", "monolith:refs", "monolith:graph", "document:graph"])
+                                       ["llm:embed", "monolith:refs", "monolith:graph", "document:graph",
+                                        "approval:graph", "payment:graph"])
     return _tokens.token()
 
 
@@ -43,6 +44,16 @@ class HttpDocument:
         return self.h.as_service().get("/api/internal/graph/export")
 
 
+class HttpExport:
+    """Ảnh chụp phép chiếu của một service (dựng lại/đối soát đồ thị)."""
+
+    def __init__(self, url: str, name: str):
+        self.h = ServiceHttp(url, name, service_token=_token, timeout=120.0)
+
+    def export_graph(self) -> dict:
+        return self.h.as_service().get("/api/internal/graph/export")
+
+
 class HttpLlm:
     def __init__(self):
         self.h = ServiceHttp(settings.llm_gateway_url, "llm-gateway", service_token=_token, timeout=600.0)
@@ -53,7 +64,15 @@ class HttpLlm:
 
 
 _impl: dict[str, Any] = {}
-_FACTORY = {"monolith": HttpMonolith, "document": HttpDocument, "llm": HttpLlm}
+_FACTORY = {"monolith": HttpMonolith, "document": HttpDocument, "llm": HttpLlm,
+            "approval": lambda: HttpExport(settings.approval_url, "approval"),
+            "payment": lambda: HttpExport(settings.payment_url, "payment")}
+# Service SỞ HỮU nút đồ thị (D15): monolith (hồ sơ, hoá đơn, giao dịch…), document, approval (Proposal), payment (PaymentRequest)
+PRODUCERS = ("monolith", "document", "approval", "payment")
+
+
+def exporters():
+    return [(name, _get(name)) for name in PRODUCERS]
 
 
 def _get(name: str):

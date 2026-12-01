@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (AgentRun, Contract, Customer, CustomerResponse, DebtCase, Dispute, Evidence, Invoice, Payment,
-                        PaymentRequest, Proposal, User)
+                        User)
 from app.models import Agreement as AgreementM
 
 
@@ -103,13 +103,6 @@ def _payment(db, o: Payment):
                       [_edge("Invoice", o.invoice_id, "PAID_BY", "Payment", o.id, at=o.created_at)])
 
 
-def _payment_request(db, o: PaymentRequest):
-    node = _clean({"id": o.id, "provider_ref": o.provider_ref, "created_at": o.created_at,
-                   **_scope(owners_invoice(db, o.invoice_id))})
-    return Projection("PaymentRequest", o.id, node, f"payment_requests:{o.id}",
-                      [_edge("Invoice", o.invoice_id, "HAS_PAYMENT_REQUEST", "PaymentRequest", o.id, at=o.created_at)])
-
-
 def _agreement(db, o: AgreementM):
     node = _clean({"id": o.id, "type": o.type, "status": o.status, "new_due_date": o.new_due_date,
                    **_scope(owners_invoice(db, o.invoice_id))})
@@ -156,13 +149,6 @@ def _agent_run(db, o: AgentRun):
                       [_edge("DebtCase", o.case_id, "INVESTIGATED_IN", "AgentRun", o.id, at=o.started_at)])
 
 
-def _proposal(db, o: Proposal):
-    node = _clean({"id": o.id, "type": o.type, "status": o.status, "created_at": o.created_at,
-                   **_scope(owners_case(db, o.case_id))})
-    return Projection("Proposal", o.id, node, f"proposals:{o.id}",
-                      [_edge("DebtCase", o.case_id, "HAS_PROPOSAL", "Proposal", o.id, at=o.created_at)])
-
-
 def _user(db, o: User):
     return Projection("Staff", o.id, {"id": o.id, "role": o.role, "full_name": o.full_name, **_scope([o.id])},
                       f"users:{o.id}")
@@ -170,20 +156,19 @@ def _user(db, o: User):
 
 # bảng → (model, nhãn, hàm chiếu). Thứ tự = thứ tự dựng lại (cha trước con ⇒ cạnh nối được ngay).
 # D15 M2: PolicyDocument/PolicyVersion/Document do document-service chiếu; Chunk do kg-rag chiếu.
+# D15 M3: Proposal do approval-service, PaymentRequest do payment-service chiếu.
 ENTITIES: dict[str, tuple[type, str, Callable]] = {
     "users": (User, "Staff", _user),
     "customers": (Customer, "Customer", _customer),
     "contracts": (Contract, "Contract", _contract),
     "invoices": (Invoice, "Invoice", _invoice),
     "payments": (Payment, "Payment", _payment),
-    "payment_requests": (PaymentRequest, "PaymentRequest", _payment_request),
     "agreements": (AgreementM, "Agreement", _agreement),
     "disputes": (Dispute, "Dispute", _dispute),
     "debt_cases": (DebtCase, "DebtCase", _case),
     "customer_responses": (CustomerResponse, "CustomerResponse", _response),
     "evidence": (Evidence, "Evidence", _evidence),
     "agent_runs": (AgentRun, "AgentRun", _agent_run),
-    "proposals": (Proposal, "Proposal", _proposal),
 }
 TRACKED_MODELS = {model: table for table, (model, _l, _f) in ENTITIES.items()}
 LABELS = [label for (_m, label, _f) in ENTITIES.values()]

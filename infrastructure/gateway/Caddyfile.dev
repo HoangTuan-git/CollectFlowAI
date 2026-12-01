@@ -34,6 +34,16 @@
 		}
 	}
 
+	# ---- M3: approval-service (đề xuất) + payment-service (yêu cầu thanh toán, MoMo Mock) ----
+	@approval path /api/proposals /api/proposals/*
+	handle @approval {
+		reverse_proxy approval:8000
+	}
+	@payment path /api/payment-requests /api/payment-requests/* /api/payments/*
+	handle @payment {
+		reverse_proxy payment:8000
+	}
+
 	# ---- mọi /api/* còn lại → monolith ----
 	handle /api/* {
 		reverse_proxy backend:8000 {

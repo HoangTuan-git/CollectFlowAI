@@ -1,7 +1,7 @@
 """Route + service qua TestClient (SQLite in-memory, dữ liệu seed §6)."""
 from sqlalchemy import func, select
 
-from app.models import AuditLog, Payment, PaymentRequest
+from app.models import AuditLog, Payment
 from scripts.seed_demo import EXPECTED, seed
 from tests.conftest import DEMO_PW, login  # noqa: F401
 
@@ -32,29 +32,6 @@ def test_service_token_cannot_call_user_routes(client):
     from tests.fakes import KID, PRIV
     svc = auth.sign(PRIV, KID, {"typ": "service", "sub": "svc:agent", "scope": "ledger:read"}, 5)
     assert client.get("/api/cases", headers={"Authorization": f"Bearer {svc}"}).status_code == 401
-
-
-def test_approval_uses_fresh_limit_from_identity(client, db, staff_h):
-    """B3/B5: hạn mức duyệt hỏi identity NGAY lúc duyệt — token ghi 5.000.000 nhưng identity vừa hạ về 0 ⇒ 403;
-    identity không trả lời ⇒ không duyệt (503), không dùng giá trị trong token."""
-    from collectflow_common.ids import det_id
-    from tests.fakes import IDENTITY
-    sid = det_id("user", "staff@demo.local")
-    cid = case_id(client, staff_h, "CF-1012")
-    p = client.post("/api/proposals", headers=staff_h, json={"case_id": cid, "type": "collect_remaining", "amount": 2_500_000,
-                                                              "reason": "thu"}).json()
-    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h).status_code == 200
-    try:
-        IDENTITY.down = True
-        assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).status_code == 503
-        IDENTITY.down = False
-        IDENTITY.overrides[sid] = {"approval_limit": 0}
-        assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).status_code == 403
-        IDENTITY.overrides.clear()
-        assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).json()["status"] == "APPROVED"
-    finally:
-        IDENTITY.down = False
-        IDENTITY.overrides.clear()
 
 
 def test_identity_events_update_replica_and_audit(seeded):
@@ -99,8 +76,7 @@ def test_staff_sees_own_cases_and_staff2_nothing(client, staff_h, staff2_h, admi
 def test_staff2_cannot_use_others_proposal_or_status(client, staff_h, staff2_h):
     cid = case_id(client, staff_h, "CF-1006")
     assert client.patch(f"/api/cases/{cid}/status", headers=staff2_h, json={"status": "INVESTIGATING"}).status_code == 404
-    p = client.post("/api/proposals", headers=staff_h, json={"case_id": cid, "type": "collect_remaining", "amount": 4_200_000, "reason": "x"}).json()
-    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff2_h).status_code == 404
+    # đề xuất của staff2 trên hồ sơ không được giao: services/approval/tests (phạm vi hỏi /internal/refs/resolve — 404)
 
 
 def test_case_detail_shape(client, staff_h):
@@ -133,103 +109,67 @@ def _propose(client, h, code, typ, amount):
     return r.json()
 
 
-def test_non_collect_proposal_drops_amount(client, staff_h):
-    """M5: chỉ collect_remaining mang số tiền; loại khác gửi kèm amount ⇒ lưu None (route và tool dùng chung service)."""
-    p = _propose(client, staff_h, "CF-1004", "wait_verification", 3_600_000)
-    assert p["amount"] is None and p["type"] == "wait_verification"
+# D15 M3: đề xuất/duyệt/phát hành/callback (TC-09, TC-10, request trùng 409, FAILED/PENDING, duyệt kiểm lại Rule Engine,
+# sai trạng thái, chỉ admin duyệt chuyển cấp) CHUYỂN sang services/approval/tests + services/payment/tests + tests_cluster.
+# Ở đây kiểm phần monolith còn giữ: Rule Engine + sổ công nợ phục vụ hai service đó qua API nội bộ.
+def _svc(scopes):
+    from collectflow_common import auth
+    from tests.fakes import KID, PRIV
+    return {"Authorization": f"Bearer {auth.sign(PRIV, KID, {'typ': 'service', 'sub': 'svc:approval', 'scope': scopes}, 5)}"}
 
 
-def test_tc10_staff_approve_over_limit_403_and_audit(client, db, staff_h, admin_h):
-    p = _propose(client, staff_h, "CF-1010", "collect_remaining", 12_000_000)
-    assert p["rule_result"]["status"] == "PASS"
-    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h).status_code == 200
-    r = client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h)
-    assert r.status_code == 403 and "hạn mức" in r.json()["detail"]
-    assert audit_actions(db, "approve_blocked") == 1
-    assert client.get("/api/proposals?status=PENDING_APPROVAL", headers=staff_h).json()[0]["id"] == p["id"]
-    assert client.post(f"/api/proposals/{p['id']}/approve", headers=admin_h).status_code == 200
-    assert client.get("/api/cases/CF-1010", headers=staff_h).json()["case"]["status"] == "PROPOSED"
+def _inv(db, no):
+    from app.models import Invoice
+    return db.scalar(select(Invoice).where(Invoice.invoice_no == no))
 
 
-def test_full_collection_flow_duplicate_409_and_idempotent_callback(client, db, staff_h):
-    p = _propose(client, staff_h, "CF-1006", "collect_remaining", 4_200_000)
-    assert client.post("/api/payment-requests", headers=staff_h, json={"proposal_id": p["id"]}).status_code == 409  # chưa duyệt
-    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h).status_code == 200
-    ap = client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h)
-    assert ap.status_code == 200 and ap.json()["status"] == "APPROVED"
-    assert client.get("/api/cases/CF-1006", headers=staff_h).json()["case"]["status"] == "PROPOSED"
-
-    req = client.post("/api/payment-requests", headers=staff_h, json={"proposal_id": p["id"]})
-    assert req.status_code == 201 and req.json()["status"] == "ISSUED" and req.json()["provider_ref"].startswith("MOCK-")
-    assert client.get("/api/cases/CF-1006", headers=staff_h).json()["case"]["status"] == "IN_PAYMENT"
-    # Phát hành lần hai cho cùng hóa đơn ⇒ 409
-    assert client.post("/api/payment-requests", headers=staff_h, json={"proposal_id": p["id"]}).status_code == 409
-    assert db.scalar(select(func.count()).select_from(PaymentRequest).where(PaymentRequest.invoice_id == req.json()["invoice_id"])) == 1
-
-    ref = req.json()["provider_ref"]
-    r1 = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "SUCCESS"})
-    assert r1.status_code == 200 and r1.json()["idempotent"] is False and r1.json()["balance"] == 0
-    assert r1.json()["case_status"] == "RESOLVED"
-    r2 = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "SUCCESS"})
-    assert r2.status_code == 200 and r2.json()["idempotent"] is True and r2.json()["payment_id"] == r1.json()["payment_id"]
-    assert db.scalar(select(func.count()).select_from(Payment).where(Payment.provider_ref == ref)) == 1
-    # callback mâu thuẫn sau khi đã SUCCEEDED ⇒ giữ kết quả cũ
-    r3 = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": ref, "result": "FAILED"})
-    assert r3.json()["request_status"] == "SUCCEEDED"
-    assert client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": "MOCK-khong-co", "result": "SUCCESS"}).status_code == 404
+def test_internal_rules_normalize_and_check(client, db):
+    h = _svc("rules:check")
+    inv = _inv(db, "INV-1001")
+    r = client.post("/api/internal/rules/check-action", headers=h, json={"invoice_id": inv.id, "action": "stop_reminder",
+                                                                          "amount": 999}).json()
+    assert r["amount"] is None and r["result"]["status"] == "BLOCK"          # còn nợ 5,5tr ⇒ không được dừng nhắc
+    ok = client.post("/api/internal/rules/check-action", headers=h, json={"invoice_id": inv.id, "action": "collect_remaining",
+                                                                           "amount": 5_500_000}).json()
+    assert ok["amount"] == 5_500_000 and ok["result"]["status"] == "PASS"
+    assert client.post("/api/internal/rules/check-action", headers=h, json={"invoice_id": inv.id, "action": "chuyen_tien",
+                                                                             "amount": 1}).status_code == 422
+    over = client.post("/api/internal/rules/check-approval", headers=h, json={
+        "invoice_id": inv.id, "action": "collect_remaining", "amount": 5_500_000, "approver_role": "finance_staff",
+        "approver_limit": 5_000_000}).json()
+    assert over["status"] == "BLOCK"                                         # TC-10: vượt hạn mức
+    assert client.post("/api/internal/rules/check-action", headers=_svc("monolith:refs"),
+                       json={"invoice_id": inv.id, "action": "stop_reminder"}).status_code == 403
 
 
-def test_tc09_seeded_request_cf1009_callback_twice(client, db, staff_h):
-    assert client.get("/api/cases/CF-1009", headers=staff_h).json()["evaluation"]["recommended"] == "wait_verification"
-    body = {"provider_ref": "MOCK-DEMO1009", "result": "SUCCESS"}
-    a = client.post("/api/payments/mock/callback", headers=staff_h, json=body).json()
-    b = client.post("/api/payments/mock/callback", headers=staff_h, json=body).json()
-    assert a["idempotent"] is False and b["idempotent"] is True and a["payment_id"] == b["payment_id"]
-    assert db.scalar(select(func.count()).select_from(Payment).where(Payment.provider_ref == "MOCK-DEMO1009")) == 1
-    paid = client.get("/api/cases/CF-1009", headers=staff_h).json()
-    assert paid["evaluation"]["balance"] == 0 and paid["case"]["status"] == "RESOLVED"
+def test_internal_record_payment_idempotent_and_resolves_case(client, db, staff_h):
+    from app.models import DebtCase, Outbox, Payment
+    from tests.fakes import PAYMENT
+    h = _svc("ledger:payments:write")
+    inv = _inv(db, "INV-1009")
+    case = db.scalar(select(DebtCase).where(DebtCase.code == "CF-1009"))
+    body = {"invoice_id": inv.id, "case_id": case.id, "provider": "momo_mock", "provider_ref": "MOCK-DEMO1009",
+            "amount": 2_000_000, "verified_at": "2026-11-30T10:00:00"}
+    PAYMENT.open_by_invoice_no.pop("INV-1009")                              # payment-service: request đã SUCCEEDED + ack
+    first = client.post("/api/internal/payments/record", headers=h, json=body).json()
+    second = client.post("/api/internal/payments/record", headers=h, json=body).json()
+    assert first["payment_id"] == second["payment_id"] and first["case_status"] == "RESOLVED" and first["balance"] == 0
+    db.expire_all()
+    assert db.query(Payment).filter_by(provider_ref="MOCK-DEMO1009").count() == 1   # callback/sự kiện lặp KHÔNG ghi 2 lần
+    assert db.query(Outbox).filter_by(type="payment.recorded").count() == 1
+    assert client.post("/api/internal/payments/record", headers=_svc("rules:check"), json=body).status_code == 403
 
 
-def test_callback_failed_and_pending(client, staff_h):
-    r = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": "MOCK-DEMO1009", "result": "PENDING"})
-    assert r.json()["request_status"] == "PENDING"
-    r = client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": "MOCK-DEMO1009", "result": "FAILED"})
-    assert r.json()["request_status"] == "FAILED" and r.json()["case_status"] == "INVESTIGATING" and r.json()["balance"] == 2_000_000
-    # Đã FAILED thì không thể SUCCESS
-    assert client.post("/api/payments/mock/callback", headers=staff_h, json={"provider_ref": "MOCK-DEMO1009", "result": "SUCCESS"}).status_code == 409
+def test_payment_service_down_means_no_snapshot(client, staff_h):
+    """docs/08 §3: không biết số request đang mở ⇒ 503, KHÔNG coi là 0 (có thể dẫn tới phát hành trùng)."""
+    from tests.fakes import PAYMENT
+    PAYMENT.down = True
+    try:
+        assert client.get("/api/cases/CF-1001", headers=staff_h).status_code == 503
+    finally:
+        PAYMENT.down = False
 
 
-def test_open_request_blocks_new_proposal_submit(client, staff_h):
-    # CF-1009 đã có request ISSUED ⇒ đề xuất thu mới bị BLOCK, không submit được (409)
-    p = _propose(client, staff_h, "CF-1009", "collect_remaining", 2_000_000)
-    assert p["rule_result"]["status"] == "BLOCK" and p["status"] == "DRAFT"
-    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h).status_code == 409
-
-
-def test_approve_rechecks_rules_on_fresh_snapshot(client, staff_h, admin_h):
-    p = _propose(client, staff_h, "CF-1006", "collect_remaining", 4_200_000)
-    client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h)
-    csv = b"invoice_no,provider,provider_ref,amount,status,verified_at\nINV-1006,bank,B-1,4200000,SUCCESS,2026-11-29T10:00:00\n"
-    assert client.post("/api/admin/imports/payments", headers=admin_h, files={"file": ("p.csv", csv)}).json()["created"] == 1
-    r = client.post(f"/api/proposals/{p['id']}/approve", headers=admin_h)
-    assert r.status_code == 409 and "Đã thu đủ" in r.json()["detail"]
-
-
-def test_approve_wrong_state_409(client, staff_h):
-    p = _propose(client, staff_h, "CF-1006", "collect_remaining", 4_200_000)
-    assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).status_code == 409  # còn DRAFT
-
-
-def test_escalate_only_admin_approves(client, staff_h, admin_h):
-    p = _propose(client, staff_h, "CF-1008", "escalate_approval", None)
-    assert p["rule_result"]["status"] == "REQUIRE_APPROVAL"
-    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h).status_code == 200
-    assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).status_code == 403
-    assert client.post(f"/api/proposals/{p['id']}/reject", headers=staff_h).status_code == 403
-    assert client.post(f"/api/proposals/{p['id']}/reject", headers=admin_h, json={"note": "không đồng ý"}).json()["status"] == "REJECTED"
-
-
-# ---------- trạng thái
 def test_invalid_status_transition_409(client, staff_h):
     cid = case_id(client, staff_h, "CF-1006")
     assert client.patch(f"/api/cases/{cid}/status", headers=staff_h, json={"status": "RESOLVED"}).status_code == 409
@@ -308,8 +248,7 @@ def test_seed_is_idempotent(seeded, SessionT):
 
 def test_openapi_has_response_schemas(client):
     spec = client.get("/openapi.json").json()
-    for path, method in [("/api/cases", "get"), ("/api/cases/{case_id}", "get"), ("/api/proposals", "get"),
-                         ("/api/payments/mock/callback", "post"), ("/api/dashboard", "get")]:
+    for path, method in [("/api/cases", "get"), ("/api/cases/{case_id}", "get"), ("/api/dashboard", "get")]:
         ok = spec["paths"][path][method]["responses"]["200"]["content"]["application/json"]["schema"]
         assert ok, path
     assert "CaseDetail" in spec["components"]["schemas"]

@@ -2,7 +2,8 @@
 import pytest
 from sqlalchemy import select
 
-from app.models import AgentRun, LlmTaskLog, Proposal, ToolTrace
+from app.models import AgentRun, LlmTaskLog, ToolTrace
+from tests.fakes import APPROVAL, prop
 
 EXPECTED = {
     "CF-1001": ("collect_remaining", 5_500_000), "CF-1002": ("stop_reminder", None),
@@ -45,7 +46,7 @@ def test_rules_mode_persists_run_traces_and_proposal(client, staff_h, SessionT):
     assert [t["tool"] for t in got["tool_traces"]] == SEQ
     assert all(t["ok"] for t in got["tool_traces"])
     with SessionT() as s:
-        p = s.scalar(select(Proposal).where(Proposal.id == body["result"]["proposal_id"]))
+        p = prop(body["result"]["proposal_id"])
         assert p.agent_run_id == body["run_id"] and p.status == "PENDING_APPROVAL" and p.amount == 5_500_000
         assert s.scalar(select(AgentRun.id).where(AgentRun.id == body["run_id"]))
         assert s.query(LlmTaskLog).count() == 0   # rules: không LLM
@@ -74,7 +75,7 @@ def test_staff2_cannot_investigate_staff_case(client, staff2_h, SessionT):
     r = client.post("/api/cases/CF-1001/investigate", headers=staff2_h, json={"mode": "rules"})
     assert r.status_code == 404
     with SessionT() as s:
-        assert s.query(AgentRun).count() == 0 and s.query(Proposal).count() == 1  # chi de xuat seed cua CF-1009
+        assert s.query(AgentRun).count() == 0 and len(APPROVAL.records) == 0  # D15 M3: đề xuất seed CF-1009 nằm ở approval-service
 
 
 def test_staff2_cannot_read_run_of_other(client, staff_h, staff2_h):

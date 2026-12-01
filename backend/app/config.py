@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     llm_gateway_url: str = ""                  # vd http://llm-gateway:8000 — lối ra DUY NHẤT tới Gemini (B6)
     kgrag_url: str = ""                        # D15 M2: Knowledge Graph + truy xuất (kg-rag-service)
     document_url: str = ""                     # D15 M2: chính sách + tài liệu (document-service)
+    approval_url: str = ""                     # D15 M3: đề xuất + phê duyệt (approval-service)
+    payment_url: str = ""                      # D15 M3: yêu cầu thanh toán (payment-service)
     svc_client_id: str = "monolith"
     svc_client_secret: str = ""                # bí mật client dịch vụ (khớp SVC_SECRET_MONOLITH của identity)
     redis_url: str = ""                        # rỗng ⇒ không nhận sự kiện (test)

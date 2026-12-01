@@ -116,6 +116,8 @@ def store(db, monkeypatch):
     graph.set_store(st)
     remote.set_monolith(FakeMonolith(MONOLITH))
     remote.set_document(FakeDocument(DOCUMENT))
+    remote._impl["approval"] = FakeDocument([])
+    remote._impl["payment"] = FakeDocument([])
     emb = FakeEmbedder(64)
     graph_rag.set_embedder(emb)
     monkeypatch.setattr(graph_rag, "MIN_COS", 0.05)

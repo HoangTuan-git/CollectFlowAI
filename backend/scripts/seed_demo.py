@@ -15,9 +15,9 @@ sys.path.insert(0, str(BACKEND))
 from sqlalchemy import delete, select, update  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.models import (Adjustment, Agreement, Approval, Contract, Customer, CustomerResponse,  # noqa: E402
-                        DebtCase, Dispute, Evidence, Invoice, LlmTaskLog, Payment, PaymentRequest,
-                        Proposal, ToolTrace, AgentRun, User)
+from app.models import (Adjustment, Agreement, Contract, Customer, CustomerResponse,  # noqa: E402
+                        DebtCase, Dispute, Evidence, Invoice, LlmTaskLog, Payment,
+                        ToolTrace, AgentRun, User)
 from app.rules import engine  # noqa: E402
 from app.graph.outbox import mark_rebuild  # noqa: E402
 from app.services import imports  # noqa: E402
@@ -58,7 +58,6 @@ def delete_demo(db: Session) -> None:
     _emit_deletes(db, cust_ids, con_ids, inv_ids)
     if inv_ids:
         case_ids = list(db.scalars(select(DebtCase.id).where(DebtCase.invoice_id.in_(inv_ids))))
-        prop_ids = list(db.scalars(select(Proposal.id).where(Proposal.case_id.in_(case_ids)))) if case_ids else []
         run_ids = list(db.scalars(select(AgentRun.id).where(AgentRun.case_id.in_(case_ids)))) if case_ids else []
         if run_ids:
             # GIỮ nhật ký lượt LLM (chỉ gỡ liên kết run): đó là sổ tiêu quota — xoá đi thì GEMINI_DAILY_CAP bị "đặt lại"
@@ -66,10 +65,7 @@ def delete_demo(db: Session) -> None:
             db.execute(update(LlmTaskLog).where(LlmTaskLog.run_id.in_(run_ids)).values(run_id=None))
             db.execute(delete(ToolTrace).where(ToolTrace.run_id.in_(run_ids)))
             db.execute(delete(AgentRun).where(AgentRun.id.in_(run_ids)))
-        db.execute(delete(PaymentRequest).where(PaymentRequest.invoice_id.in_(inv_ids)))
-        if prop_ids:
-            db.execute(delete(Approval).where(Approval.proposal_id.in_(prop_ids)))
-            db.execute(delete(Proposal).where(Proposal.id.in_(prop_ids)))
+        # D15 M3: đề xuất/phê duyệt (approval-service) và yêu cầu thanh toán (payment-service) seed lại ở service đó
         if case_ids:
             db.execute(delete(Evidence).where(Evidence.case_id.in_(case_ids)))
             db.execute(delete(CustomerResponse).where(CustomerResponse.case_id.in_(case_ids)))
@@ -89,11 +85,11 @@ def _emit_deletes(db: Session, cust_ids: list[str], con_ids: list[str], inv_ids:
     from app.services import graph, rag_events
 
     case_ids = list(db.scalars(select(DebtCase.id).where(DebtCase.invoice_id.in_(inv_ids)))) if inv_ids else []
-    by_invoice = {"payments": Payment, "payment_requests": PaymentRequest, "agreements": Agreement, "disputes": Dispute}
+    by_invoice = {"payments": Payment, "agreements": Agreement, "disputes": Dispute}
     targets: dict[str, list[str]] = {"customers": cust_ids, "contracts": con_ids, "invoices": inv_ids, "debt_cases": case_ids}
     for table, model in by_invoice.items():
         targets[table] = list(db.scalars(select(model.id).where(model.invoice_id.in_(inv_ids)))) if inv_ids else []
-    for table, model in (("customer_responses", CustomerResponse), ("evidence", Evidence), ("proposals", Proposal),
+    for table, model in (("customer_responses", CustomerResponse), ("evidence", Evidence),
                          ("agent_runs", AgentRun)):
         targets[table] = list(db.scalars(select(model.id).where(model.case_id.in_(case_ids)))) if case_ids else []
     from app.graph.projection import Projection
@@ -161,17 +157,8 @@ def seed(db: Session, password: str) -> dict:
     db.add(CustomerResponse(case_id=cases["CF-1011"].id, text="Chưa trả, xin chờ thêm.", channel="phone",
                             claims_paid=False, received_at=datetime(2026, 11, 28, 14, 0)))
 
-    # CF-1009: yêu cầu thanh toán đã ISSUED (đề xuất + phê duyệt đã có) để thử callback lặp (TC-09)
-    prop = Proposal(case_id=cases["CF-1009"].id, type="collect_remaining", amount=2_000_000,
-                    reason="Thu số dư quá hạn (dữ liệu demo).", evidence_refs=[],
-                    rule_result={"status": "PASS", "reasons": ["Dữ liệu demo."]}, status="APPROVED", created_by=staff.id)
-    db.add(prop)
-    db.flush()
-    # D15 M2: chính sách ở document-service (seed SAU monolith) ⇒ bản duyệt demo ghi mã + phiên bản chính sách
-    db.add(Approval(proposal_id=prop.id, decision="APPROVED", approver_id=staff.id, policy_code="POL-01",
-                    policy_version="v1", note="Duyệt demo (trong hạn mức)."))
-    db.add(PaymentRequest(invoice_id=inv["INV-1009"].id, proposal_id=prop.id, amount=2_000_000, status="ISSUED",
-                          provider_ref="MOCK-DEMO1009", issued_by=staff.id))
+    # CF-1009: đề xuất + phê duyệt + yêu cầu thanh toán ISSUED (TC-09) nằm ở approval-service + payment-service (D15 M3):
+    # services/approval/scripts/seed_demo.py, services/payment/scripts/seed_demo.py — chạy SAU bước này.
     db.flush()
     from app.services import rag_events
     for r in db.scalars(select(CustomerResponse).where(CustomerResponse.case_id.in_([c.id for c in cases.values()]))):

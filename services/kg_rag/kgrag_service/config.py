@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     llm_gateway_url: str = ""                  # embedding đi qua llm-gateway (B6)
     monolith_url: str = ""                     # kiểm quyền hồ sơ (B8) + phát lại phép chiếu khi dựng lại
     document_url: str = ""
+    approval_url: str = ""
+    payment_url: str = ""
     svc_client_id: str = "kg-rag"
     svc_client_secret: str = ""
     neo4j_uri: str = ""

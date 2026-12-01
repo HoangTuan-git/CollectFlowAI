@@ -39,7 +39,12 @@ def SessionT(engine_):
 
 @pytest.fixture()
 def db(SessionT):
+    from tests.fakes import APPROVAL, PAYMENT
+    APPROVAL.reset()
+    PAYMENT.reset()
     with SessionT() as s:
+        APPROVAL.bind(s)          # Rule Engine của bản giả approval chạy trên CHÍNH session test
+        PAYMENT.bind(s)
         yield s
 
 

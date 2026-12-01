@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routes import admin, agent, cases, internal, misc, payments, proposals
+from app.routes import admin, agent, cases, internal, misc
 from app.services.errors import ServiceError
 
 @asynccontextmanager
@@ -60,7 +60,7 @@ async def validation_handler(_: Request, exc: RequestValidationError):
 
 
 app.include_router(agent.router, prefix="/api")  # đăng ký TRƯỚC cases.router: thay route investigate 501 cũ
-for r in (admin.router, cases.router, proposals.router, payments.router, misc.router, internal.router):
+for r in (admin.router, cases.router, misc.router, internal.router):   # D15 M3: /proposals*, /payment* ở service riêng
     app.include_router(r, prefix="/api")
 
 

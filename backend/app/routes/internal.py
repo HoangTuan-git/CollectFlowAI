@@ -69,6 +69,7 @@ def resolve(body: ResolveIn, _p: Principal = Depends(require_service_scope("mono
     owners = (owners_case(db, case.id) if case else owners_contract(db, contract.id) if contract
               else owners_customer(db, customer.id) if customer else [])
     return {"case_id": case.id if case else None, "case_code": case.code if case else None,
+            "invoice_id": case.invoice_id if case else None, "case_status": case.status if case else None,
             "contract_id": contract.id if contract else None, "contract_code": contract.code if contract else None,
             "customer_id": customer.id if customer else None, "customer_code": customer.code if customer else None,
             "owners": owners}
@@ -79,10 +80,83 @@ def scope(user_id: str, _p: Principal = Depends(require_service_scope("monolith:
     rows = db.execute(select(DebtCase.code, Contract.code, Customer.code)
                       .join(Invoice, Invoice.id == DebtCase.invoice_id).join(Contract, Contract.id == Invoice.contract_id)
                       .join(Customer, Customer.id == Contract.customer_id).where(DebtCase.owner_id == user_id)).all()
-    return {"case_codes": sorted({r[0] for r in rows}), "contract_codes": sorted({r[1] for r in rows}),
+    ids = sorted(db.scalars(select(DebtCase.id).where(DebtCase.owner_id == user_id)))
+    return {"case_ids": ids, "case_codes": sorted({r[0] for r in rows}), "contract_codes": sorted({r[1] for r in rows}),
             "customer_codes": sorted({r[2] for r in rows})}
 
 
 @router.get("/graph/export")
 def graph_export(_p: Principal = Depends(require_service_scope("monolith:graph")), db: Session = Depends(get_db)):
     return {"projections": graph.export(db)}
+
+
+# ---------- D15 M3: Rule Engine (B3) + hồ sơ + sổ công nợ cho approval-service / payment-service
+class CheckActionIn(BaseModel):
+    invoice_id: str
+    action: str
+    amount: int | None = None
+
+
+class CheckApprovalIn(CheckActionIn):
+    approver_role: str
+    approver_limit: int
+
+
+class AdvanceIn(BaseModel):
+    target: str
+    actor_id: str
+    actor_role: str
+
+
+@router.post("/rules/check-action")
+def rules_check_action(body: CheckActionIn, _p: Principal = Depends(require_service_scope("rules:check")),
+                       db: Session = Depends(get_db)):
+    from app.services import rules_api
+    return rules_api.check_action(db, body.invoice_id, body.action, body.amount)
+
+
+@router.post("/rules/check-approval")
+def rules_check_approval(body: CheckApprovalIn, _p: Principal = Depends(require_service_scope("rules:check")),
+                         db: Session = Depends(get_db)):
+    from app.services import rules_api
+    return rules_api.check_approval(db, body.invoice_id, body.action, body.amount, body.approver_role, body.approver_limit)
+
+
+@router.post("/cases/{case_id}/advance")
+def case_advance(case_id: str, body: AdvanceIn, _p: Principal = Depends(require_service_scope("cases:write")),
+                 db: Session = Depends(get_db)):
+    """Đề xuất thu được duyệt ⇒ PROPOSED; request phát hành ⇒ IN_PAYMENT (đi qua INVESTIGATING nếu cần). Audit theo người làm."""
+    from app.services.cases import advance_case
+    case = db.get(DebtCase, case_id)
+    if case is None:
+        from app.services.errors import NotFound
+        raise NotFound("Không tìm thấy hồ sơ.")
+    if body.target not in ("PROPOSED", "IN_PAYMENT"):
+        raise Invalid("target chỉ nhận PROPOSED hoặc IN_PAYMENT.")
+    advance_case(db, _acting_user(db, body.actor_id, body.actor_role), case, body.target)
+    db.commit()
+    return {"status": case.status}
+
+
+class SettledIn(BaseModel):
+    request_id: str | None = None
+    invoice_id: str
+    case_id: str | None = None
+    provider: str = "momo_mock"
+    provider_ref: str
+    amount: int | None = None
+    verified_at: str | None = None
+
+
+@router.post("/payments/record")
+def payments_record(body: SettledIn, _p: Principal = Depends(require_service_scope("ledger:payments:write")),
+                    db: Session = Depends(get_db)):
+    from app.services import ledger_payments
+    return ledger_payments.record_settled(db, body.model_dump())
+
+
+@router.post("/payments/failed")
+def payments_failed(body: SettledIn, _p: Principal = Depends(require_service_scope("ledger:payments:write")),
+                    db: Session = Depends(get_db)):
+    from app.services import ledger_payments
+    return ledger_payments.request_failed(db, body.model_dump())
