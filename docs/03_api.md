@@ -14,6 +14,7 @@ Mọi route đều yêu cầu JWT, kể cả `/internal/*`.
 | 🔲 | POST | `/api/auth/login` | công khai | trả JWT (`sub`, `role`, `approval_limit`) |
 | 🔲 | GET/POST/PATCH | `/api/admin/users` | admin | UC01; Staff gọi ⇒ 403 + audit |
 | 🔲 | POST | `/api/admin/imports` | admin | UC02, CSV; trả lỗi theo dòng; không ghi đè Payment đã xác minh |
+| ✅ | POST | `/api/admin/cases/open-overdue?dry_run=` | admin | UC06 (M25): mở hồ sơ `HS-` cho hoá đơn quá hạn còn nợ (Rule Engine); mặc định xem trước |
 | 🔲 | POST | `/api/admin/policies` | admin | UC03, tải lên + phiên bản; `approved` ⇒ phát sự kiện index |
 | 🔲 | GET | `/api/cases` | cả hai | lọc hạn/khách/trạng thái/người phụ trách/số tiền; Staff chỉ thấy hồ sơ được giao |
 | 🔲 | GET | `/api/cases/{id}` | cả hai | chi tiết + timeline + evidence + số dư tính từ Rule Engine |

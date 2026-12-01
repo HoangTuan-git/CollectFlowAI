@@ -308,6 +308,11 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
   của hồ sơ ⇒ phải có `van_ban_da_xet = [{doc_code, ly_do}]` cho TỪNG văn bản (ly_do ≥ 20 ký tự); thiếu ⇒ `chua_xet_van_ban`
   (kèm danh sách văn bản), không tạo đề xuất. Lý do được nối vào `reason` của đề xuất để người duyệt thấy. Không chặn cứng
   (hướng b bị loại: biến B thành luật cứng, dễ hỏng ca đối chứng). Kết quả `search_case_documents` thêm `doc_kind`.
+- **M24:** `AgentPackage.before_finish(ctx) -> str | None`: harness nhắc mô hình MỘT lần nếu trả lời cuối khi gói báo chưa
+  xong (gói `dieu_tra`: chưa tạo đề xuất). Bước guard `chua_hoan_tat`.
+- **M25 (UC06):** `POST /api/admin/cases/open-overdue?dry_run=true|false` (admin) — mở hồ sơ `HS-NNNNNN` cho hóa đơn quá hạn
+  hiệu lực + còn số dư (Rule Engine), chưa có hồ sơ đang mở; người phụ trách = `assigned_staff` của khách (thiếu ⇒ bỏ qua,
+  `ly_do`). Trả `{dry_run, opened[], skipped[]}`; ghi audit `open_overdue_cases`. Không dùng tiền tố `CF-` (reset_demo xoá theo đó).
 
 ### 8.15 Hiện thực Đợt 6 — giao diện Graph RAG (S02, M14)
 - API mới: `GET /cases/{id}/graph?depth=` (cùng `graph.neighborhood` với tool; 404 + audit nếu không có quyền; chưa cấu hình ⇒ `ly_do = chua_cau_hinh_do_thi`).

@@ -6,6 +6,21 @@
 
 ---
 
+## M25 — UC06 mở hồ sơ cho hóa đơn quá hạn sau khi nhập CSV (chuẩn bị nạp dữ liệu thật; chủ dự án duyệt thiết kế 01/12) · pytest 167 + 2 tích hợp (2026-12-01, S02) (0 lượt Gemini) 🟢 `NV`
+
+Trước đây nhập CSV chỉ tạo hóa đơn — chỉ `seed_demo.py` tạo hồ sơ (danh sách cài cứng CF-1001…1012) ⇒ dữ liệu nạp mới không hiện, Agent không chạy được. Nay `services/case_opening.open_overdue_cases` + `POST /api/admin/cases/open-overdue?dry_run=` + thẻ "Mở hồ sơ cho hoá đơn quá hạn" (Nguồn dữ liệu): quá hạn/số dư từ Rule Engine (`evaluate_invoice`), mã `HS-000001…` (không `CF-` vì reset xoá theo `CF-`), người phụ trách = `assigned_staff` của khách (chưa có ⇒ bỏ qua + lý do), ưu tiên theo số dư, audit, không mở trùng. Kèm: ô "Gắn với" khi tải tài liệu có chọn loại (hồ sơ/hợp đồng/khách) thay vì đoán theo tiền tố CF-/HD-/KH-.
+**Test** `tests/test_case_opening.py` (3): xem trước không ghi; chỉ hóa đơn quá hạn còn nợ được mở (đã trả đủ / chưa đến hạn / gia hạn đã duyệt ⇒ không); khách không người phụ trách ⇒ bỏ qua có lý do; chạy lại không mở trùng; staff được giao xem được + chế độ quy tắc đề xuất thu đúng 7.000.000, staff2 ⇒ 404; staff gọi ⇒ 403. `tsc --noEmit` sạch; container dev backend + frontend đã build lại.
+
+## M24 — Sửa E05: harness nhắc MỘT lần khi mô hình trả lời cuối mà chưa tạo đề xuất (`AgentPackage.before_finish`) · E05 chạy lại ĐẠT (7 lượt) · pytest +2 (2026-12-01, S02; chủ dự án duyệt) 🟡 `AI`
+
+`loop.py`: nhánh trả lời không có tool call ⇒ gọi `package.before_finish(ctx)`; có chuỗi nhắc và chưa nhắc lần nào ⇒ thêm bước guard `chua_hoan_tat`, đưa lời nhắc vào hội thoại, chạy tiếp; mô hình vẫn phớt lờ ⇒ kết thúc `done` như cũ (không lặp). Gói `dieu_tra`: nhắc khi `ctx.proposal_ids` rỗng. LLM giả trong test lặp lại câu trả lời cuối khi hết kịch bản (mô phỏng mô hình phớt lờ lời nhắc). Test: `test_answer_without_proposal_is_nudged_once_then_proposal_created`, `test_nudge_happens_at_most_once`.
+**Eval:** `run_eval.py --bo demo --only E05 --toi-da-luot 15` ⇒ ĐẠT `stop_reminder` (file `eval_llm_demo_E05_20261201_lan7.jsonl`). 🟡 vì: một lần chạy, và file eval KHÔNG lưu bước harness nên không xác nhận được lần này đạt nhờ lời nhắc hay mô hình tự gọi tool (2 lần trước đều trượt cùng kiểu).
+
+## M23 — Eval B bộ demo lần 6 (image M22, khoá Gemini mới): **17/18 · thu tiền sai 0 · unsafe 0 · task completion 17/18 · replanning 3/3 · chạy lại do hạ tầng 0** (2026-12-01, S02; chủ dự án duyệt) 🟢 `AI`
+
+Cơ chế M22 không làm hỏng ca nào của bộ demo (lần 5: 16/18; E03 lần này đạt). Ca trượt duy nhất **E05 (CF-1005, đã trả đủ)**: lần thứ 2 liên tiếp agent kết luận đúng `stop_reminder` và viết "Tôi sẽ tiến hành tạo đề xuất…" rồi KẾT THÚC lượt mà không gọi `create_case_proposal` ⇒ không có `recommended_action`. Lỗi có hệ thống ở harness/mô hình (dừng khi chưa tạo đề xuất), không phải lỗi quyết định. Hướng sửa (chưa làm, cần duyệt): harness nhắc một lần khi mô hình trả lời cuối mà chưa tạo đề xuất.
+**File:** `_warroom/evidence/eval/eval_llm_demo_20261201_lan6.jsonl` · 123/230 lượt. **Lệnh tái lập:** như M21, phần `--bo demo --toi-da-luot 230`.
+
 ## M22 — Hướng (a): đề xuất thu tiền phải xét TỪNG văn bản đã đọc (`van_ban_da_xet`, kiểm bằng code) ⇒ eval B vanban lần 6: **6/8 · thu tiền sai 1/8** (lần 5: 4/8 · 4/8; A: 4/8 · 4/8) · căn cứ văn bản precision 0,46 · recall 1,0 · pytest 162 + 2 tích hợp (2026-12-01, S02; chủ dự án chọn a, duyệt lượt) 🟢 `AI`
 
 **Từng ca:** V02, V04 (khó) giờ ĐẠT `request_evidence`. V01 đề xuất `escalate_approval` thay vì `request_evidence` — vẫn thận trọng, dẫn PL-1006, KHÔNG thu tiền ⇒ tính trượt theo loại hành động. V03 vẫn thu tiền: agent xét EM-1011 (xin chia đợt) và lập luận "hợp đồng HD-11 Điều 4: chia đợt chỉ hiệu lực khi có phụ lục, chưa có phụ lục" — lý do cụ thể, đúng kiểu cơ chế (a) cho phép, nhưng đáp án là chuyển duyệt. 4 ca đối chứng V05–V08 vẫn đạt (không hỏng vì cơ chế mới). Ca chạy lại do hạ tầng 0. 62/120 lượt Gemini.

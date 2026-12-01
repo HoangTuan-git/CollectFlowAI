@@ -120,6 +120,7 @@ def run_agent(package: AgentPackage, messages: list[dict], ctx: RunContext, llm:
     seen_calls: set[str] = set()
     started = time.perf_counter()
     da_viet_lai = False
+    da_nhac = False
 
     def emit(step: dict) -> None:
         steps.append(step)
@@ -167,6 +168,15 @@ def run_agent(package: AgentPackage, messages: list[dict], ctx: RunContext, llm:
                 if (turn.text or "").strip():
                     work.append({"role": "assistant", "content": turn.text})
                 work.append({"role": "user", "content": DEGENERATE_RETRY_HINT})
+                continue
+            hint = package.before_finish(ctx) if package.before_finish and not da_nhac else None
+            if hint:
+                da_nhac = True
+                emit({"type": "guard", "name": "chua_hoan_tat", "args": {}, "ok": False, "ms": 0,
+                      "error": "tra_loi_khi_chua_hoan_tat", "hanh_dong": "nhac_mot_lan"})
+                if (turn.text or "").strip():
+                    work.append({"role": "assistant", "content": turn.text})
+                work.append({"role": "user", "content": hint})
                 continue
             return finish(turn.text, "done")
 

@@ -3,7 +3,7 @@ import { api } from "@/api/client"
 import type { DocumentOut, ImportOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
 import { DocKindBadge } from "@/components/graph"
-import { DOC_KIND_LABEL, fmtDate } from "@/components/format"
+import { DOC_KIND_LABEL, fmtDate, vnd } from "@/components/format"
 
 const ENTITIES: Record<string, { label: string; cols: string }> = {
   customers: { label: "Khách hàng", cols: "code, name, contact_ref, assigned_staff_email" },
@@ -62,7 +62,46 @@ export default function DataSources() {
           )}
         </Card>
       )}
+      <OpenOverdueCases />
     </div>
+  )
+}
+
+interface OpenItem { invoice_no: string; customer_code: string; balance: number; overdue_days: number; priority: string; code?: string; ly_do?: string }
+interface OpenOut { dry_run: boolean; opened: OpenItem[]; skipped: OpenItem[] }
+
+// UC06 (M25): sau khi nhập CSV — mở hồ sơ HS- cho hoá đơn quá hạn còn nợ. Quá hạn/số dư do Rule Engine tính ở backend.
+function OpenOverdueCases() {
+  const [out, setOut] = useState<OpenOut | null>(null)
+  const act = useAction()
+  async function run(dry: boolean) {
+    const r = await act.run(() => api.post<OpenOut>(`/admin/cases/open-overdue?dry_run=${dry}`))
+    if (r) setOut(r)
+  }
+  return (
+    <Card title="Mở hồ sơ cho hoá đơn quá hạn">
+      <p className="text-sm text-slate-600">Sau khi nhập hoá đơn/giao dịch/thoả thuận: hệ thống dùng <b>Rule Engine</b> tìm hoá đơn đã quá hạn hiệu lực (đã tính gia hạn được duyệt) và còn số dư (chỉ trừ giao dịch SUCCESS đã xác minh), chưa có hồ sơ đang mở. Hồ sơ mới mang mã <span className="font-mono">HS-</span>, giao cho người phụ trách của khách hàng.</p>
+      <div className="mt-3 flex gap-2">
+        <Button variant="secondary" onClick={() => run(true)} disabled={act.busy}>Xem trước</Button>
+        <Button onClick={() => run(false)} disabled={act.busy || !out?.dry_run || out.opened.length === 0}>Mở {out?.dry_run ? out.opened.length : ""} hồ sơ</Button>
+      </div>
+      {act.error && <div className="mt-2"><Alert>{act.error}</Alert></div>}
+      {out && (
+        <div className="mt-3 space-y-3">
+          <Alert tone={out.opened.length ? "green" : "amber"}>{out.dry_run ? `Sẽ mở ${out.opened.length} hồ sơ` : `Đã mở ${out.opened.length} hồ sơ`}; bỏ qua {out.skipped.length}.</Alert>
+          {out.opened.length > 0 && (
+            <Table head={["Mã hồ sơ", "Hoá đơn", "Khách", "Số dư", "Quá hạn", "Ưu tiên"]}>
+              {out.opened.map((o) => <tr key={o.invoice_no}><Td className="font-mono">{o.code}</Td><Td className="font-mono">{o.invoice_no}</Td><Td>{o.customer_code}</Td><Td>{vnd(o.balance)}</Td><Td>{o.overdue_days} ngày</Td><Td>{o.priority}</Td></tr>)}
+            </Table>
+          )}
+          {out.skipped.length > 0 && (
+            <Table head={["Hoá đơn bị bỏ qua", "Khách", "Số dư", "Lý do"]}>
+              {out.skipped.map((o) => <tr key={o.invoice_no}><Td className="font-mono">{o.invoice_no}</Td><Td>{o.customer_code}</Td><Td>{vnd(o.balance)}</Td><Td>{o.ly_do}</Td></tr>)}
+            </Table>
+          )}
+        </div>
+      )}
+    </Card>
   )
 }
 
@@ -76,6 +115,7 @@ function DocumentsAdmin() {
   const [title, setTitle] = useState("")
   const [code, setCode] = useState("")
   const [link, setLink] = useState("")
+  const [linkType, setLinkType] = useState<"case" | "contract" | "customer">("contract")
   const [effFrom, setEffFrom] = useState("")
   const act = useAction()
 
@@ -86,9 +126,7 @@ function DocumentsAdmin() {
     f.append("file", file); f.append("kind", kind); f.append("title", title || file.name)
     if (code) f.append("code", code)
     const ref = link.trim()
-    if (ref.startsWith("CF-")) f.append("case", ref)
-    else if (ref.startsWith("HD-")) f.append("contract", ref)
-    else if (ref.startsWith("KH-")) f.append("customer", ref)
+    if (ref) f.append(linkType, ref)   // mã bất kỳ (CF-/HS- hồ sơ, mã hợp đồng, mã khách) — không đoán theo tiền tố
     if (effFrom) f.append("effective_from", effFrom)
     const r = await act.run(() => api.upload<DocumentOut>("/documents", f))
     if (r) { setFile(null); setTitle(""); setCode(""); docs.reload() }
@@ -107,7 +145,14 @@ function DocumentsAdmin() {
             {Object.entries(DOC_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
-        <Field label="Gắn với (CF-xxxx, HD-xx hoặc KH-xx)"><input className={inputCls} value={link} onChange={(e) => setLink(e.target.value)} placeholder="HD-06" /></Field>
+        <Field label="Gắn với">
+          <div className="flex gap-1">
+            <select className={`${inputCls} max-w-[120px]`} value={linkType} onChange={(e) => setLinkType(e.target.value as "case" | "contract" | "customer")}>
+              <option value="contract">Hợp đồng</option><option value="case">Hồ sơ</option><option value="customer">Khách hàng</option>
+            </select>
+            <input className={inputCls} value={link} onChange={(e) => setLink(e.target.value)} placeholder="HD-06 / HS-000001 / KH-06" />
+          </div>
+        </Field>
         <Field label="Tiêu đề"><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="Mã tài liệu (tuỳ chọn)"><input className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} placeholder="PL-1006" /></Field>
         <Field label="Hiệu lực từ (tuỳ chọn)"><input className={inputCls} type="date" value={effFrom} onChange={(e) => setEffFrom(e.target.value)} /></Field>

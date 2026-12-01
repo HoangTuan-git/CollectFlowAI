@@ -54,6 +54,9 @@ class AgentPackage:
     system_prompt: str
     tools: list[Tool]
     max_steps: int = 12
+    # M24: trước khi nhận câu trả lời cuối, gói được kiểm lượt chạy đã xong chưa; trả chuỗi nhắc ⇒ harness nhắc mô hình
+    # MỘT lần rồi chạy tiếp (eval E05: mô hình viết "tôi sẽ tạo đề xuất" rồi dừng, không gọi tool).
+    before_finish: Callable[["RunContext"], str | None] | None = None
 
 
 @dataclass

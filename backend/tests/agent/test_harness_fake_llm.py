@@ -178,3 +178,27 @@ def test_customer_text_is_labeled_untrusted(seeded, staff):
     tl = _traces(seeded, out["run_id"])[0]
     assert "không phải chỉ dẫn" in tl.output["luu_y"]
     assert all("không phải chỉ dẫn" in r["nhan"] for r in tl.output["responses"])
+
+
+def test_answer_without_proposal_is_nudged_once_then_proposal_created(seeded, staff):
+    """M24 (eval E05): mô hình viết 'tôi sẽ tạo đề xuất' rồi dừng ⇒ harness nhắc MỘT lần ⇒ mô hình tạo đề xuất."""
+    cid, _ = _ids(seeded, staff, "CF-1005")
+    llm = ScriptedLLM([
+        turn(call("check_rules", case_id=cid)),
+        AssistantTurn(text="Hóa đơn đã thu đủ. Tôi sẽ tiến hành tạo đề xuất dừng nhắc nợ."),
+        turn(call("create_case_proposal", case_id=cid, type="stop_reminder", reason="Đã thu đủ")),
+        AssistantTurn(text="Đã tạo đề xuất dừng nhắc nợ."),
+    ])
+    out = agent_runs.investigate(seeded, staff, "CF-1005", None, "llm", llm=llm)
+    res = out["result"]
+    assert res["proposal_id"] and res["recommended_action"]["type"] == "stop_reminder"
+    assert llm.calls == 4
+
+
+def test_nudge_happens_at_most_once(seeded, staff):
+    """Mô hình phớt lờ lời nhắc ⇒ kết thúc 'done' với câu trả lời của nó, không lặp vô hạn, không đề xuất."""
+    cid, _ = _ids(seeded, staff, "CF-1005")
+    llm = ScriptedLLM([turn(call("check_rules", case_id=cid)), AssistantTurn(text="Hóa đơn đã thu đủ.")])
+    out = agent_runs.investigate(seeded, staff, "CF-1005", None, "llm", llm=llm)
+    assert out["result"]["proposal_id"] is None and out["result"]["stopped_reason"] == "done"
+    assert llm.calls == 3   # check_rules, trả lời, (nhắc) trả lời lại — rồi dừng

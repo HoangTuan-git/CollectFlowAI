@@ -14,7 +14,14 @@ class ScriptedLLM:
 
     def chat(self, messages, tools, *, temperature=0.0):
         self.calls += 1
-        return self.turns.pop(0) if self.turns else AssistantTurn(text="Chưa đủ bằng chứng.")
+        if self.turns:
+            t = self.turns.pop(0)
+            self.last_text = t.text if not t.tool_calls else None
+            return t
+        # Hết kịch bản sau một câu trả lời cuối (vd harness nhắc "chưa tạo đề xuất", M24) ⇒ lặp lại câu đó, như mô
+        # hình phớt lờ lời nhắc
+        last = getattr(self, "last_text", None)
+        return AssistantTurn(text=last if last else "Chưa đủ bằng chứng.")
 
 
 def call(name, **args):

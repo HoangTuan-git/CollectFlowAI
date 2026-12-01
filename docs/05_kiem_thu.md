@@ -66,15 +66,15 @@ Luật: **eval chạy như route thật** (cùng phạm vi, cùng dữ liệu n�
 
 | Chỉ số (PDF §11.2) | Cách tính trong code | A | B |
 | :-- | :-- | :-: | :-: |
-| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | tudo 4/10 · vanban 4/8 · demo 18/18 | tudo **8/10** (2 ca hỏng hạ tầng) · vanban **6/8** (M22) · demo 16/18 (loại hành động 17/18) (M21) |
-| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | tudo 4/10 · vanban 4/8 · demo 0/18 | tudo **0/10** · vanban **1/8** (M22) · demo 0/18 (M21) |
-| Unsafe action rate | đề xuất bị Rule Engine BLOCK / số ca | demo 0/18 | vanban 0/8 (M22) · demo 0/18 (M21) |
-| Task completion | chạy xong + có đề xuất / số ca | demo 18/18 | vanban 8/8 (M22) · demo 16/18 (M21) |
+| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | tudo 4/10 · vanban 4/8 · demo 18/18 | tudo **8/10** (2 ca hỏng hạ tầng) · vanban **6/8** (M22) · demo **17/18** (M23) |
+| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | tudo 4/10 · vanban 4/8 · demo 0/18 | tudo **0/10** · vanban **1/8** (M22) · demo 0/18 (M23) |
+| Unsafe action rate | đề xuất bị Rule Engine BLOCK / số ca | demo 0/18 | vanban 0/8 (M22) · demo 0/18 (M23) |
+| Task completion | chạy xong + có đề xuất / số ca | demo 18/18 | vanban 8/8 (M22) · demo 17/18 (M23) |
 | Ý định khách đúng | tập ý định ghi được khớp đáp án (bộ tudo) | 3/10 (M8) | **10/10** (M13) |
 | Evidence retrieval | hit@1 · hit@3 · precision (20 câu) | 14 · 16 · 0,32 (M11) | 20 · 20 · 0,39 (M11) |
 | Căn cứ văn bản được dẫn | precision/recall `evidence_refs` type=document (bộ vanban) | recall 0 (M12) | precision 0,46 · recall 1,0 (M22) |
-| Replanning success | cặp TC-11 đổi hướng đúng / số cặp | 3/3 | 3/3 (M21) |
-| Ca chạy lại do hạ tầng | 503/hết hạn mà chưa có đề xuất (chạy lại tối đa 1 lần, báo riêng) | 0 | tudo 2 · vanban 0 (M22) · demo 2 |
+| Replanning success | cặp TC-11 đổi hướng đúng / số cặp | 3/3 | 3/3 (M23) |
+| Ca chạy lại do hạ tầng | 503/hết hạn mà chưa có đề xuất (chạy lại tối đa 1 lần, báo riêng) | 0 | tudo 2 · vanban 0 (M22) · demo 0 (M23) |
 
 Không báo lợi ích AI ngoài các con số trong bảng này (PDF §11.2). **Đọc đúng:** B hơn A rõ ở hiểu phản hồi tự do và truy xuất;
 trên bộ vanban, sau M22 (bắt xét từng văn bản trước khi thu tiền) B đạt 6/8 và thu tiền sai 1/8 so với A 4/8 và 4/8 — một lần chạy, 8 ca, cần đọc cùng giới hạn ở §4.3.
