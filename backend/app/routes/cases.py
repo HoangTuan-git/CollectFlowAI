@@ -38,16 +38,7 @@ def add_evidence(case_id: str, body: EvidenceIn, user: User = Depends(get_curren
     return case_service.add_evidence(db, user, case_id, body.ref_type, body.ref_id, body.source, body.note)
 
 
-@router.get("/cases/{case_id}/graph")
-def case_graph(case_id: str, depth: int = 2, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Knowledge Graph quanh hồ sơ (docs/07 §8.4) — cùng service với tool query_case_graph; phân quyền như mọi route."""
-    from app.services import graph
-
-    store = graph.get_store()
-    case_service.get_case_for(db, user, case_id)          # 404 + audit trước cả khi biết có đồ thị hay không
-    if store is None:
-        return {"nodes": [], "edges": [], "ly_do": "chua_cau_hinh_do_thi"}
-    return graph.neighborhood(db, user, case_id, store, depth=depth)
+# GET /cases/{id}/graph đã chuyển sang kg-rag-service (D15, docs/09 M2).
 
 
 @router.patch("/cases/{case_id}/status", response_model=CaseOut)

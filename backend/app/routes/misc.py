@@ -1,13 +1,11 @@
-from datetime import date
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas.api import AgentRunOut, AuditOut, DashboardOut, PolicySearchOut
+from app.schemas.api import AgentRunOut, AuditOut, DashboardOut
 from app.security import get_current_user, require_role
-from app.services import agent_runs, audit, dashboard, policies
+from app.services import agent_runs, audit, dashboard
 
 router = APIRouter(tags=["misc"])
 
@@ -28,6 +26,4 @@ def list_audit_logs(entity: str | None = None, action: str | None = None, limit:
     return audit.list_logs(db, user, entity, action, limit)
 
 
-@router.get("/policies/search", response_model=PolicySearchOut)
-def search_policies(q: str, as_of: date | None = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return policies.search(db, user, q, as_of)
+# /policies/search đã chuyển sang document-service (D15, docs/09 M2).

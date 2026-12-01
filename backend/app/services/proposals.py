@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_as_of
-from app.models import Approval, DebtCase, PolicyDocument, PolicyVersion, Proposal, User
+from app.models import Approval, DebtCase, Proposal, User
 from app.rules import engine
 from app.rules.transitions import InvalidTransition, assert_transition
 from app.services import audit, remote
@@ -82,14 +82,13 @@ def _can_decide(role: str, limit: int, p: Proposal) -> bool:
     return True
 
 
-def _policy_version_id(db: Session, p: Proposal) -> str | None:
+def _policy(p: Proposal) -> dict:
+    """B5: chính sách ĐANG HIỆU LỰC áp cho loại đề xuất — hỏi document-service (D15 M2) lúc duyệt.
+    document-service không trả lời ⇒ 503, KHÔNG duyệt thiếu căn cứ chính sách."""
     code = _POLICY_FOR_ACTION.get(p.type)
-    today = get_as_of()
-    return db.scalar(
-        select(PolicyVersion.id).join(PolicyDocument, PolicyDocument.id == PolicyVersion.document_id)
-        .where(PolicyDocument.code == code, PolicyVersion.status == "approved", PolicyVersion.effective_from <= today)
-        .where((PolicyVersion.effective_to.is_(None)) | (PolicyVersion.effective_to > today))
-        .order_by(PolicyVersion.effective_from.desc()).limit(1))
+    if not code:
+        return {}
+    return remote.document().effective(code, get_as_of()) or {}
 
 
 def approve(db: Session, user: User, proposal_id: str, note: str | None = None) -> Proposal:
@@ -105,10 +104,12 @@ def approve(db: Session, user: User, proposal_id: str, note: str | None = None) 
         if not _can_decide(role, limit, p):
             raise Forbidden(detail)
         raise Conflict(detail)
+    pol = _policy(p)                    # trước khi ghi: lỗi ⇒ không có bản ghi duyệt nửa vời
     p.status = "APPROVED"
     p.rule_result = rr.as_dict()
     db.add(Approval(proposal_id=p.id, decision="APPROVED", approver_id=user.id,
-                    policy_version_id=_policy_version_id(db, p), note=note))
+                    policy_version_id=pol.get("id"), policy_code=pol.get("code"), policy_version=pol.get("version"),
+                    note=note))
     audit.log(db, user, "approve", "proposal", p.id, before={"status": "PENDING_APPROVAL"},
               after={"status": "APPROVED", "rule_result": rr.as_dict()})
     if p.type == "collect_remaining":

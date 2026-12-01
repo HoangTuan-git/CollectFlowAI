@@ -76,7 +76,7 @@ services:
     image: caddy:2.8-alpine
     volumes:
       - ./gateway/Caddyfile.dev:/etc/caddy/Caddyfile:ro
-    depends_on: [backend, identity]
+    depends_on: [backend, identity, document, kg-rag]
     ports: ["8080:8080"]
 
   # ---- D15 M1: identity-service (UC01) — đăng nhập, JWT RS256 + JWKS, token dịch vụ. Khoá ký nằm ở volume identity_keys.
@@ -89,7 +89,10 @@ services:
       DATABASE_URL: postgresql+psycopg://identity_user:${IDENTITY_DB_PASSWORD:?thieu IDENTITY_DB_PASSWORD}@postgres:5432/identity_db
       REDIS_URL: redis://redis:6379/0
       JWT_EXPIRES_MIN: ${JWT_EXPIRES_MIN:-480}
+      # bí mật client dịch vụ (identity kiểm khi cấp token theo scope — danh mục scope ở identity_service/clients.py)
       SVC_SECRET_MONOLITH: ${SVC_SECRET_MONOLITH:?thieu SVC_SECRET_MONOLITH}
+      SVC_SECRET_DOCUMENT: ${SVC_SECRET_DOCUMENT:?thieu SVC_SECRET_DOCUMENT}
+      SVC_SECRET_KG_RAG: ${SVC_SECRET_KG_RAG:?thieu SVC_SECRET_KG_RAG}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       # chỉ dùng khi chạy scripts/import_from_monolith.py (chép người dùng cũ, giữ id; chỉ THÊM, không ghi đè)
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
@@ -118,6 +121,50 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 5s
       retries: 20
+  # ---- D15 M2: document-service (UC03) — chính sách + tài liệu nghiệp vụ. Liên kết/phạm vi hồ sơ hỏi monolith.
+  document:
+    build: { context: .., dockerfile: services/document/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://document_user:${DOCUMENT_DB_PASSWORD:?thieu DOCUMENT_DB_PASSWORD}@postgres:5432/document_db
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      MONOLITH_URL: http://backend:8000
+      KGRAG_URL: http://kg-rag:8000
+      SVC_CLIENT_SECRET: ${SVC_SECRET_DOCUMENT:?thieu SVC_SECRET_DOCUMENT}
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
+  # ---- D15 M2: kg-rag-service — Knowledge Graph (Neo4j, bản chiếu KHÔNG mang tiền) + đoạn văn + truy xuất neo đồ thị.
+  kg-rag:
+    build: { context: .., dockerfile: services/kg_rag/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      neo4j: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://kgrag_user:${KGRAG_DB_PASSWORD:?thieu KGRAG_DB_PASSWORD}@postgres:5432/kgrag_db
+      REDIS_URL: redis://redis:6379/0
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      LLM_GATEWAY_URL: http://llm-gateway:8000
+      MONOLITH_URL: http://backend:8000
+      DOCUMENT_URL: http://document:8000
+      SVC_CLIENT_SECRET: ${SVC_SECRET_KG_RAG:?thieu SVC_SECRET_KG_RAG}
+      NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
+      AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
   backend:
     build: { context: .., dockerfile: backend/Dockerfile }
     depends_on:
@@ -133,13 +180,13 @@ services:
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
       LLM_GATEWAY_URL: http://llm-gateway:8000
+      KGRAG_URL: http://kg-rag:8000
+      DOCUMENT_URL: http://document:8000
       SVC_CLIENT_SECRET: ${SVC_SECRET_MONOLITH}
       REDIS_URL: redis://redis:6379/0
       AGENT_MODE: ${AGENT_MODE:-rules}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-12}
-      NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
-      GRAPH_SYNC: ${GRAPH_SYNC:-off}
+      GRAPH_SYNC: ${GRAPH_SYNC:-on}          # D15 M2: chiếu thay đổi thành sự kiện graph.* cho kg-rag
     ports: ["8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]

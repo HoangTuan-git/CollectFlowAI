@@ -284,32 +284,7 @@ def test_csv_import_does_not_overwrite_verified_success_payment(client, db, admi
 
 
 # ---------- chính sách TC-12
-def test_policy_search_effective_dates_tc12(client, staff_h, admin_h):
-    ok = client.get("/api/policies/search", params={"q": "vượt hạn mức duyệt thu phần còn lại", "as_of": "2026-11-30"}, headers=staff_h).json()
-    assert 1 <= len(ok["results"]) <= 3 and ok["results"][0]["doc_code"] == "POL-01" and ok["results"][0]["version"] == "v1"
-    assert ok["results"][0]["section"] == "§2.1"
-    old = client.get("/api/policies/search", params={"q": "vượt hạn mức duyệt thu phần còn lại", "as_of": "2025-06-01"}, headers=staff_h).json()
-    assert old["results"] == [] and old["ly_do"] == "khong_co_dieu_khoan_hieu_luc"
-    # bản revoked v0 không bao giờ được trả về
-    assert all(h["version"] != "v0" for h in ok["results"])
-    # admin thu hồi v1 ⇒ hết điều khoản hiệu lực
-    docs = client.get("/api/admin/policies", headers=admin_h).json()
-    pol01 = next(d for d in docs if d["code"] == "POL-01")
-    v1 = next(v for v in pol01["versions"] if v["version"] == "v1")
-    assert client.post(f"/api/admin/policy-versions/{v1['id']}/revoke", headers=admin_h).json()["status"] == "revoked"
-    gone = client.get("/api/policies/search", params={"q": "vượt hạn mức duyệt thu phần còn lại", "as_of": "2026-11-30"}, headers=staff_h).json()
-    assert all(h["doc_code"] != "POL-01" for h in gone["results"])
-
-
-def test_policy_version_lifecycle(client, admin_h):
-    d = client.post("/api/admin/policies", headers=admin_h, json={"code": "POL-09", "title": "Thử"}).json()
-    v = client.post(f"/api/admin/policies/{d['id']}/versions", headers=admin_h,
-                    json={"version": "v1", "effective_from": "2026-01-01", "content": "§1.1 Quy định zebra"}).json()
-    assert v["status"] == "draft"
-    assert client.get("/api/policies/search", params={"q": "zebra"}, headers=admin_h).json()["results"] == []
-    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h).json()["status"] == "approved"
-    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h).status_code == 409
-    assert len(client.get("/api/policies/search", params={"q": "zebra"}, headers=admin_h).json()["results"]) == 1
+# test_policy_search_effective_dates_tc12, test_policy_version_lifecycle: CHUYỂN sang services/document/tests (D15 M2).
 
 
 # ---------- khác
@@ -326,10 +301,9 @@ def test_seed_is_idempotent(seeded, SessionT):
     with SessionT() as s:
         seed(s, DEMO_PW)
     with SessionT() as s:
-        from app.models import DebtCase, PolicyVersion, User
+        from app.models import DebtCase, User
         assert s.scalar(select(func.count()).select_from(DebtCase)) == 12
         assert s.scalar(select(func.count()).select_from(User)) == 3
-        assert s.scalar(select(func.count()).select_from(PolicyVersion)) == 4
 
 
 def test_openapi_has_response_schemas(client):
@@ -351,7 +325,9 @@ def test_admin_status_has_no_secrets(client, admin_h, staff_h, monkeypatch):
     from app.config import settings
     from tests.fakes import LLM
 
-    monkeypatch.setattr(settings, "neo4j_password", "")
+    from tests.fakes import KGRAG
+    monkeypatch.setattr(KGRAG, "status_value", {"graph": {"configured": False},
+                                                "embedding": {"active_chunks": 5, "pending": 5}})
     monkeypatch.setattr(settings, "svc_client_secret", "bi-mat-client-dich-vu-gia-lap")
     monkeypatch.setattr(LLM, "handler", lambda path, body: {"configured": True, "model": "m", "used_today": 0})
     assert client.get("/api/admin/status", headers=staff_h).status_code == 403

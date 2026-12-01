@@ -1,19 +1,18 @@
 """
-embedder.py — giao diện embedding cho Graph RAG: `dim`, `model`, `encode(texts, kind) -> list[vector L2]`.
-
-- `GeminiEmbedder`: che PII (Redactor của harness, một Redactor cho cả lô) rồi gọi `llm_gateway.embed`
-  ⇒ mọi lượt có log + ngân sách + giới hạn nhịp. Port ý tưởng từ NexisHire `longmem/embedder.py`.
-- `FakeEmbedder`: vector tất định từ túi từ (băm từ đã bỏ dấu vào `dim` ô) — dùng trong pytest, không gọi mạng;
-  hai văn bản chung nhiều từ thì gần nhau, đủ để kiểm luồng truy xuất.
+embedder.py (kg-rag, D15) — chuyển từ monolith app/rag/embedder.py. `GeminiEmbedder` che PII (Redactor của thư viện chung)
+rồi gọi llm-gateway `/v1/embed` ⇒ mọi lượt có log + ngân sách + giới hạn nhịp (B6). `FakeEmbedder`/`CachingEmbedder`
+giữ nguyên cho test và eval.
 """
 from __future__ import annotations
 
 import hashlib
 import re
 import unicodedata
-from typing import Any, Protocol
+from typing import Protocol
 
-from app.config import settings
+from collectflow_common.errors import ServiceError
+from kgrag_service import remote
+from kgrag_service.config import settings
 
 
 class Embedder(Protocol):
@@ -23,21 +22,36 @@ class Embedder(Protocol):
     def encode(self, texts: list[str], kind: str = "document") -> list[list[float]]: ...
 
 
+class BudgetExceeded(RuntimeError):
+    pass
+
+
 class GeminiEmbedder:
-    def __init__(self, db: Any, *, run_id: str | None = None, client: Any = None, redact_pii: bool = True) -> None:
-        self._db, self._run_id, self._client, self._redact = db, run_id, client, redact_pii
+    def __init__(self, *, run_id: str | None = None, max_calls: int | None = None, redact_pii: bool = True) -> None:
+        self._run_id, self._redact = run_id, redact_pii
+        self.max_calls = max_calls          # ngân sách lượt cho cả đời đối tượng (None = không giới hạn)
         self.dim = int(settings.gemini_embed_dim)
         self.model = settings.gemini_embed_model
 
     def encode(self, texts: list[str], kind: str = "document") -> list[list[float]]:
-        from app.services import llm_gateway
-
         if self._redact:
-            from app.agent.harness.redact import Redactor
+            from collectflow_common.redact import Redactor
 
             r = Redactor()
             texts = [r.mask_text(t) for t in texts]
-        return llm_gateway.embed(self._db, texts, kind, run_id=self._run_id, client=self._client)
+        if self.max_calls is not None and self.max_calls <= 0:
+            raise BudgetExceeded("Hết số lượt Gemini được phép.")
+        try:
+            out = remote.llm().embed(texts, kind, self._run_id, self.max_calls)
+        except ServiceError as e:
+            if self.max_calls is not None:
+                self.max_calls = max(0, self.max_calls - int((e.payload or {}).get("calls_used", 0)))
+            if (e.payload or {}).get("code") in ("budget", "daily_cap", "provider_daily_quota"):
+                raise BudgetExceeded(e.detail) from e
+            raise RuntimeError(e.detail) from e
+        if self.max_calls is not None:
+            self.max_calls = max(0, self.max_calls - int(out.get("calls_used", 1)))
+        return out["vectors"]
 
 
 def _words(text: str) -> list[str]:

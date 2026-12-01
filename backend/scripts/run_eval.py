@@ -92,22 +92,9 @@ def main() -> int:
                     # M9: mỗi ca bắt đầu với quỹ lượt/phút đầy (như nhân viên điều tra từng hồ sơ). Hạn 80 giây của
                     # một lượt chạy + cách route nạp dữ liệu giữ NGUYÊN ⇒ eval không lỏng hơn route.
                     llm_gateway.wait_idle()
+        # D15 M2: Knowledge Graph + đoạn văn nằm ở kg-rag-service của CỤM đang chạy; eval llm đầy đủ chạy qua api-gateway
+        # (docs/09 M5) — không còn dựng đồ thị trong bộ nhớ ở đây.
         before_run = None
-        if args.mode == "llm":
-            # Đợt 5: eval dựng đồ thị RIÊNG trong bộ nhớ từ DB tạm (cùng thuật toán với Neo4j — services/graph*.py),
-            # KHÔNG bao giờ đọc/ghi đồ thị demo trên Neo4j. Embedding cache theo nội dung (seed lại không embed lại).
-            from app.graph.store import InMemoryGraphStore
-            from app.rag.embedder import CachingEmbedder, GeminiEmbedder
-            from app.services import chunks, graph, graph_rag
-
-            mem = InMemoryGraphStore()
-            graph.set_store(mem)
-            emb = CachingEmbedder(GeminiEmbedder(db))
-            graph_rag.set_embedder(emb)
-
-            def before_run(db_, _user, _case) -> None:
-                chunks.embed_pending(db_, emb, batch=llm_gateway.EMBED_BATCH_MAX)
-                graph.rebuild(db_, mem)
         results = runner.run_all(cases, db=db, staff=staff, admin=admin, mode=args.mode, only=only, reset=reset,
                                  before_run=before_run, retry_infra=args.chay_lai_ha_tang if tach_ca else 0)
 

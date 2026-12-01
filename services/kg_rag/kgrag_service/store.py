@@ -1,8 +1,11 @@
 """
-store.py — kho đồ thị cho Graph RAG (docs/07 §8.3–8.4, D11–D13). Neo4j là BẢN CHIẾU từ Postgres.
+store.py (kg-rag-service, D15) — CHUYỂN NGUYÊN từ monolith app/graph/store.py; thêm `find_by_prop` (tra id theo mã để
+nối cạnh tham chiếu bằng MÃ giữa các service).
+
+Kho đồ thị cho Graph RAG (docs/07 §8.3–8.4, D11–D13). Neo4j là BẢN CHIẾU từ dữ liệu của các service.
 
 Interface tối thiểu (thao tác cơ bản, không nghiệp vụ). Mọi thuật toán (duyệt hàng xóm, lọc phạm vi, đối soát) viết MỘT lần
-ở `app/services/graph.py` trên các thao tác này ⇒ bản trong bộ nhớ (pytest) và bản Neo4j không thể lệch thuật toán
+ở `kgrag_service/graph.py` trên các thao tác này ⇒ bản trong bộ nhớ (pytest) và bản Neo4j không thể lệch thuật toán
 (bài học NexisHire: thứ gì có hai hiện thực thì sẽ lệch nhau âm thầm).
 
 - Nút khoá theo (label, id). `upsert_nodes` ghi đè thuộc tính (SET n = props + id).
@@ -28,6 +31,7 @@ class GraphStore(Protocol):
     def counts(self) -> dict[str, dict[str, int]]: ...
     def clear(self) -> None: ...
     def vector_search(self, vec: list[float], top_n: int) -> list[tuple[dict, float]]: ...
+    def find_by_prop(self, label: str, prop: str, value: str) -> list[str]: ...
 
 
 def _edge_key(e: dict) -> tuple:
@@ -48,6 +52,9 @@ class InMemoryGraphStore:
     def upsert_nodes(self, label: str, rows: list[dict]) -> None:
         for r in rows:
             self.nodes[(label, r["id"])] = dict(r)
+
+    def find_by_prop(self, label: str, prop: str, value: str) -> list[str]:
+        return sorted(nid for (lb, nid), n in self.nodes.items() if lb == label and n.get(prop) == value)
 
     def delete_node(self, label: str, node_id: str) -> None:
         self.nodes.pop((label, node_id), None)
@@ -137,6 +144,11 @@ class Neo4jGraphStore:
     def upsert_nodes(self, label: str, rows: list[dict]) -> None:
         if rows:
             self._run(f"UNWIND $rows AS r MERGE (n:{self._safe(label)} {{id: r.id}}) SET n = r", rows=rows)
+
+    def find_by_prop(self, label: str, prop: str, value: str) -> list[str]:
+        rows = self._run(f"MATCH (n:{self._safe(label)}) WHERE n[$prop] = $value RETURN n.id AS id ORDER BY id",
+                         prop=self._safe(prop), value=value)
+        return [r["id"] for r in rows]
 
     def delete_node(self, label: str, node_id: str) -> None:
         self._run(f"MATCH (n:{self._safe(label)} {{id: $id}}) DETACH DELETE n", id=node_id)

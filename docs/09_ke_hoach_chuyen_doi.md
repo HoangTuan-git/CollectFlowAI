@@ -115,6 +115,24 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - test cụm: tải → duyệt → tách đoạn → đồ thị có Chunk; dựng lại rồi kiểm tra cho kết quả KHỚP;
 - truy xuất với embedder giả trả đúng thứ tự như test hiện tại. Đo hit@k bằng Gemini để sang M7.
 
+### M2 — đã làm (02/12, M28) và chỗ lệch so với kế hoạch trên
+
+- **Cạnh giữa service tham chiếu bằng MÃ** (`to_code`: CF-/HD-/KH-/POL-…), kg-rag tra id trong kho (`find_by_prop`) — id
+  của monolith đổi sau mỗi lần seed lại, mã thì ổn định. document-service lưu liên kết bằng mã (+ id lúc tải).
+- **Dựng lại đồ thị = kéo ẢNH CHỤP** `GET /internal/graph/export` của monolith + document (đồng bộ, nút trước rồi cạnh),
+  không phát lại sự kiện — tránh lệch thứ tự khi sự kiện tới bất đồng bộ; `check` so đúng số nút + cạnh như trước.
+- Monolith KHÔNG còn Neo4j: worker chiếu thay đổi thành sự kiện `graph.*` (outbox, cùng giao dịch) → Redis → kg-rag.
+  Phản hồi khách phát `chunk.source_upserted`. Nút nguồn văn bản (tái) chiếu ⇒ kg-rag chiếu lại Chunk của nó (sự kiện lệch
+  thứ tự vẫn nối được HAS_CHUNK).
+- `owners` của tài liệu chụp lúc tải/duyệt (đổi người phụ trách hồ sơ sau đó không tự cập nhật — ghi nhận, xử lý ở M4).
+- Eval chế độ llm trong tiến trình không còn dựng đồ thị trong bộ nhớ ⇒ eval B đầy đủ chạy qua cụm ở M5/M7.
+  `scripts/eval_retrieval.py`, `embed_pending.py`, `rebuild_graph.py` của monolith đã bỏ (thay bằng API admin của kg-rag:
+  `/api/admin/graph/{rebuild,check,embed-pending}`); eval truy xuất làm lại ở M5.
+- Bảng `policy_documents/policy_versions/documents/chunks` cũ của monolith GIỮ (không còn ORM) để script chuyển dữ liệu đọc;
+  migration 0006 gỡ khoá ngoại của `documents` cũ. Xoá hẳn ở M4.
+- **Lỗi tìm ra nhờ cụm test:** khoá advisory cấp phiên trong worker đồ thị có thể bị giữ mãi (unlock chạy trên kết nối khác
+  của pool) ⇒ worker treo. Đã đổi sang `pg_advisory_xact_lock`. Lỗi tiềm ẩn từ trước D15, lộ ra khi nhiều luồng dùng pool.
+
 ## M3 — approval + payment (ước 3–4 ngày, rủi ro cao nhất)
 
 **approval-service** (UC09, UC10):

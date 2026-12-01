@@ -15,8 +15,7 @@ services:
   backend:
     ports: !reset []
     environment:
-      NEO4J_URI: ""
-      GRAPH_SYNC: "off"
+      GRAPH_SYNC: "on"
   frontend:
     ports: !reset []
 

@@ -1,0 +1,31 @@
+"""Cấu hình kg-rag-service (D15, docs/09 M2)."""
+from datetime import date
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(extra="ignore", case_sensitive=False)
+
+    database_url: str = "sqlite:///./kgrag_dev.db"
+    redis_url: str = ""
+    identity_url: str = ""
+    identity_jwks_url: str = ""
+    llm_gateway_url: str = ""                  # embedding đi qua llm-gateway (B6)
+    monolith_url: str = ""                     # kiểm quyền hồ sơ (B8) + phát lại phép chiếu khi dựng lại
+    document_url: str = ""
+    svc_client_id: str = "kg-rag"
+    svc_client_secret: str = ""
+    neo4j_uri: str = ""
+    neo4j_user: str = "neo4j"
+    neo4j_password: str = ""
+    gemini_embed_model: str = "gemini-embedding-001"
+    gemini_embed_dim: int = 768
+    as_of_date: date | None = None
+
+
+settings = Settings()
+
+
+def get_as_of() -> date:
+    return settings.as_of_date or date.today()

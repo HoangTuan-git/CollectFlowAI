@@ -34,7 +34,7 @@ echo; echo "${DIM}[2] Code${RST}"
 # 01/12 (S02, M25): 167 test xanh (+2 tích hợp Neo4j bị bỏ qua nếu không đặt biến). Chạy pytest mất ~25 s.
 if [ -x backend/.venv/Scripts/python ]; then
   T=$(cd backend && .venv/Scripts/python -m pytest -q 2>&1 | tail -1 | grep -oE "^[0-9]+ passed" | grep -oE "[0-9]+")
-  row "pytest backend (số test xanh)" "158" "${T:-0}"
+  row "pytest backend (số test xanh)" "127" "${T:-0}"
 else printf "  ${DIM}--  chưa có backend/.venv, bỏ qua pytest${RST}
 "; fi
 # 29/11: harness đã gỡ hết phụ thuộc NexisHire.

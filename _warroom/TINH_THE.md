@@ -25,7 +25,7 @@
 | P4 | demo online | 🟡 M15 cụm prod thử cục bộ đạt · chờ máy chủ/tên miền |
 | — | trạng thái hệ thống, tự rà mã | ✅ M16, M17 (156 test + 2 tích hợp) |
 
-**Bước kế tiếp:** (0) **D15 microservices đang chuyển đổi theo `docs/09`:** M0 ✅ (M26), M1 ✅ (M27; cụm dev CHƯA chuyển — bước ở docs/09) ⇒ tiếp M2 document + kg-rag. Đo Gemini dồn về M7. (1) chủ dự án đang tìm dữ liệu thật ⇒ đã có đường nạp đủ (CSV + mở hồ sơ HS-, M25); cần D15 chốt nguồn (công khai ẩn danh ⇒ A+B; dữ liệu doanh nghiệp ⇒ chỉ A) + gán nhãn mẫu để đánh giá. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
+**Bước kế tiếp:** (0) **D15 microservices đang chuyển đổi theo `docs/09`:** M0 ✅ (M26), M1 ✅ (M27), M2 ✅ (M28) — cụm dev CHƯA chuyển ⇒ tiếp M3 approval + payment. Đo Gemini dồn về M7. (1) chủ dự án đang tìm dữ liệu thật ⇒ đã có đường nạp đủ (CSV + mở hồ sơ HS-, M25); cần D15 chốt nguồn (công khai ẩn danh ⇒ A+B; dữ liệu doanh nghiệp ⇒ chỉ A) + gán nhãn mẫu để đánh giá. (2) Chủ dự án rà giao diện bằng trình duyệt. (3) Chủ dự án chốt máy chủ, tên miền, khoá Gemini riêng, tài khoản giám khảo ⇒ triển khai theo `docs/DEPLOY.md`.
 
 **Trạng thái máy:** Docker collectflow: postgres 5433, backend 8000 (GRAPH_SYNC=on), frontend 5173, neo4j 127.0.0.1:7474/7687; collectflow_db ở migration 0003, đã seed + embed 117 đoạn, đồ thị khớp. `infrastructure/.env` có GEMINI_API_KEY (chủ dự án dán) + NEO4J_PASSWORD + GRAPH_SYNC=on (Claude ghi thêm, KHÔNG đọc/in). Chủ dự án tự push.
 
@@ -46,6 +46,8 @@
 | Phiên khác / thành viên khác | nhận việc qua `handoffs/`, giữ tài nguyên qua `DANG_LAM.md` |
 
 ## 3. Nhật ký (mới nhất ở trên)
+
+- **02/12 (S02, tiếp 12):** M2 xong ⇒ M28: document + kg-rag, monolith phát sự kiện đồ thị; 200 test đơn vị, cụm 15/15 (Neo4j thật khớp). Sửa lỗi khoá advisory treo worker.
 
 - **02/12 (S02, tiếp 11):** M1 xong ⇒ M27: identity + llm-gateway, monolith kiểm RS256, users thành bản sao, hạn mức tươi; 197 test đơn vị, cụm 9/9.
 

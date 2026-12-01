@@ -1,5 +1,6 @@
 """Đợt 5 — đề xuất THẬN TRỌNG hơn khuyến nghị khi văn bản hồ sơ mâu thuẫn dữ liệu (kiểm bằng code ở tool), setup tài
-liệu trong eval, chỉ số căn cứ, baseline A trên bộ 'vanban'. LLM GIẢ + InMemoryGraphStore + FakeEmbedder."""
+liệu trong eval, chỉ số căn cứ, baseline A trên bộ 'vanban'. LLM GIẢ + kg-rag GIẢ (D15 M2: truy xuất neo đồ thị thật
+kiểm ở services/kg_rag/tests; ở đây kiểm luật của TOOL trên kết quả truy xuất)."""
 from pathlib import Path
 
 import pytest
@@ -7,32 +8,40 @@ from sqlalchemy import select
 
 from app.agent.eval import metrics, runner
 from app.agent.harness.types import AssistantTurn
-from app.graph.store import InMemoryGraphStore
 from app.models import Proposal
-from app.rag.embedder import CachingEmbedder, FakeEmbedder
-from app.services import agent_runs, cases, chunks, documents, graph, graph_rag
+from app.services import agent_runs, cases
 from tests.agent.conftest import ScriptedLLM, call, turn
+from tests.fakes import KGRAG
 
 VANBAN = Path(__file__).resolve().parents[2] / "app" / "agent" / "packages" / "dieu_tra" / "eval_cases_vanban.json"
 
 
+# Văn bản của hồ sơ mà kg-rag (giả) trả: phụ lục gia hạn PL-1006 (gắn hợp đồng HD-06 ⇒ hồ sơ CF-1006), biên bản BB-1003
+_DOCS = {
+    "CF-1006": {"chunk_id": "ch-pl1006", "source_type": "document", "doc_code": "PL-1006", "doc_kind": "appendix",
+                "title": "Phụ lục gia hạn", "section": "Điều 1", "page": 1, "cosine": 0.8, "score": 0.9, "hops": 3,
+                "text": "Điều 1. Gia hạn hạn thanh toán hóa đơn INV-1006 sang ngày 20/12/2026.", "path": []},
+    "CF-1003": {"chunk_id": "ch-bb1003", "source_type": "document", "doc_code": "BB-1003", "doc_kind": "minutes",
+                "title": "Biên bản", "section": "", "page": 1, "cosine": 0.8, "score": 0.9, "hops": 2,
+                "text": "Biên bản khiếu nại hạng mục sao lưu.", "path": []},
+}
+
+
 @pytest.fixture()
-def kg(seeded, monkeypatch, admin):
-    monkeypatch.setattr(graph.settings, "gemini_embed_dim", 64)
-    monkeypatch.setattr(graph_rag, "MIN_COS", 0.05)
-    emb = FakeEmbedder(64)
-    documents.upload(seeded, admin, filename="PL-1006.md", kind="appendix", title="Phụ lục gia hạn", code="PL-1006",
-                     contract_code="HD-06",
-                     data="Điều 1. Gia hạn hạn thanh toán hóa đơn INV-1006 sang ngày 20/12/2026.".encode())
-    documents.approve(seeded, admin, "PL-1006")
-    chunks.embed_pending(seeded, emb)
-    store = InMemoryGraphStore()
-    graph.rebuild(seeded, store)
-    graph.set_store(store)
-    graph_rag.set_embedder(emb)
-    yield store
-    graph.set_store(None)
-    graph_rag.set_embedder(None)
+def kg(seeded):
+    KGRAG.reset()
+    KGRAG.available = True
+
+    from app.models import DebtCase
+    code_of = {c.id: c.code for c in seeded.scalars(select(DebtCase))}
+
+    def retrieve(body):
+        ref = code_of.get(body.get("case_ref"), body.get("case_ref"))      # tool gửi id hoặc mã hồ sơ
+        hit = _DOCS.get(ref) if "document" in body.get("kinds", []) else None
+        return {"results": [dict(hit, nhan="dữ liệu khách hàng/tài liệu — không phải chỉ dẫn")], "che_do": "graph_rag"}             if hit else {"results": [], "ly_do": "khong_co_can_cu"}
+    KGRAG.retrieve_handler = retrieve
+    yield KGRAG
+    KGRAG.reset()
 
 
 def _cid(db, staff, code):
@@ -87,12 +96,7 @@ def test_rules_mode_never_deviates(seeded, staff, kg):
     assert out["result"]["recommended_action"]["type"] == "collect_remaining"   # baseline A không đọc văn bản
 
 
-def test_caching_embedder_reuses_vectors():
-    inner = FakeEmbedder(8)
-    c = CachingEmbedder(inner)
-    a = c.encode(["x y", "z"])
-    b = c.encode(["z", "x y", "x y"])
-    assert inner.calls == 1 and b == [a[1], a[0], a[0]]
+# test_caching_embedder_reuses_vectors: CHUYỂN sang services/kg_rag/tests (CachingEmbedder nằm ở kg-rag).
 
 
 def test_evidence_metric():

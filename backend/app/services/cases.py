@@ -9,7 +9,7 @@ from app.models import (Adjustment, Agreement, Approval, Contract, Customer, Cus
                         Evidence, Invoice, Payment, PaymentRequest, Proposal, User, utcnow)
 from app.rules import engine
 from app.rules.transitions import InvalidTransition, assert_transition, can_transition
-from app.services import audit, chunks
+from app.services import audit, rag_events
 from app.services.access import get_case_for
 from app.services.errors import Conflict, Invalid
 from app.services.snapshots import build_snapshot
@@ -105,7 +105,7 @@ def add_response(db: Session, user: User, ref: str, text: str, channel: str, cla
     r = CustomerResponse(case_id=c.id, text=text.strip(), channel=channel, claims_paid=claims_paid, received_at=utcnow())
     db.add(r)
     db.flush()
-    chunks.index_source(db, "response", r.id, r.text)   # Graph RAG §8.2: phản hồi khách cũng truy xuất được
+    rag_events.response_source(db, r)   # Graph RAG §8.2: kg-rag tách đoạn phản hồi (sự kiện, cùng giao dịch — D15 M2)
     audit.log(db, user, "add_response", "debt_case", c.id, after={"response_id": r.id, "claims_paid": claims_paid})
     db.commit()
     return r

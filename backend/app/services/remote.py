@@ -9,7 +9,7 @@ from collectflow_common.http import ServiceHttp
 
 from app.config import settings
 
-SCOPES = ["identity:users:read", "llm:generate", "llm:embed", "llm:usage"]
+SCOPES = ["identity:users:read", "llm:generate", "llm:embed", "llm:usage", "document:read", "document:write", "kgrag:read"]
 
 
 class IdentityApi(Protocol):
@@ -57,8 +57,56 @@ class HttpLlm:
         return self.h.as_service().get(path)
 
 
+class HttpKgrag:
+    """kg-rag: truy xuất neo đồ thị + hàng xóm hồ sơ gọi THAY NGƯỜI DÙNG (chuyển tiếp JWT — B8); trạng thái bằng token dịch vụ."""
+
+    def __init__(self):
+        self.h = ServiceHttp(settings.kgrag_url, "kg-rag", service_token=_token, timeout=60.0)
+
+    def retrieve(self, user_token: str, body: dict) -> dict:
+        return self.h.as_user(user_token).post("/api/rag/retrieve", body)
+
+    def case_graph(self, user_token: str, case_ref: str, depth: int = 2) -> dict:
+        return self.h.as_user(user_token).get(f"/api/cases/{case_ref}/graph", params={"depth": depth})
+
+    def status(self) -> dict:
+        return self.h.as_service().get("/api/internal/status")
+
+
+class HttpDocument:
+    """document-service: tìm chính sách từ khoá (baseline A + dự phòng), phiên bản hiệu lực (B5), tải tài liệu cho eval."""
+
+    def __init__(self):
+        self.h = ServiceHttp(settings.document_url, "document", service_token=_token, timeout=30.0)
+
+    def search(self, query: str, as_of=None) -> dict:
+        params = {"q": query}
+        if as_of:
+            params["as_of"] = str(as_of)
+        return self.h.as_service().get("/api/policies/search", params=params)
+
+    def effective(self, code: str, as_of=None) -> dict | None:
+        params = {"code": code}
+        if as_of:
+            params["as_of"] = str(as_of)
+        return self.h.as_service().get("/api/internal/policies/effective", params=params).get("policy")
+
+    def upload_as(self, user_id: str, role: str, *, filename: str, data: bytes, kind: str, title: str, code: str,
+                  case_ref: str | None = None, contract_code: str | None = None, approve: bool = True) -> dict:
+        """CHỈ cho eval/seed (scope document:write): tải tài liệu thay một người dùng — document-service vẫn áp đủ luật."""
+        form = {"as_user_id": user_id, "as_role": role, "kind": kind, "title": title, "code": code,
+                "approve": "true" if approve else "false"}
+        if case_ref:
+            form["case"] = case_ref
+        if contract_code:
+            form["contract"] = contract_code
+        return self.h.as_service().post("/api/internal/documents", None, files={"file": (filename, data)}, data=form)
+
+
 _identity: Any = None
 _llm: Any = None
+_kgrag: Any = None
+_document: Any = None
 
 
 def identity() -> IdentityApi:
@@ -73,6 +121,37 @@ def llm() -> LlmApi:
     if _llm is None:
         _llm = HttpLlm()
     return _llm
+
+
+def kgrag() -> HttpKgrag:
+    global _kgrag
+    if _kgrag is None:
+        _kgrag = HttpKgrag()
+    return _kgrag
+
+
+def document() -> HttpDocument:
+    global _document
+    if _document is None:
+        _document = HttpDocument()
+    return _document
+
+
+def kgrag_available() -> bool:
+    """Có Knowledge Graph để rà văn bản (M18 chỉ bắt rà khi có): đã cấu hình KGRAG_URL hoặc test đã cài bản giả."""
+    if _kgrag is not None:
+        return bool(getattr(_kgrag, "available", True))
+    return bool(settings.kgrag_url)
+
+
+def set_kgrag(impl: Any) -> None:
+    global _kgrag
+    _kgrag = impl
+
+
+def set_document(impl: Any) -> None:
+    global _document
+    _document = impl
 
 
 def set_identity(impl: Any) -> None:

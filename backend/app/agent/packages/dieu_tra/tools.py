@@ -15,7 +15,7 @@ from app.agent.harness.types import RunContext, Tool
 from app.rules import engine
 import logging
 
-from app.services import agreements, cases, graph, graph_rag, payments, policies
+from app.services import agreements, cases, payments, remote
 from app.services.errors import ServiceError
 
 logger = logging.getLogger(__name__)
@@ -79,17 +79,26 @@ def _as_of(args: dict) -> tuple[date | None, dict | None]:
         return None, {"error": "tham_so_sai", "chi_tiet": ["as_of phải có dạng YYYY-MM-DD"]}
 
 
+def _user_token() -> str:
+    """JWT của người dùng của request hiện tại (D15): gọi kg-rag THAY người dùng ⇒ kg-rag áp đúng phạm vi (B8)."""
+    from collectflow_common.context import user_token_var
+
+    return user_token_var.get() or ""
+
+
 def _graph_retrieve(ctx: RunContext, query: str, kinds: tuple[str, ...], as_of: date | None, k: int) -> dict | None:
-    """Graph RAG (§8.6) cho chế độ llm; None ⇒ không dùng được (chưa cấu hình Neo4j / lỗi kết nối) ⇒ bên gọi dự phòng."""
-    store = graph.get_store()
-    if store is None:
-        return None
+    """Graph RAG (§8.6, kg-rag-service) cho chế độ llm; None ⇒ không dùng được (chưa cấu hình đồ thị / kg-rag hỏng /
+    lỗi embedding) ⇒ bên gọi dự phòng từ khoá. Ngoài phạm vi hồ sơ (403/404) thì báo lỗi như cũ."""
+    body = {"query": query, "kinds": list(kinds), "case_ref": _case_ref(ctx), "k": k, "run_id": ctx.run_id,
+            "as_of": as_of.isoformat() if as_of else None}
     try:
-        return graph_rag.retrieve(ctx.db, ctx.user, query, store, case_ref=_case_ref(ctx), as_of=as_of, kinds=kinds,
-                                  k=k, run_id=ctx.run_id)
-    except ServiceError:
-        raise
-    except Exception as exc:  # noqa: BLE001 — Neo4j/embedding hỏng không được làm hỏng lượt điều tra
+        return remote.kgrag().retrieve(_user_token(), body)
+    except ServiceError as exc:
+        if exc.status_code in (403, 404):
+            raise
+        logger.warning("retrieve: Graph RAG không dùng được, dùng dự phòng: %s", exc.detail)
+        return None
+    except Exception as exc:  # noqa: BLE001 — kg-rag hỏng không được làm hỏng lượt điều tra
         logger.warning("retrieve: Graph RAG lỗi, dùng dự phòng: %s", exc)
         return None
 
@@ -102,7 +111,7 @@ def _retrieve_policy(args: dict, ctx: RunContext) -> dict:
         out = _graph_retrieve(ctx, args["query"], ("policy",), as_of, 3)
         if out is not None:
             return out
-    out = policies.search(ctx.db, ctx.user, args["query"], as_of)
+    out = remote.document().search(args["query"], as_of)   # document-service: tìm từ khoá (chính sách là public)
     out["che_do"] = "tu_khoa" if ctx.mode == "rules" else "tu_khoa_du_phong"
     return out
 
@@ -125,17 +134,17 @@ def _query_case_graph(args: dict, ctx: RunContext) -> dict:
     Không số tiền / trạng thái thanh toán (D13) — dùng inspect_payments/check_rules cho tiền."""
     if not _case_ok(ctx, args["case_id"]):
         return _ngoai_pham_vi("Hồ sơ " + args["case_id"])
-    store = graph.get_store()
-    if store is not None:
-        try:
-            out = graph.neighborhood(ctx.db, ctx.user, _case_ref(ctx), store, depth=int(args.get("depth") or 2))
-            if out.get("nodes"):
-                out["luu_y"] = "Đồ thị không chứa số tiền/trạng thái thanh toán; dùng inspect_payments và check_rules."
-                return out
-        except ServiceError:
+    try:
+        out = remote.kgrag().case_graph(_user_token(), _case_ref(ctx), int(args.get("depth") or 2))
+        if out.get("nodes"):
+            out["luu_y"] = "Đồ thị không chứa số tiền/trạng thái thanh toán; dùng inspect_payments và check_rules."
+            return out
+    except ServiceError as exc:
+        if exc.status_code in (403, 404):
             raise
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("query_case_graph: Neo4j lỗi, dùng KG-lite: %s", exc)
+        logger.warning("query_case_graph: kg-rag không dùng được, dùng KG-lite: %s", exc.detail)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("query_case_graph: kg-rag lỗi, dùng KG-lite: %s", exc)
     d = cases.get_case_detail(ctx.db, ctx.user, _case_ref(ctx))
     c, inv, con, cus = d["case"], d["invoice"], d["contract"], d["customer"]
     nodes = [
@@ -191,7 +200,7 @@ def _proposal_dict(p) -> dict:
 def _require_document_check(args: dict, ctx: RunContext) -> dict | None:
     """M18 (kiểm bằng CODE): trước khi đề xuất THU TIỀN, agent phải đã rà văn bản hồ sơ (search_case_documents) trong
     lượt này — eval V01: agent bỏ qua phụ lục gia hạn đã ký và đề xuất thu. Chỉ áp khi có Knowledge Graph."""
-    if args.get("type") != "collect_remaining" or graph.get_store() is None:
+    if args.get("type") != "collect_remaining" or not remote.kgrag_available():
         return None
     if any(t["tool"] == "search_case_documents" and t["ok"] for t in ctx.traces):
         return None

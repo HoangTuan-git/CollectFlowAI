@@ -49,10 +49,18 @@ def get_current_user(cred: HTTPAuthorizationCredentials | None = Depends(_bearer
         raise unauthorized
     user = db.get(User, p.id)
     if user is None:
-        user = User(id=p.id, email=p.email, full_name=p.full_name or p.email, role=p.role,
-                    approval_limit=p.approval_limit, active=True)
-        db.add(user)
-        db.commit()
+        from sqlalchemy.exc import IntegrityError
+
+        try:
+            user = User(id=p.id, email=p.email, full_name=p.full_name or p.email, role=p.role,
+                        approval_limit=p.approval_limit, active=True)
+            db.add(user)
+            db.commit()
+        except IntegrityError:      # bộ nhận sự kiện vừa chèn đúng người này (tranh chấp) ⇒ đọc lại bản đã có
+            db.rollback()
+            user = db.get(User, p.id)
+            if user is None:
+                raise unauthorized
     if not user.active:
         raise unauthorized
     return user
@@ -65,4 +73,21 @@ def require_role(*roles: str):
             audit.deny(db, user, "route", None, f"Vai trò {user.role} không được phép (cần: {', '.join(roles)}).")
             raise HTTPException(status_code=403, detail="Bạn không có quyền thực hiện thao tác này.")
         return user
+    return dep
+
+
+def require_service_scope(scope: str):
+    """Route `/internal/*`: CHỈ token dịch vụ (identity cấp) có `scope`."""
+    from collectflow_common.auth import Principal
+
+    def dep(cred: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Principal:
+        if cred is None:
+            raise HTTPException(status_code=401, detail="Thiếu token dịch vụ.")
+        try:
+            p = verifier().principal(cred.credentials)
+        except ServiceError:
+            raise HTTPException(status_code=401, detail="Token dịch vụ không hợp lệ.")
+        if not p.is_service or scope not in p.scopes:
+            raise HTTPException(status_code=403, detail=f"Cần token dịch vụ có scope '{scope}'.")
+        return p
     return dep

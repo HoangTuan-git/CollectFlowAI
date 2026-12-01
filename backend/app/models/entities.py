@@ -157,26 +157,6 @@ class Evidence(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-class PolicyDocument(Base):
-    __tablename__ = "policy_documents"
-    id: Mapped[str] = _pk()
-    code: Mapped[str] = mapped_column(String(20), unique=True)
-    title: Mapped[str] = mapped_column(String(255))
-    versions: Mapped[list["PolicyVersion"]] = relationship(back_populates="document", order_by="PolicyVersion.effective_from")
-
-
-class PolicyVersion(Base):
-    __tablename__ = "policy_versions"
-    id: Mapped[str] = _pk()
-    document_id: Mapped[str] = _fk("policy_documents.id")
-    version: Mapped[str] = mapped_column(String(20))
-    effective_from: Mapped[date] = mapped_column(Date)
-    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | approved | revoked
-    content: Mapped[str] = mapped_column(Text)
-    document: Mapped[PolicyDocument] = relationship(back_populates="versions")
-
-
 class Proposal(Base):
     __tablename__ = "proposals"
     id: Mapped[str] = _pk()
@@ -198,7 +178,10 @@ class Approval(Base):
     proposal_id: Mapped[str] = _fk("proposals.id")
     decision: Mapped[str] = mapped_column(String(20))  # APPROVED | REJECTED
     approver_id: Mapped[str] = _fk("users.id")
-    policy_version_id: Mapped[str | None] = _fk("policy_versions.id", True)
+    # D15 M2: phiên bản chính sách nằm ở document-service ⇒ chỉ lưu id (không khoá ngoại); B5 vẫn lưu id + phiên bản
+    policy_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    policy_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    policy_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -275,51 +258,6 @@ class LlmTaskLog(Base):
 
 
 # ---------- Graph RAG (docs/07 §8.2, D11–D13)
-class Document(Base):
-    """Văn bản nghiệp vụ (hợp đồng, phụ lục, biên bản, email, chứng từ). Nội dung là dữ liệu KHÔNG đáng tin.
-    Chỉ bản `approved` mới được tách đoạn/lập chỉ mục."""
-    __tablename__ = "documents"
-    id: Mapped[str] = _pk()
-    code: Mapped[str] = mapped_column(String(50), unique=True)
-    kind: Mapped[str] = mapped_column(String(20))  # contract_text | appendix | minutes | email | receipt | other
-    title: Mapped[str] = mapped_column(String(255))
-    customer_id: Mapped[str | None] = _fk("customers.id", True)
-    contract_id: Mapped[str | None] = _fk("contracts.id", True)
-    case_id: Mapped[str | None] = _fk("debt_cases.id", True)
-    filename: Mapped[str] = mapped_column(String(255))
-    mime: Mapped[str] = mapped_column(String(100))
-    size: Mapped[int] = mapped_column(Integer)
-    checksum: Mapped[str] = mapped_column(String(64), unique=True)  # sha256 của tệp gốc
-    content: Mapped[str] = mapped_column(Text)  # văn bản đã trích; trang cách nhau bằng \f
-    pages: Mapped[int] = mapped_column(Integer, default=1)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | approved | revoked
-    effective_from: Mapped[date | None] = mapped_column(Date, nullable=True)
-    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
-    uploaded_by: Mapped[str] = _fk("users.id")
-    approved_by: Mapped[str | None] = _fk("users.id", True)
-    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-
-
-class Chunk(Base):
-    """Đoạn văn bản để truy xuất. Embedding lưu cả ở đây ⇒ dựng lại Neo4j không tốn lượt Gemini."""
-    __tablename__ = "chunks"
-    __table_args__ = (Index("ix_chunks_source", "source_type", "source_id"),)
-    id: Mapped[str] = _pk()
-    source_type: Mapped[str] = mapped_column(String(20))  # policy_version | document | response
-    source_id: Mapped[str] = mapped_column(String(36))
-    ord: Mapped[int] = mapped_column(Integer)
-    section: Mapped[str] = mapped_column(String(100), default="")
-    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    text: Mapped[str] = mapped_column(Text)
-    char_start: Mapped[int] = mapped_column(Integer, default=0)
-    char_end: Mapped[int] = mapped_column(Integer, default=0)
-    mentions: Mapped[list] = mapped_column(JSON, default=list)  # mã INV-/HD-/CF-/provider_ref tìm thấy trong đoạn
-    embedding: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
-    embed_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    embed_dim: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class GraphOutbox(Base):
@@ -340,3 +278,9 @@ class GraphOutbox(Base):
 from collectflow_common.inbox import make_inbox_model  # noqa: E402
 
 Inbox = make_inbox_model(Base)
+
+
+# D15 (docs/09 M2): outbox sự kiện của monolith (graph.*, chunk.source_* của phản hồi khách) → Redis Streams
+from collectflow_common.outbox import make_outbox_model  # noqa: E402
+
+Outbox = make_outbox_model(Base)

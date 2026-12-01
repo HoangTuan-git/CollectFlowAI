@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Chunk, GraphOutbox, User
+from app.models import GraphOutbox, Outbox, User
 from app.services.access import require_admin
 
 
@@ -24,27 +24,27 @@ def status(db: Session, user: User) -> dict:
     last_sync = db.scalar(select(func.max(GraphOutbox.processed_at)))
     last_err = db.scalar(select(GraphOutbox.last_error).where(GraphOutbox.processed_at.is_(None),
                                                              GraphOutbox.last_error.is_not(None)).limit(1))
-    active = db.scalar(select(func.count()).select_from(Chunk).where(Chunk.active.is_(True))) or 0
-    pending_embed = db.scalar(select(func.count()).select_from(Chunk).where(
-        Chunk.active.is_(True), Chunk.embedding.is_(None))) or 0
-    graph_info: dict = {"configured": bool(settings.neo4j_uri and settings.neo4j_password),
-                        "sync_on": bool(settings.graph_sync),
-                        "pending_outbox": db.scalar(select(func.count()).select_from(GraphOutbox)
-                                                    .where(GraphOutbox.processed_at.is_(None))) or 0,
+    unpublished = db.scalar(select(func.count()).select_from(Outbox).where(Outbox.published_at.is_(None))) or 0
+    graph_info: dict = {"configured": False, "sync_on": bool(settings.graph_sync),
+                        "pending_outbox": (db.scalar(select(func.count()).select_from(GraphOutbox)
+                                                     .where(GraphOutbox.processed_at.is_(None))) or 0) + unpublished,
                         "last_synced_at": last_sync.isoformat() if last_sync else None,
                         "last_error": last_err}
-    if graph_info["configured"]:
-        from app.services import graph
+    embedding = {"active_chunks": 0, "pending": 0}
+    # D15 M2: đồ thị + chỉ mục nằm ở kg-rag-service; không với tới ⇒ báo rõ, không làm hỏng trang
+    from app.services import remote
 
-        try:
-            chk = graph.check(db, graph.get_store())
-            graph_info.update(matches_postgres=chk["ok"], nodes=sum(chk["actual"]["nodes"].values()),
-                              edges=sum(chk["actual"]["edges"].values()))
-        except Exception as exc:  # noqa: BLE001 — Neo4j không với tới không được làm hỏng trang trạng thái
-            graph_info.update(matches_postgres=None, unreachable=f"{type(exc).__name__}")
+    try:
+        kg = remote.kgrag().status()
+        graph_info.update({k: v for k, v in kg.get("graph", {}).items()})
+        if graph_info.get("configured") and "nodes" in graph_info:
+            graph_info.setdefault("matches_postgres", None)   # đối soát đầy đủ: POST /api/admin/graph/rebuild|check
+        embedding = kg.get("embedding", embedding)
+    except Exception as exc:  # noqa: BLE001
+        graph_info.update(matches_postgres=None, unreachable=type(exc).__name__)
     return {
         "agent_mode_default": settings.agent_mode,
         "llm": llm_info,
         "graph": graph_info,
-        "embedding": {"active_chunks": active, "pending": pending_embed},
+        "embedding": embedding,
     }

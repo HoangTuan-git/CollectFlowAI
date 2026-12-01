@@ -20,6 +20,20 @@
 		reverse_proxy identity:8000
 	}
 
+	# ---- M2: document-service (chính sách, tài liệu) + kg-rag (đồ thị hồ sơ) ----
+	@document path /api/documents /api/documents/* /api/admin/policies /api/admin/policies/* /api/admin/policy-versions/* /api/policies/search
+	handle @document {
+		reverse_proxy document:8000
+	}
+	@kgrag path_regexp ^/api/(cases/[^/]+/graph|admin/graph/.*)$
+	handle @kgrag {
+		reverse_proxy kg-rag:8000 {
+			transport http {
+				read_timeout 600s
+			}
+		}
+	}
+
 	# ---- mọi /api/* còn lại → monolith ----
 	handle /api/* {
 		reverse_proxy backend:8000 {

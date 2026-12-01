@@ -17,10 +17,9 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import (AgentRun, Chunk, Contract, Customer, CustomerResponse, DebtCase, Dispute, Document, Evidence,
-                        Invoice, Payment, PaymentRequest, PolicyDocument, PolicyVersion, Proposal, User)
+from app.models import (AgentRun, Contract, Customer, CustomerResponse, DebtCase, Dispute, Evidence, Invoice, Payment,
+                        PaymentRequest, Proposal, User)
 from app.models import Agreement as AgreementM
-from app.rag.chunking import find_mentions
 
 
 @dataclass
@@ -71,16 +70,6 @@ def owners_customer(db: Session, customer_id: str) -> list[str]:
 def owners_case(db: Session, case_id: str) -> list[str]:
     c = db.get(DebtCase, case_id)
     return [c.owner_id] if c else []
-
-
-def owners_document(db: Session, d: Document) -> list[str]:
-    if d.case_id:
-        return owners_case(db, d.case_id)
-    if d.contract_id:
-        return owners_contract(db, d.contract_id)
-    if d.customer_id:
-        return owners_customer(db, d.customer_id)
-    return []
 
 
 def _scope(owners: list[str], public: bool = False) -> dict:
@@ -160,103 +149,6 @@ def _evidence(db, o: Evidence):
                       [_edge("DebtCase", o.case_id, "SUPPORTED_BY", "Evidence", o.id, at=o.created_at)])
 
 
-def _document(db, o: Document):
-    node = _clean({"id": o.id, "code": o.code, "kind": o.kind, "title": o.title, "status": o.status,
-                   "effective_from": o.effective_from, "effective_to": o.effective_to,
-                   **_scope(owners_document(db, o))})
-    if o.case_id:
-        attach = _edge("Document", o.id, "ATTACHED_TO", "DebtCase", o.case_id, at=o.created_at)
-    elif o.contract_id:
-        attach = _edge("Document", o.id, "ATTACHED_TO", "Contract", o.contract_id, at=o.created_at)
-    else:
-        attach = _edge("Document", o.id, "ATTACHED_TO", "Customer", o.customer_id, at=o.created_at)
-    edges = [attach]
-    # Contract-GOVERNED_BY→PolicyDocument: nguồn = chính văn bản hợp đồng đã duyệt nhắc mã chính sách (provenance)
-    if o.kind == "contract_text" and o.contract_id and o.status == "approved":
-        codes = [m for m in find_mentions(o.content) if m.startswith("POL-")]
-        for pid in db.scalars(select(PolicyDocument.id).where(PolicyDocument.code.in_(codes))) if codes else []:
-            edges.append(_edge("Contract", o.contract_id, "GOVERNED_BY", "PolicyDocument", pid, via=o.code))
-    return Projection("Document", o.id, node, f"documents:{o.id}", edges)
-
-
-def _policy_document(db, o: PolicyDocument):
-    return Projection("PolicyDocument", o.id, {"id": o.id, "code": o.code, "title": o.title, **_scope([], True)},
-                      f"policy_documents:{o.id}")
-
-
-def _policy_version(db, o: PolicyVersion):
-    doc = db.get(PolicyDocument, o.document_id)
-    node = _clean({"id": o.id, "version": o.version, "status": o.status, "effective_from": o.effective_from,
-                   "effective_to": o.effective_to, "doc_code": doc.code if doc else None, **_scope([], True)})
-    edges = [_edge("PolicyDocument", o.document_id, "HAS_VERSION", "PolicyVersion", o.id,
-                   valid_from=o.effective_from, valid_to=o.effective_to)]
-    prev = db.scalar(select(PolicyVersion).where(PolicyVersion.document_id == o.document_id,
-                                                 PolicyVersion.effective_from < o.effective_from)
-                     .order_by(PolicyVersion.effective_from.desc()).limit(1))
-    if prev:
-        edges.append(_edge("PolicyVersion", o.id, "SUPERSEDES", "PolicyVersion", prev.id))
-    nxt = db.scalar(select(PolicyVersion.id).where(PolicyVersion.document_id == o.document_id,
-                                                   PolicyVersion.effective_from > o.effective_from)
-                    .order_by(PolicyVersion.effective_from).limit(1))
-    return Projection("PolicyVersion", o.id, node, f"policy_versions:{o.id}", edges,
-                      [("policy_versions", nxt)] if nxt else [])
-
-
-_SOURCE_LABEL = {"policy_version": "PolicyVersion", "document": "Document", "response": "CustomerResponse"}
-
-
-def _resolve_mentions(db: Session, codes: list[str]) -> list[tuple[str, str]]:
-    out: list[tuple[str, str]] = []
-    look = [("INV-", Invoice, Invoice.invoice_no, "Invoice"), ("HD-", Contract, Contract.code, "Contract"),
-            ("CF-", DebtCase, DebtCase.code, "DebtCase"), ("KH-", Customer, Customer.code, "Customer"),
-            ("POL-", PolicyDocument, PolicyDocument.code, "PolicyDocument")]
-    for prefix, model, col, label in look:
-        want = [c for c in codes if c.startswith(prefix)]
-        if want:
-            out += [(label, i) for i in db.scalars(select(model.id).where(col.in_(want)))]
-    refs = [c for c in codes if c.split("-", 1)[0] in ("BANK", "MOCK", "MOMO")]
-    if refs:
-        out += [("Payment", i) for i in db.scalars(select(Payment.id).where(Payment.provider_ref.in_(refs)))]
-        out += [("PaymentRequest", i) for i in db.scalars(select(PaymentRequest.id).where(PaymentRequest.provider_ref.in_(refs)))]
-    return out
-
-
-def chunk_scope(db: Session, c: Chunk) -> dict:
-    if c.source_type == "policy_version":
-        return _scope([], True)
-    if c.source_type == "document":
-        d = db.get(Document, c.source_id)
-        return _scope(owners_document(db, d) if d else [])
-    r = db.get(CustomerResponse, c.source_id)
-    return _scope(owners_case(db, r.case_id) if r else [])
-
-
-def chunk_validity(db: Session, c: Chunk) -> dict:
-    """Hiệu lực + mã/tiêu đề nguồn để truy xuất lọc theo as_of và trích dẫn không cần quay lại SQL."""
-    if c.source_type == "policy_version":
-        v = db.get(PolicyVersion, c.source_id)
-        doc = db.get(PolicyDocument, v.document_id) if v else None
-        return {"valid_from": _iso(v.effective_from) if v else None, "valid_to": _iso(v.effective_to) if v else None,
-                "doc_code": doc.code if doc else None, "title": doc.title if doc else None,
-                "version": v.version if v else None}
-    if c.source_type == "document":
-        d = db.get(Document, c.source_id)
-        return {"valid_from": _iso(d.effective_from) if d else None, "valid_to": _iso(d.effective_to) if d else None,
-                "doc_code": d.code if d else None, "title": d.title if d else None, "kind": d.kind if d else None}
-    return {"doc_code": None, "title": "Phản hồi của khách", "kind": "response"}
-
-
-def _chunk(db, o: Chunk, vector_dim: int | None = None):
-    emb = o.embedding if (o.embedding and vector_dim and len(o.embedding) == vector_dim) else None
-    node = _clean({"id": o.id, "source_type": o.source_type, "source_id": o.source_id, "ord": o.ord,
-                   "section": o.section, "page": o.page, "text": o.text, "active": o.active, "mentions": o.mentions,
-                   "embedding": emb, "embed_model": o.embed_model if emb else None,
-                   **chunk_validity(db, o), **chunk_scope(db, o)})
-    edges = [_edge(_SOURCE_LABEL[o.source_type], o.source_id, "HAS_CHUNK", "Chunk", o.id)]
-    edges += [_edge("Chunk", o.id, "MENTIONS", label, nid) for label, nid in _resolve_mentions(db, o.mentions or [])]
-    return Projection("Chunk", o.id, node, f"chunks:{o.id}", edges)
-
-
 def _agent_run(db, o: AgentRun):
     node = _clean({"id": o.id, "mode": o.mode, "status": o.status, "started_at": o.started_at,
                    **_scope(owners_case(db, o.case_id))})
@@ -277,6 +169,7 @@ def _user(db, o: User):
 
 
 # bảng → (model, nhãn, hàm chiếu). Thứ tự = thứ tự dựng lại (cha trước con ⇒ cạnh nối được ngay).
+# D15 M2: PolicyDocument/PolicyVersion/Document do document-service chiếu; Chunk do kg-rag chiếu.
 ENTITIES: dict[str, tuple[type, str, Callable]] = {
     "users": (User, "Staff", _user),
     "customers": (Customer, "Customer", _customer),
@@ -289,10 +182,6 @@ ENTITIES: dict[str, tuple[type, str, Callable]] = {
     "debt_cases": (DebtCase, "DebtCase", _case),
     "customer_responses": (CustomerResponse, "CustomerResponse", _response),
     "evidence": (Evidence, "Evidence", _evidence),
-    "policy_documents": (PolicyDocument, "PolicyDocument", _policy_document),
-    "policy_versions": (PolicyVersion, "PolicyVersion", _policy_version),
-    "documents": (Document, "Document", _document),
-    "chunks": (Chunk, "Chunk", _chunk),
     "agent_runs": (AgentRun, "AgentRun", _agent_run),
     "proposals": (Proposal, "Proposal", _proposal),
 }
@@ -305,6 +194,6 @@ def project(db: Session, table: str, entity_id: str, vector_dim: int | None = No
     obj = db.get(model, entity_id)
     if obj is None:
         return Projection(label, entity_id, None, f"{table}:{entity_id}")
-    p = fn(db, obj, vector_dim) if fn is _chunk else fn(db, obj)
+    p = fn(db, obj)
     p.edges = [e for e in p.edges if e]
     return p

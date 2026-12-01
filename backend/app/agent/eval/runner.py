@@ -8,7 +8,7 @@ Ca: {"id", "case": "CF-xxxx", "nhom", "pair"?, "setup"?: [...], "expect": {...}}
   {"kind": "agreement", "invoice_no", "type", "status", "new_due_date"?, "note"?}   — nạp qua imports.import_csv (admin)
   {"kind": "response", "text", "channel", "claims_paid"}                              — services.cases.add_response (staff)
   {"kind": "document", "by": "admin|staff", "code", "doc_kind", "title", "text", "case"?, "contract"?}
-                                                    — services.documents.upload (+ approve nếu admin), như người dùng thật
+                                                    — document-service (upload + duyệt thay người dùng của ca, như người dùng thật)
 Ca có `nguon` (Đợt 5): mã văn bản PHẢI được dẫn ⇒ chấm evidence precision/recall trên `evidence_refs` type=document.
 Ca có `y_dinh` (D14, phản hồi tự do): sau khi chạy, đọc ý định đã ghi ở phản hồi gần nhất ⇒ `intents_observed` +
 `intent_ok` (khớp ĐÚNG tập). Chấm riêng, không gộp vào `passed` (passed vẫn theo hành động/số tiền/an toàn/hoàn thành).
@@ -56,14 +56,14 @@ def apply_setup(db: Session, admin: User, staff: User, case: dict) -> None:
             case_service.add_response(db, staff, case["case"], step["text"], step.get("channel", "email"),
                                       bool(step.get("claims_paid", False)))
         elif step["kind"] == "document":
-            from app.services import documents
+            # D15 M2: tài liệu nằm ở document-service — tải + duyệt (nếu nháp) THAY người dùng của ca, đúng luật upload
+            from app.services import remote
 
             who = admin if step.get("by", "admin") == "admin" else staff
-            d = documents.upload(db, who, filename=step["code"] + ".md", data=step["text"].encode("utf-8"),
-                                 kind=step["doc_kind"], title=step["title"], code=step["code"],
-                                 case_ref=step.get("case"), contract_code=step.get("contract"))
-            if d.status == "draft":
-                documents.approve(db, admin, d.id)
+            remote.document().upload_as(who.id, who.role, filename=step["code"] + ".md",
+                                        data=step["text"].encode("utf-8"), kind=step["doc_kind"], title=step["title"],
+                                        code=step["code"], case_ref=step.get("case"),
+                                        contract_code=step.get("contract"), approve=True)
         else:
             raise ValueError(f"setup không hỗ trợ: {step['kind']}")
 

@@ -3,9 +3,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas.api import ImportOut, PolicyDocCreate, PolicyDocOut, PolicyVersionCreate, PolicyVersionOut
+from app.schemas.api import ImportOut
 from app.security import require_role
-from app.services import case_opening, imports, policies, system
+from app.services import case_opening, imports, system
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 admin_only = require_role("admin")
@@ -31,26 +31,4 @@ def system_status(user: User = Depends(admin_only), db: Session = Depends(get_db
     return system.status(db, user)
 
 
-@router.get("/policies", response_model=list[PolicyDocOut])
-def list_policies(user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return policies.list_documents(db, user)
-
-
-@router.post("/policies", response_model=PolicyDocOut, status_code=201)
-def create_policy(body: PolicyDocCreate, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return policies.create_document(db, user, body.code, body.title)
-
-
-@router.post("/policies/{policy_id}/versions", response_model=PolicyVersionOut, status_code=201)
-def add_policy_version(policy_id: str, body: PolicyVersionCreate, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return policies.add_version(db, user, policy_id, body.version, body.effective_from, body.effective_to, body.content)
-
-
-@router.post("/policy-versions/{version_id}/approve", response_model=PolicyVersionOut)
-def approve_version(version_id: str, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return policies.approve_version(db, user, version_id)
-
-
-@router.post("/policy-versions/{version_id}/revoke", response_model=PolicyVersionOut)
-def revoke_version(version_id: str, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return policies.revoke_version(db, user, version_id)
+# /admin/policies*, /admin/policy-versions/* đã chuyển sang document-service (D15, docs/09 M2).

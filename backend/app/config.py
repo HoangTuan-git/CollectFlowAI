@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     identity_url: str = ""                     # vd http://identity:8000
     identity_jwks_url: str = ""                # vd http://identity:8000/.well-known/jwks.json
     llm_gateway_url: str = ""                  # vd http://llm-gateway:8000 — lối ra DUY NHẤT tới Gemini (B6)
+    kgrag_url: str = ""                        # D15 M2: Knowledge Graph + truy xuất (kg-rag-service)
+    document_url: str = ""                     # D15 M2: chính sách + tài liệu (document-service)
     svc_client_id: str = "monolith"
     svc_client_secret: str = ""                # bí mật client dịch vụ (khớp SVC_SECRET_MONOLITH của identity)
     redis_url: str = ""                        # rỗng ⇒ không nhận sự kiện (test)
@@ -22,10 +24,7 @@ class Settings(BaseSettings):
     # (vector index Neo4j theo số này) — PHẢI khớp cấu hình của llm-gateway.
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_embed_dim: int = 768
-    # Knowledge Graph (D11–D13): Neo4j là bản chiếu; rỗng ⇒ không dùng đồ thị. GRAPH_SYNC=on bật worker nền.
-    neo4j_uri: str = ""
-    neo4j_user: str = "neo4j"
-    neo4j_password: str = ""
+    # D15 M2: Neo4j nằm ở kg-rag. GRAPH_SYNC=on ⇒ monolith chiếu thực thể của mình thành sự kiện graph.* (outbox → Redis).
     graph_sync: bool = False
     agent_mode: str = "rules"
     agent_max_steps: int = 12

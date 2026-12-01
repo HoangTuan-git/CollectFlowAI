@@ -10,8 +10,13 @@ import os
 
 CLIENTS: dict[str, tuple[str, ...]] = {
     # monolith (thu nhỏ dần qua docs/09; cuối M4 thành ledger)
-    "monolith": ("identity:users:read", "llm:generate", "llm:embed", "llm:usage"),
+    "monolith": ("identity:users:read", "llm:generate", "llm:embed", "llm:usage", "document:read", "kgrag:read",
+                 "document:write"),   # document:write CHỈ để eval nạp tài liệu của ca (thay người dùng của ca)
     "llm-gateway": ("identity:users:read",),
+    # M2: document-service tra liên kết/phạm vi hồ sơ ở monolith, đọc đoạn văn ở kg-rag
+    "document": ("monolith:refs", "kgrag:read"),
+    # M2: kg-rag embed qua llm-gateway, kiểm quyền hồ sơ + lấy ảnh chụp phép chiếu ở monolith/document
+    "kg-rag": ("llm:embed", "monolith:refs", "monolith:graph", "document:graph"),
 }
 
 
