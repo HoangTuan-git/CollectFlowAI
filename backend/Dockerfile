@@ -4,6 +4,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv/backend
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# D15: thư viện hạ tầng dùng chung (JWT RS256/JWKS, client HTTP, outbox/inbox, Redis Streams)
+COPY libs/collectflow_common /srv/libs/collectflow_common
+RUN pip install --no-cache-dir --no-deps /srv/libs/collectflow_common
 COPY backend/ /srv/backend/
 COPY data/ /srv/data/
 EXPOSE 8000

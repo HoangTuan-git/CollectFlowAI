@@ -25,10 +25,11 @@ def _fk(target: str, nullable: bool = False):
 
 
 class User(Base):
+    """BẢN SAO chỉ-đọc của người dùng (D15, docs/09 M1): nguồn đúng là identity-service; bản sao được cập nhật bằng sự kiện
+    `user.upserted` và từ claim của JWT đã kiểm chữ ký. KHÔNG có mật khẩu. Giữ để tra tên + khoá ngoại owner_id…"""
     __tablename__ = "users"
     id: Mapped[str] = _pk()
     email: Mapped[str] = mapped_column(String(255), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20))  # admin | finance_staff
     approval_limit: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -333,3 +334,9 @@ class GraphOutbox(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+# D15 (docs/09 M1): bảng inbox chống lặp cho sự kiện nhận từ service khác (collectflow_common.inbox)
+from collectflow_common.inbox import make_inbox_model  # noqa: E402
+
+Inbox = make_inbox_model(Base)

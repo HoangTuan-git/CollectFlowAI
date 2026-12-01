@@ -65,12 +65,15 @@ class ServiceHttp:
                 continue
             if r.status_code >= 400:
                 try:
-                    detail = r.json().get("detail") or r.text
+                    payload = r.json()
+                    detail = (payload.get("detail") if isinstance(payload, dict) else None) or r.text
                 except ValueError:
-                    detail = r.text
+                    payload, detail = None, r.text
                 if r.status_code >= 500:
                     detail = f"{self.name} lỗi ({r.status_code}): {detail}"
-                raise from_status(r.status_code, str(detail))
+                err = from_status(r.status_code, str(detail))
+                err.payload = payload if isinstance(payload, dict) else {}   # bên gọi đọc thêm trường (vd `code`)
+                raise err
             if r.status_code == 204 or not r.content:
                 return None
             return r.json()

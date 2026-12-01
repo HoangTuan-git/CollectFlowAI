@@ -1,4 +1,4 @@
-"""CollectFlow AI — FastAPI monolith."""
+"""CollectFlow AI — FastAPI monolith (D15: đang thu nhỏ dần, docs/09). Đăng nhập/LLM đã tách sang identity, llm-gateway."""
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routes import admin, agent, auth, cases, documents, misc, payments, proposals
+from app.routes import admin, agent, cases, documents, misc, payments, proposals
 from app.services.errors import ServiceError
 
 @asynccontextmanager
@@ -22,7 +22,19 @@ async def lifespan(_app: FastAPI):
         if store is not None:
             worker = graph.GraphWorker(SessionLocal, store)
             worker.start()
+    # D15 (docs/09 M1): nhận sự kiện của service đã tách (bản sao users, audit) khi có broker
+    consumer = None
+    if settings.redis_url:
+        from collectflow_common.broker import RedisStreamsBroker
+
+        from app.db import SessionLocal
+        from app.services import events
+
+        consumer = events.make_consumer(SessionLocal, RedisStreamsBroker(settings.redis_url))
+        consumer.start()
     yield
+    if consumer is not None:
+        consumer.stop()
     if worker is not None:
         worker.stop()
 
@@ -46,7 +58,7 @@ async def validation_handler(_: Request, exc: RequestValidationError):
 
 
 app.include_router(agent.router, prefix="/api")  # đăng ký TRƯỚC cases.router: thay route investigate 501 cũ
-for r in (auth.router, admin.router, cases.router, documents.router, proposals.router, payments.router, misc.router):
+for r in (admin.router, cases.router, documents.router, proposals.router, payments.router, misc.router):
     app.include_router(r, prefix="/api")
 
 

@@ -6,7 +6,7 @@ from app.config import get_as_of
 from app.models import Approval, DebtCase, PolicyDocument, PolicyVersion, Proposal, User
 from app.rules import engine
 from app.rules.transitions import InvalidTransition, assert_transition
-from app.services import audit
+from app.services import audit, remote
 from app.services.access import get_case_for
 from app.services.cases import advance_case
 from app.services.errors import Conflict, Forbidden, Invalid, NotFound
@@ -72,12 +72,12 @@ def submit(db: Session, user: User, proposal_id: str) -> Proposal:
     return p
 
 
-def _can_decide(user: User, p: Proposal) -> bool:
-    if user.role == "admin":
+def _can_decide(role: str, limit: int, p: Proposal) -> bool:
+    if role == "admin":
         return True
     if p.type == "escalate_approval":
         return False
-    if p.type == "collect_remaining" and (p.amount or 0) > user.approval_limit:
+    if p.type == "collect_remaining" and (p.amount or 0) > limit:
         return False
     return True
 
@@ -96,12 +96,13 @@ def approve(db: Session, user: User, proposal_id: str, note: str | None = None) 
     p, case = _load(db, user, proposal_id)
     _transition(p, "APPROVED")
     snap = build_snapshot(db, case.invoice_id)  # snapshot MỚI lúc duyệt
-    rr = engine.check_approval(snap, p.type, p.amount, user.role, user.approval_limit)
+    role, limit = remote.fresh_approver(user.id)   # vai trò + hạn mức TƯƠI từ identity (D15)
+    rr = engine.check_approval(snap, p.type, p.amount, role, limit)
     if rr.status == engine.BLOCK:
         audit.log(db, user, "approve_blocked", "proposal", p.id, after=rr.as_dict())
         db.commit()
         detail = "Không được duyệt: " + " ".join(rr.reasons)
-        if not _can_decide(user, p):
+        if not _can_decide(role, limit, p):
             raise Forbidden(detail)
         raise Conflict(detail)
     p.status = "APPROVED"
@@ -119,7 +120,7 @@ def approve(db: Session, user: User, proposal_id: str, note: str | None = None) 
 def reject(db: Session, user: User, proposal_id: str, note: str | None = None) -> Proposal:
     p, _case = _load(db, user, proposal_id)
     _transition(p, "REJECTED")
-    if not _can_decide(user, p):
+    if not _can_decide(*remote.fresh_approver(user.id), p):
         audit.deny_and_raise(db, user, "proposal", p.id, "Không đủ thẩm quyền từ chối đề xuất này (vai trò/hạn mức).")
     p.status = "REJECTED"
     db.add(Approval(proposal_id=p.id, decision="REJECTED", approver_id=user.id, note=note))

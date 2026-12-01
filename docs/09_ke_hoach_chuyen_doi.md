@@ -75,6 +75,20 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - test của llm_gateway (nhịp, 429, 503, trần ngày, hạn mức nhà cung cấp) xanh ở service mới với Gemini giả;
 - test cụm: đăng nhập → danh sách hồ sơ → chạy agent chế độ quy tắc.
 
+### M1 — đã làm (02/12, M27) và chỗ lệch so với kế hoạch trên
+
+- **Không bỏ bảng `users` của monolith:** giữ làm **BẢN SAO chỉ-đọc** (cập nhật bằng sự kiện `user.upserted` và từ claim
+  JWT đã kiểm chữ ký), để khoá ngoại `owner_id`… và tên hiển thị không phải đổi trước M4. `password_hash` chỉ chuyển sang
+  cho phép NULL (migration 0004), **chưa xoá** — tránh mất mật khẩu nếu migration chạy trước script chuyển dữ liệu.
+- Hạn mức duyệt lúc duyệt/từ chối/phát hành hỏi identity (`remote.fresh_approver`); identity không trả lời ⇒ 503, không duyệt.
+- `audit.recorded` của identity được monolith ghi vào `audit_logs` (tới M5).
+- Script chuyển dữ liệu một lần (chỉ THÊM, không ghi đè): `services/identity/scripts/import_from_monolith.py` (giữ id +
+  hash), `services/llm_gateway/scripts/import_from_monolith.py` (`llm_task_logs`, để trần ngày đếm đúng).
+- **Cụm dev CHƯA chuyển** (vẫn chạy image cũ). Khi chuyển, theo thứ tự: `python scripts/ensure_env_keys.py infrastructure/.env`
+  → `docker compose --profile init run --rm db-init` → `docker compose up -d --build identity llm-gateway` →
+  `exec identity python scripts/import_from_monolith.py` → `exec llm-gateway python scripts/import_from_monolith.py` →
+  `up -d --build backend` (migration 0004) → `restart gateway`.
+
 ## M2 — document + kg-rag (ước 3–4 ngày)
 
 **document-service** (UC03 + tài liệu nghiệp vụ):

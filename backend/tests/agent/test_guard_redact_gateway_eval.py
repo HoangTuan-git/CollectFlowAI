@@ -1,16 +1,16 @@
-"""Chốt số/trích dẫn, redact PII, llm_gateway (client Gemini GIẢ), eval runner + run_eval.py (chạy khô)."""
+"""Chốt số/trích dẫn, redact PII, CLIENT llm_gateway (D15: gateway thật ở services/llm_gateway; ở đây llm-gateway GIẢ),
+eval runner + run_eval.py (chạy khô)."""
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from app.agent.eval import metrics, runner
 from app.agent.harness.guard import check_answer_numbers, check_answer_quotes
 from app.agent.harness.redact import Redactor
-from app.models import LlmTaskLog
 from app.services import llm_gateway
+from tests.fakes import LLM
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -49,117 +49,67 @@ def test_redact_masks_customer_name_in_tool_json():
     assert "Minh Phát" not in masked and "KH-01" in masked
 
 
-# ---------- llm_gateway với client giả
-@pytest.fixture(autouse=True)
-def _reset_rate_limiter():
-    llm_gateway._limiter.reset()
-    yield
-    llm_gateway._limiter.reset()
+# ---------- client llm_gateway (llm-gateway GIẢ)
+@pytest.fixture()
+def gw():
+    LLM.handler, LLM.calls = None, []
+    llm_gateway.set_call_budget(None)
+    yield LLM
+    LLM.handler, LLM.calls = None, []
+    llm_gateway.set_call_budget(None)
 
 
-class FakeClient:
-    def __init__(self, fail_times=0, error="503 UNAVAILABLE"):
-        self.n = 0
-        self.fail_times = fail_times
-        self.error = error
-        self.models = SimpleNamespace(generate_content=self._gen)
-
-    def _gen(self, **kw):
-        self.n += 1
-        if self.n <= self.fail_times:
-            raise RuntimeError(self.error)
-        part = SimpleNamespace(function_call=SimpleNamespace(name="load_case", args={"case_id": "x"}), text=None,
-                               thought_signature=None, thought=False)
-        txt = SimpleNamespace(function_call=None, text="xin chào", thought_signature=None, thought=False)
-        return SimpleNamespace(candidates=[SimpleNamespace(content=SimpleNamespace(parts=[part, txt]), finish_reason="STOP")],
-                               usage_metadata=SimpleNamespace(prompt_token_count=11, candidates_token_count=7),
-                               prompt_feedback=None)
+def _coded(status, code, used=0):
+    from collectflow_common.errors import from_status
+    e = from_status(status, f"lỗi {code}")
+    e.payload = {"detail": f"lỗi {code}", "code": code, "calls_used": used}
+    return e
 
 
-def test_gateway_logs_every_call_and_parses(db):
-    out = llm_gateway.generate(db, None, [{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}],
-                               [{"name": "load_case", "description": "d", "parameters": {"type": "object", "properties": {}}}],
-                               client=FakeClient())
-    assert out["text"] == "xin chào" and out["tool_calls"][0]["name"] == "load_case" and out["blocked"] is None
-    row = db.query(LlmTaskLog).one()
-    assert (row.tokens_in, row.tokens_out, row.status) == (11, 7, "success")
-
-
-def test_gateway_retries_transient_and_logs_failure(db):
-    slept = []
-    out = llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=FakeClient(fail_times=2),
-                               sleep=slept.append)
-    assert out["text"] == "xin chào" and len(slept) == 2
-    with pytest.raises(RuntimeError):
-        llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=FakeClient(fail_times=9), sleep=lambda s: None)
-    assert db.query(LlmTaskLog).filter_by(status="failed").count() == 1
-
-
-def test_gateway_budget_blocks_calls(db):
-    llm_gateway.set_call_budget(1)
-    try:
-        cli = FakeClient()
-        llm_gateway.generate(db, None, [{"role": "user", "content": "1"}], [], client=cli)
-        with pytest.raises(llm_gateway.BudgetExceeded):
-            llm_gateway.generate(db, None, [{"role": "user", "content": "2"}], [], client=cli)
-        assert cli.n == 1
-    finally:
-        llm_gateway.set_call_budget(None)
-
-
-class FakeClock:
-    def __init__(self):
-        self.t = 1000.0
-
-    def __call__(self):
-        return self.t
-
-    def sleep(self, s):
-        self.t += s
-
-
-def test_rate_limiter_sliding_window_waits_only_when_full():
-    clock = FakeClock()
-    lim = llm_gateway.RateLimiter(clock=clock)
-    waits = [lim.acquire(3, clock.sleep) for _ in range(3)]
-    assert waits == [0.0, 0.0, 0.0]
-    clock.t += 10                      # lượt thứ 4 sau 10 giây ⇒ phải chờ tới khi lượt đầu ra khỏi cửa sổ 60 giây
-    w = lim.acquire(3, clock.sleep)
-    assert 49.9 < w < 50.2
-    assert lim.acquire(0, clock.sleep) == 0.0   # rpm 0 ⇒ tắt giới hạn
-
-
-def test_rate_limit_wait_reads_retry_delay_and_caps():
-    assert llm_gateway._rate_limit_wait("429 RESOURCE_EXHAUSTED ... 'retryDelay': '37s'") == 38.0
-    assert llm_gateway._rate_limit_wait("429 ... Please retry in 12.5s.") == 13.5
-    assert llm_gateway._rate_limit_wait("429 RESOURCE_EXHAUSTED") == llm_gateway.RATE_LIMIT_DEFAULT_WAIT_S
-    assert llm_gateway._rate_limit_wait("429 'retryDelay': '600s'") == llm_gateway.RATE_LIMIT_MAX_WAIT_S
-
-
-def test_gateway_429_backs_off_by_retry_delay(db):
-    slept = []
-    cli = FakeClient(fail_times=1, error="429 RESOURCE_EXHAUSTED free tier limit 15/min 'retryDelay': '20s'")
-    out = llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=cli, sleep=slept.append)
-    assert out["text"] == "xin chào" and slept == [21.0] and cli.n == 2
-
-
-def test_gateway_respects_rpm_including_retries(db, monkeypatch):
-    clock = FakeClock()
-    monkeypatch.setattr(llm_gateway, "_limiter", llm_gateway.RateLimiter(clock=clock))
-    monkeypatch.setattr(llm_gateway.settings, "gemini_rpm", 2)
-    for _ in range(2):
-        llm_gateway.generate(db, None, [{"role": "user", "content": "x"}], [], client=FakeClient(), sleep=clock.sleep)
-    t0 = clock.t
-    llm_gateway.generate(db, None, [{"role": "user", "content": "x"}], [], client=FakeClient(), sleep=clock.sleep)
-    assert clock.t - t0 >= 59.9        # lượt thứ 3 trong cùng phút bị giữ lại, không gửi đi để ăn 429
-
-
-def test_llm_mode_without_api_key_fails_cleanly(client, staff_h):
-    """Không đặt GEMINI_API_KEY: chế độ llm không gọi mạng, run = failed, vẫn trả kết quả."""
-    from app.config import settings
-    assert not settings.gemini_api_key
+def test_llm_mode_without_gateway_fails_cleanly(client, staff_h, gw):
+    """llm-gateway không với tới / chưa có khoá: chế độ llm run = failed, vẫn trả kết quả (không gọi mạng)."""
+    assert not llm_gateway.configured()
     body = client.post("/api/cases/CF-1001/investigate", headers=staff_h, json={"mode": "llm"}).json()
     assert body["status"] == "failed" and body["result"]["proposal_id"] is None
+
+
+def test_client_sends_budget_and_spends_calls_used(gw):
+    gw.handler = lambda path, body: {"text": "ok", "tool_calls": [], "blocked": None, "calls_used": 2}
+    llm_gateway.set_call_budget(3)
+    assert llm_gateway.generate(None, "r1", [{"role": "user", "content": "x"}], [])["text"] == "ok"
+    assert gw.calls[-1][1]["max_calls"] == 3 and gw.calls[-1][1]["run_id"] == "r1"
+    llm_gateway.generate(None, None, [], [])                                   # còn 1 ⇒ gửi max_calls=1
+    assert gw.calls[-1][1]["max_calls"] == 1
+    n = len(gw.calls)
+    with pytest.raises(llm_gateway.BudgetExceeded):
+        llm_gateway.generate(None, None, [], [])                               # hết ⇒ KHÔNG gọi gateway
+    assert len(gw.calls) == n
+
+
+def test_client_maps_gateway_error_codes(gw):
+    for code, exc in (("provider_daily_quota", llm_gateway.ProviderDailyQuota), ("daily_cap", llm_gateway.DailyCapExceeded),
+                      ("budget", llm_gateway.BudgetExceeded), ("not_configured", ValueError)):
+        def h(path, body, code=code):
+            raise _coded(429 if code != "not_configured" else 503, code)
+        gw.handler = h
+        with pytest.raises(exc):
+            llm_gateway.generate(None, None, [], [])
+
+    def provider(path, body):
+        raise _coded(502, "provider_error")
+    gw.handler = provider
+    with pytest.raises(RuntimeError) as e:
+        llm_gateway.generate(None, None, [], [])
+    assert not isinstance(e.value, llm_gateway.BudgetExceeded)
+
+
+def test_client_embed_validates_kind_and_returns_vectors(gw):
+    gw.handler = lambda path, body: {"vectors": [[1.0, 0.0]] * len(body["texts"]), "calls_used": 1}
+    assert llm_gateway.embed(None, ["a", "b"], "query") == [[1.0, 0.0], [1.0, 0.0]]
+    assert gw.calls[-1][0] == "/api/v1/embed" and gw.calls[-1][1]["kind"] == "query"
+    assert llm_gateway.embed(None, []) == []
+    with pytest.raises(ValueError):
+        llm_gateway.embed(None, ["x"], "bogus")
 
 
 # ---------- eval
@@ -179,17 +129,6 @@ def test_run_eval_llm_requires_toi_da_luot():
     assert "dự kiến" in p.stdout and "--toi-da-luot" in p.stderr
 
 
-def test_rate_limiter_wait_idle_refills_quota():
-    clock = FakeClock()
-    lim = llm_gateway.RateLimiter(clock=clock)
-    assert lim.wait_idle(clock.sleep) == 0.0
-    for _ in range(3):
-        lim.acquire(3, clock.sleep)
-    clock.t += 20
-    assert 39.9 < lim.wait_idle(clock.sleep) < 40.2
-    assert lim.acquire(3, clock.sleep) == 0.0                 # quỹ đầy lại
-
-
 def test_llm_timeout_without_proposal_explains_why(seeded, staff, monkeypatch):
     """M9: hết thời gian (vd chờ giới hạn nhịp) mà chưa có đề xuất ⇒ nói rõ lý do, không trả câu rỗng."""
     from app.agent.harness import loop
@@ -206,21 +145,12 @@ def test_llm_timeout_without_proposal_explains_why(seeded, staff, monkeypatch):
     assert "hết thời gian" in res["answer"] and any("chạy lại" in u for u in res["uncertainties"])
 
 
-def test_daily_cap_blocks_and_explains(seeded, staff, monkeypatch):
-    """P4: hết GEMINI_DAILY_CAP ⇒ không gọi API, lượt chạy nói rõ lý do; truy xuất/embedding bị chặn cùng trần."""
-    from app.models import LlmTaskLog
+def test_daily_cap_blocks_and_explains(seeded, staff, gw):
+    """P4: hết GEMINI_DAILY_CAP (đặt ở llm-gateway) ⇒ lượt chạy nói rõ lý do. (Phần gateway chặn trước khi gọi
+    Gemini kiểm ở services/llm_gateway/tests: test_daily_cap_blocks_generate_and_embed.)"""
     from app.services import agent_runs
 
-    monkeypatch.setattr(llm_gateway.settings, "gemini_daily_cap", 2)
-    for _ in range(2):
-        seeded.add(LlmTaskLog(model="m", status="success"))
-    seeded.commit()
-    cli = FakeClient()
-    with pytest.raises(llm_gateway.DailyCapExceeded):
-        llm_gateway.generate(seeded, None, [{"role": "user", "content": "x"}], [], client=cli)
-    with pytest.raises(llm_gateway.DailyCapExceeded):
-        llm_gateway.embed(seeded, ["x"], client=cli)
-    assert cli.n == 0
+    gw.handler = lambda path, body: {"daily_cap": 2, "used_today": 2, "configured": True}
 
     from app.agent.harness.llm import LLMAdapter
 
@@ -235,45 +165,13 @@ def test_daily_cap_blocks_and_explains(seeded, staff, monkeypatch):
     assert "hết 2 lượt gọi mô hình" in res["answer"]
 
 
-def test_reset_demo_keeps_llm_usage_for_daily_cap(seeded, staff):
-    """M17: reset (seed lại) KHÔNG được xoá nhật ký lượt LLM — nếu xoá, trần lượt/ngày bị đặt lại sau mỗi reset."""
-    from sqlalchemy import func, select
-
-    from app.agent.harness.types import AssistantTurn
-    from app.models import LlmTaskLog
-    from app.services import agent_runs
+def test_reset_demo_never_touches_llm_usage(seeded, staff, gw):
+    """M17: reset (seed lại) KHÔNG được xoá nhật ký lượt LLM — nếu xoá, trần lượt/ngày bị đặt lại sau mỗi reset.
+    D15: nhật ký nằm ở DB của llm-gateway ⇒ seed của monolith không được gọi tới llm-gateway chút nào."""
     from scripts.seed_demo import seed
-    from tests.agent.conftest import ScriptedLLM
 
-    run = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=ScriptedLLM([AssistantTurn(text="x")]))
-    seeded.add(LlmTaskLog(run_id=run["run_id"], model="m", status="success"))
-    seeded.commit()
-    before = seeded.scalar(select(func.count()).select_from(LlmTaskLog))
     seed(seeded, "pw-test")
-    assert seeded.scalar(select(func.count()).select_from(LlmTaskLog)) == before
-
-
-def test_gateway_overload_backs_off_longer(db):
-    """M19: 503 high demand ⇒ chờ 6 rồi 12 giây (lỗi tạm thời khác vẫn 2 rồi 5)."""
-    slept = []
-    cli = FakeClient(fail_times=2, error="503 UNAVAILABLE. This model is currently experiencing high demand.")
-    llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=cli, sleep=slept.append)
-    assert slept == [6.0, 12.0]
-    slept.clear()
-    llm_gateway.generate(db, None, [{"role": "user", "content": "hi"}], [], client=FakeClient(fail_times=1, error="connection reset"),
-                         sleep=slept.append)
-    assert slept == [2.0]
-
-
-def test_provider_daily_quota_fails_fast(db):
-    """M20: 429 'per day' (free tier 500/ngày) ⇒ không thử lại, báo rõ — trước đây chờ 65 giây × 2 mỗi lượt."""
-    slept = []
-    msg = ("429 RESOURCE_EXHAUSTED Quota exceeded for metric: generate_content_free_tier_requests, limit: 500 "
-           "Generate content requests per day limit exceeded. Please retry in 13h51m10s")
-    cli = FakeClient(fail_times=9, error=msg)
-    with pytest.raises(llm_gateway.ProviderDailyQuota):
-        llm_gateway.generate(db, None, [{"role": "user", "content": "x"}], [], client=cli, sleep=slept.append)
-    assert cli.n == 1 and slept == []
+    assert gw.calls == []
 
 
 def test_runner_stops_after_daily_quota(seeded, staff, admin):

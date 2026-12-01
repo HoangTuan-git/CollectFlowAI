@@ -9,10 +9,12 @@ services:
     ports: !reset []
   gateway:
     ports: !reset []
+  llm-gateway:
+    environment:
+      GEMINI_API_KEY: ""          # cụm test KHÔNG có khoá Gemini: 0 lượt
   backend:
     ports: !reset []
     environment:
-      GEMINI_API_KEY: ""
       NEO4J_URI: ""
       GRAPH_SYNC: "off"
   frontend:

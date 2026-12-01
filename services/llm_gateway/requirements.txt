@@ -1,0 +1,14 @@
+# Cài với: pip install -c ../constraints.txt -r requirements.txt  (phiên bản ghim chung ở services/constraints.txt)
+fastapi
+uvicorn[standard]
+sqlalchemy
+alembic
+psycopg[binary]
+pydantic
+pydantic-settings
+pyjwt[crypto]
+cryptography
+google-genai
+httpx
+redis
+pytest

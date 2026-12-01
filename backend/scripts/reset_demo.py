@@ -37,7 +37,7 @@ def main() -> int:
     with SessionLocal() as db:
         res = seed(db, password)
         print(f"Seed: {res['cases']} hồ sơ, {res['documents']} tài liệu, đoạn {res['chunks']}.")
-        if args.khong_embed or not settings.gemini_api_key:
+        if args.khong_embed or not llm_gateway.configured():
             print("Bỏ qua embed (không khoá API hoặc --khong-embed): Graph RAG dùng dự phòng từ khoá.")
         else:
             from app.rag.embedder import GeminiEmbedder

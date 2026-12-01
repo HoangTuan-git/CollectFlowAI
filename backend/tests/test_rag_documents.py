@@ -194,61 +194,6 @@ def test_embed_pending_only_active_and_idempotent(seeded):
     assert c.embed_model == "fake-bow" and c.embed_dim == 16 and abs(sum(x * x for x in c.embedding) - 1) < 1e-9
 
 
-class FakeEmbedClient:
-    def __init__(self, dim, fail=None):
-        self.dim, self.fail, self.calls = dim, fail, []
-        self.models = SimpleNamespace(embed_content=self._embed)
+# D15 (docs/09 M1): 3 test embed của gateway (lô, chuẩn hoá L2, số chiều, ngân sách, quỹ chuỗi/phút) đã CHUYỂN
+# sang services/llm_gateway/tests/test_gateway.py cùng mã gateway.
 
-    def _embed(self, model, contents, config):
-        self.calls.append((model, len(contents), config.task_type))
-        if self.fail:
-            raise RuntimeError(self.fail)
-        return SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0] + [0.0] * (self.dim - 2)) for _ in contents])
-
-
-@pytest.fixture()
-def _reset_limits():
-    llm_gateway._embed_limiter.reset()
-    yield
-    llm_gateway._embed_limiter.reset()
-    llm_gateway.set_call_budget(None)
-
-
-def test_gateway_embed_batches_normalizes_and_logs(db, monkeypatch, _reset_limits):
-    monkeypatch.setattr(llm_gateway.settings, "gemini_embed_dim", 8)
-    monkeypatch.setattr(llm_gateway.settings, "gemini_embed_rpm", 0)
-    cli = FakeEmbedClient(8)
-    vecs = llm_gateway.embed(db, [f"t{i}" for i in range(150)], "query", client=cli)
-    assert len(vecs) == 150 and vecs[0][:2] == [0.6, 0.8]          # chuẩn hoá L2
-    assert [(n, t) for _, n, t in cli.calls] == [(100, "RETRIEVAL_QUERY"), (50, "RETRIEVAL_QUERY")]
-    logs = db.scalars(select(LlmTaskLog)).all()
-    assert [(row.status, row.tokens_in) for row in logs] == [("success", 100), ("success", 50)]
-    with pytest.raises(ValueError):
-        llm_gateway.embed(db, ["x"], "bogus", client=cli)
-
-
-def test_gateway_embed_dim_mismatch_and_budget(db, monkeypatch, _reset_limits):
-    monkeypatch.setattr(llm_gateway.settings, "gemini_embed_dim", 8)
-    monkeypatch.setattr(llm_gateway.settings, "gemini_embed_rpm", 0)
-    with pytest.raises(ValueError, match="chiều"):
-        llm_gateway.embed(db, ["x"], client=FakeEmbedClient(4))
-    assert db.scalar(select(func.count()).select_from(LlmTaskLog).where(LlmTaskLog.status == "failed")) == 1
-    llm_gateway.set_call_budget(0)
-    with pytest.raises(llm_gateway.BudgetExceeded):
-        llm_gateway.embed(db, ["x"], client=FakeEmbedClient(8))
-
-
-def test_gateway_embed_rate_limit_counts_texts_not_calls(db, monkeypatch, _reset_limits):
-    """M7: gói miễn phí tính MỖI CHUỖI là một request ⇒ lô ≤ quỹ/phút và lô sau phải chờ cửa sổ 60 giây."""
-    t = {"now": 1000.0}
-    monkeypatch.setattr(llm_gateway, "_embed_limiter", llm_gateway.RateLimiter(clock=lambda: t["now"]))
-    monkeypatch.setattr(llm_gateway.settings, "gemini_embed_dim", 8)
-    monkeypatch.setattr(llm_gateway.settings, "gemini_embed_rpm", 40)
-    cli = FakeEmbedClient(8)
-
-    def sleep(s):
-        t["now"] += s
-
-    llm_gateway.embed(db, [f"t{i}" for i in range(100)], client=cli, sleep=sleep)
-    assert [n for _, n, _ in cli.calls] == [40, 40, 20]
-    assert 119.9 < t["now"] - 1000.0 < 121                       # lô 2 và 3 mỗi lô chờ ~60 giây

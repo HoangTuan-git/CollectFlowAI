@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import Approval, DebtCase, Invoice, Payment, PaymentRequest, Proposal, User, utcnow
 from app.rules import engine
 from app.rules.transitions import InvalidTransition, assert_transition
-from app.services import audit
+from app.services import audit, remote
 from app.services.access import get_case_for, get_invoice_for
 from app.services.cases import advance_case, set_case_status
 from app.services.errors import Conflict, Invalid, NotFound
@@ -41,10 +41,10 @@ def issue(db: Session, user: User, proposal_id: str) -> PaymentRequest:
     # Rule Engine gọi lại lúc phát hành, với đúng người đã duyệt
     approval = db.scalar(select(Approval).where(Approval.proposal_id == p.id, Approval.decision == "APPROVED")
                          .order_by(Approval.decided_at.desc()).limit(1))
-    approver = db.get(User, approval.approver_id) if approval else None
-    if approver is None:
+    if approval is None:
         raise Conflict("Đề xuất chưa có bản ghi phê duyệt.")
-    rr = engine.check_approval(build_snapshot(db, case.invoice_id), p.type, p.amount, approver.role, approver.approval_limit)
+    role, limit = remote.fresh_approver(approval.approver_id)   # vai trò + hạn mức TƯƠI của người đã duyệt (D15)
+    rr = engine.check_approval(build_snapshot(db, case.invoice_id), p.type, p.amount, role, limit)
     if rr.status == engine.BLOCK:
         audit.log(db, user, "issue_blocked", "payment_request", None, after={"proposal_id": p.id, **rr.as_dict()})
         db.commit()

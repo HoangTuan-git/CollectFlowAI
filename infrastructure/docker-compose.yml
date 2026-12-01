@@ -76,29 +76,75 @@ services:
     image: caddy:2.8-alpine
     volumes:
       - ./gateway/Caddyfile.dev:/etc/caddy/Caddyfile:ro
-    depends_on: [backend]
+    depends_on: [backend, identity]
     ports: ["8080:8080"]
 
+  # ---- D15 M1: identity-service (UC01) — đăng nhập, JWT RS256 + JWKS, token dịch vụ. Khoá ký nằm ở volume identity_keys.
+  identity:
+    build: { context: .., dockerfile: services/identity/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://identity_user:${IDENTITY_DB_PASSWORD:?thieu IDENTITY_DB_PASSWORD}@postgres:5432/identity_db
+      REDIS_URL: redis://redis:6379/0
+      JWT_EXPIRES_MIN: ${JWT_EXPIRES_MIN:-480}
+      SVC_SECRET_MONOLITH: ${SVC_SECRET_MONOLITH:?thieu SVC_SECRET_MONOLITH}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      # chỉ dùng khi chạy scripts/import_from_monolith.py (chép người dùng cũ, giữ id; chỉ THÊM, không ghi đè)
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    volumes:
+      - identity_keys:/keys
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
+  # ---- D15 M1: llm-gateway-service — NƠI DUY NHẤT giữ GEMINI_API_KEY (B6). Không định tuyến ra ngoài qua api-gateway.
+  llm-gateway:
+    build: { context: .., dockerfile: services/llm_gateway/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql+psycopg://llm_user:${LLM_DB_PASSWORD:?thieu LLM_DB_PASSWORD}@postgres:5432/llm_db
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_RPM: ${GEMINI_RPM:-15}
+      GEMINI_EMBED_RPM: ${GEMINI_EMBED_RPM:-90}
+      GEMINI_DAILY_CAP: ${GEMINI_DAILY_CAP:-0}
+      MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
   backend:
     build: { context: .., dockerfile: backend/Dockerfile }
     depends_on:
       postgres: { condition: service_healthy }
+      identity: { condition: service_healthy }
+      redis: { condition: service_healthy }
     environment:
       DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
-      JWT_SECRET: ${JWT_SECRET:?thieu JWT_SECRET}
-      JWT_EXPIRES_MIN: ${JWT_EXPIRES_MIN:-480}
       AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       CORS_ORIGINS: http://localhost:5173
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
-      GEMINI_RPM: ${GEMINI_RPM:-15}
+      # D15 M1: đăng nhập ở identity; LLM qua llm-gateway (monolith KHÔNG còn GEMINI_API_KEY)
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
+      LLM_GATEWAY_URL: http://llm-gateway:8000
+      SVC_CLIENT_SECRET: ${SVC_SECRET_MONOLITH}
+      REDIS_URL: redis://redis:6379/0
       AGENT_MODE: ${AGENT_MODE:-rules}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-12}
       NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
       GRAPH_SYNC: ${GRAPH_SYNC:-off}
     ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      retries: 20
 
   # Cần frontend/Dockerfile (H02 tạo). Bật bằng: docker compose --profile ui up -d --build frontend
   frontend:
@@ -112,4 +158,5 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  identity_keys:
   neo4j_data:

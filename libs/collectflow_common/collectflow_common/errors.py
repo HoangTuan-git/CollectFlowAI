@@ -12,6 +12,7 @@ class ServiceError(Exception):
     def __init__(self, detail: str):
         super().__init__(detail)
         self.detail = detail
+        self.payload: dict = {}
 
 
 class Unauthorized(ServiceError):

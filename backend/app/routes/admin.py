@@ -3,29 +3,15 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.schemas.api import (ImportOut, PolicyDocCreate, PolicyDocOut, PolicyVersionCreate, PolicyVersionOut,
-                             UserCreate, UserOut, UserUpdate)
+from app.schemas.api import ImportOut, PolicyDocCreate, PolicyDocOut, PolicyVersionCreate, PolicyVersionOut
 from app.security import require_role
-from app.services import auth as auth_service
 from app.services import case_opening, imports, policies, system
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 admin_only = require_role("admin")
 
 
-@router.get("/users", response_model=list[UserOut])
-def list_users(user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return auth_service.list_users(db, user)
-
-
-@router.post("/users", response_model=UserOut, status_code=201)
-def create_user(body: UserCreate, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return auth_service.create_user(db, user, body.email, body.password, body.full_name, body.role, body.approval_limit)
-
-
-@router.patch("/users/{user_id}", response_model=UserOut)
-def update_user(user_id: str, body: UserUpdate, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    return auth_service.update_user(db, user, user_id, **body.model_dump(exclude_unset=True))
+# /admin/users* đã chuyển sang identity-service (D15, docs/09 M1).
 
 
 @router.post("/imports/{entity}", response_model=ImportOut)

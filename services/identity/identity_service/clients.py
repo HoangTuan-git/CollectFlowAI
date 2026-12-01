@@ -1,0 +1,31 @@
+"""Danh mục client DỊCH VỤ và scope được phép (docs/08 §4.1). Danh mục nằm trong CODE để mọi lần mở quyền đều qua review;
+bí mật lấy từ biến môi trường `SVC_SECRET_<TÊN>` (thiếu ⇒ client đó không xin được token).
+
+Luật B1: KHÔNG client nào có scope ghi tiền ngoài payment (ghi giao dịch vào ledger) — agent không có.
+"""
+from __future__ import annotations
+
+import hmac
+import os
+
+CLIENTS: dict[str, tuple[str, ...]] = {
+    # monolith (thu nhỏ dần qua docs/09; cuối M4 thành ledger)
+    "monolith": ("identity:users:read", "llm:generate", "llm:embed", "llm:usage"),
+    "llm-gateway": ("identity:users:read",),
+}
+
+
+def _env_name(client_id: str) -> str:
+    return "SVC_SECRET_" + client_id.upper().replace("-", "_")
+
+
+def check(client_id: str, secret: str, requested: list[str]) -> list[str] | None:
+    """Trả danh sách scope được cấp, hoặc None nếu sai client/bí mật hoặc xin scope không được phép."""
+    allowed = CLIENTS.get(client_id)
+    expected = os.environ.get(_env_name(client_id), "")
+    if allowed is None or not expected or not hmac.compare_digest(expected, secret or ""):
+        return None
+    want = requested or list(allowed)
+    if any(s not in allowed for s in want):
+        return None
+    return want

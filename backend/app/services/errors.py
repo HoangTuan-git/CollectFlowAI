@@ -1,25 +1,6 @@
-"""Lỗi nghiệp vụ; main.py ánh xạ sang HTTP {"detail": "..."}."""
+"""Lỗi nghiệp vụ; main.py ánh xạ sang HTTP {"detail": "..."}.
 
-
-class ServiceError(Exception):
-    status_code = 400
-
-    def __init__(self, detail: str):
-        super().__init__(detail)
-        self.detail = detail
-
-
-class NotFound(ServiceError):
-    status_code = 404
-
-
-class Forbidden(ServiceError):
-    status_code = 403
-
-
-class Conflict(ServiceError):
-    status_code = 409
-
-
-class Invalid(ServiceError):
-    status_code = 422
+D15: dùng CHUNG lớp lỗi với `collectflow_common.errors` — lỗi từ service khác (qua client HTTP) và lỗi của monolith là
+một cây duy nhất, cùng một trình xử lý."""
+from collectflow_common.errors import (Conflict, Forbidden, Invalid, NotFound, ServiceError, Unauthorized,  # noqa: F401
+                                       Unavailable)

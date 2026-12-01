@@ -61,10 +61,10 @@ def main() -> int:
             print("DỪNG: chế độ llm tốn lượt Gemini — cần cờ --toi-da-luot N (N = trần số lượt được phép) và sự đồng ý của chủ dự án.",
                   file=sys.stderr)
             return 2
-        if not settings.gemini_api_key:
-            print("DỪNG: chưa đặt GEMINI_API_KEY.", file=sys.stderr)
-            return 2
         from app.services import llm_gateway
+        if not llm_gateway.configured():
+            print("DỪNG: llm-gateway chưa có khoá Gemini hoặc không với tới (D15: khoá chỉ nằm ở llm-gateway).", file=sys.stderr)
+            return 2
         llm_gateway.set_call_budget(args.toi_da_luot)
 
     from app.db import SessionLocal
@@ -91,7 +91,7 @@ def main() -> int:
                 if args.mode == "llm":
                     # M9: mỗi ca bắt đầu với quỹ lượt/phút đầy (như nhân viên điều tra từng hồ sơ). Hạn 80 giây của
                     # một lượt chạy + cách route nạp dữ liệu giữ NGUYÊN ⇒ eval không lỏng hơn route.
-                    llm_gateway._limiter.wait_idle()
+                    llm_gateway.wait_idle()
         before_run = None
         if args.mode == "llm":
             # Đợt 5: eval dựng đồ thị RIÊNG trong bộ nhớ từ DB tạm (cùng thuật toán với Neo4j — services/graph*.py),

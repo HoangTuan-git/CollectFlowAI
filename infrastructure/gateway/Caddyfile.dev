@@ -14,7 +14,13 @@
 	@noreqid not header X-Request-Id *
 	request_header @noreqid X-Request-Id {http.request.uuid}
 
-	# ---- M0: mọi /api/* còn lại → monolith ----
+	# ---- M1: identity-service (đăng nhập, người dùng). llm-gateway KHÔNG mở ra ngoài. ----
+	@identity path /api/auth/* /api/me /api/admin/users /api/admin/users/*
+	handle @identity {
+		reverse_proxy identity:8000
+	}
+
+	# ---- mọi /api/* còn lại → monolith ----
 	handle /api/* {
 		reverse_proxy backend:8000 {
 			transport http {

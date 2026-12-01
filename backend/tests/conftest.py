@@ -2,9 +2,10 @@ import os
 
 # Phải đặt TRƯỚC khi import app (settings đọc env lúc import). Mật khẩu dưới đây chỉ sống trong tiến trình test.
 os.environ["DATABASE_URL"] = "sqlite://"
-os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["AS_OF_DATE"] = "2026-11-30"
-os.environ["JWT_SECRET"] = "test-secret-khong-dung-that"
+os.environ["IDENTITY_JWKS_URL"] = ""
+os.environ["LLM_GATEWAY_URL"] = ""
+os.environ["REDIS_URL"] = ""
 DEMO_PW = "demo-test-pw"
 os.environ["DEMO_PASSWORD"] = DEMO_PW
 
@@ -18,6 +19,9 @@ import app.models  # noqa: E402,F401
 from app.db import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from scripts.seed_demo import seed  # noqa: E402
+from tests.fakes import identity_token, install_fakes  # noqa: E402
+
+install_fakes()   # D15: identity + llm-gateway GIẢ (không mạng); token RS256 ký bằng khoá test
 
 
 @pytest.fixture()
@@ -60,9 +64,8 @@ def client(SessionT, seeded):
 
 
 def login(client, email: str) -> dict:
-    r = client.post("/api/auth/login", json={"email": email, "password": DEMO_PW})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    """D15: đăng nhập nằm ở identity-service; test ký token RS256 như identity (khoá test, cùng claim)."""
+    return {"Authorization": f"Bearer {identity_token(email)}"}
 
 
 @pytest.fixture()

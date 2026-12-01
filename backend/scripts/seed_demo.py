@@ -19,7 +19,6 @@ from app.models import (Adjustment, Agreement, Approval, Chunk, Contract, Custom
                         DebtCase, Dispute, Document, Evidence, Invoice, LlmTaskLog, Payment, PaymentRequest,
                         PolicyDocument, PolicyVersion, Proposal, ToolTrace, AgentRun, User)
 from app.rules import engine  # noqa: E402
-from app.security import hash_password  # noqa: E402
 from app.graph.outbox import mark_rebuild  # noqa: E402
 from app.services import chunks, documents, imports  # noqa: E402
 
@@ -116,15 +115,27 @@ def delete_demo(db: Session) -> None:
 
 
 def _upsert_users(db: Session, password: str) -> dict[str, User]:
+    """D15 (docs/09 M1): tài khoản + mật khẩu demo nằm ở identity-service (seed bằng services/identity/scripts/seed_demo.py).
+    Ở đây chỉ cập nhật BẢN SAO theo đúng id identity trả về; `password` không còn dùng (giữ chữ ký cũ)."""
+    from app.services import remote
+
+    got = {u["email"]: u for u in remote.identity().users_by_email([e for e, *_ in USERS])}
+    missing = [e for e, *_ in USERS if e not in got]
+    if missing:
+        raise RuntimeError(f"identity-service chưa có tài khoản demo {missing} — chạy seed của identity trước.")
     out = {}
-    for email, name, role, limit in USERS:
-        u = db.scalar(select(User).where(User.email == email))
+    for email, *_ in USERS:
+        src = got[email]
+        u = db.get(User, src["id"])
         if u is None:
-            u = User(email=email, password_hash=hash_password(password), full_name=name, role=role,
-                     approval_limit=limit, active=True)
+            stale = db.scalar(select(User).where(User.email == email))
+            if stale is not None:          # bản sao cũ mang id khác (dữ liệu trước D15) — identity là nguồn đúng
+                raise RuntimeError(f"Bản sao users có {email} với id khác identity — chép người dùng sang identity "
+                                   "bằng services/identity/scripts/import_from_monolith.py (giữ id) rồi seed lại.")
+            u = User(id=src["id"], email=email)
             db.add(u)
-        else:
-            u.password_hash, u.full_name, u.role, u.approval_limit, u.active = hash_password(password), name, role, limit, True
+        u.full_name, u.role, u.approval_limit, u.active = (src["full_name"], src["role"], int(src["approval_limit"]),
+                                                          bool(src["active"]))
         out[email] = u
     db.flush()
     return out

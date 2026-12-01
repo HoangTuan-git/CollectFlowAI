@@ -1,34 +1,40 @@
-"""bcrypt + JWT (HS256) + dependency get_current_user / require_role."""
-from datetime import datetime, timedelta, timezone
+"""Xác thực của monolith (D15, docs/09 M1): KHÔNG còn đăng nhập/ký token — identity-service ký JWT RS256, monolith tự kiểm
+chữ ký qua JWKS (`collectflow_common.auth.JwtVerifier`), rồi trả bản ghi `users` BẢN SAO (identity phát `user.upserted`).
 
-import bcrypt
-import jwt
+Bản sao chưa có người này (sự kiện chưa tới) ⇒ tạo tạm từ claim của token đã kiểm chữ ký, để khoá ngoại owner_id… vẫn hợp lệ;
+sự kiện tới sau sẽ ghi đè. Người dùng bị khoá (active = false trong bản sao) ⇒ 401.
+"""
+from functools import lru_cache
+
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
+
+from collectflow_common.auth import JwtVerifier
+from collectflow_common.errors import ServiceError
 
 from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.services import audit
 
-_bearer = HTTPBearer(auto_error=False, description="JWT lấy từ POST /api/auth/login")
+_bearer = HTTPBearer(auto_error=False, description="JWT lấy từ POST /api/auth/login (identity-service)")
+_override: JwtVerifier | None = None
 
 
-def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=settings.bcrypt_rounds)).decode("ascii")
+@lru_cache(maxsize=1)
+def _jwks_verifier() -> JwtVerifier:
+    return JwtVerifier(settings.identity_jwks_url or None)
 
 
-def verify_password(password: str, password_hash: str) -> bool:
-    try:
-        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("ascii"))
-    except ValueError:
-        return False
+def verifier() -> JwtVerifier:
+    return _override or _jwks_verifier()
 
 
-def create_access_token(user: User) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expires_min)
-    return jwt.encode({"sub": user.id, "role": user.role, "exp": exp}, settings.jwt_secret, algorithm="HS256")
+def set_verifier(v: JwtVerifier | None) -> None:
+    """Test: kiểm bằng khoá công khai cho sẵn thay vì tải JWKS."""
+    global _override
+    _override = v
 
 
 def get_current_user(cred: HTTPAuthorizationCredentials | None = Depends(_bearer), db: Session = Depends(get_db)) -> User:
@@ -36,11 +42,18 @@ def get_current_user(cred: HTTPAuthorizationCredentials | None = Depends(_bearer
     if cred is None:
         raise unauthorized
     try:
-        payload = jwt.decode(cred.credentials, settings.jwt_secret, algorithms=["HS256"])
-    except jwt.PyJWTError:
+        p = verifier().principal(cred.credentials)
+    except ServiceError:
         raise unauthorized
-    user = db.get(User, payload.get("sub"))
-    if user is None or not user.active:
+    if p.is_service:
+        raise unauthorized
+    user = db.get(User, p.id)
+    if user is None:
+        user = User(id=p.id, email=p.email, full_name=p.full_name or p.email, role=p.role,
+                    approval_limit=p.approval_limit, active=True)
+        db.add(user)
+        db.commit()
+    if not user.active:
         raise unauthorized
     return user
 

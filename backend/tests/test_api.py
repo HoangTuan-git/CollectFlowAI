@@ -16,34 +16,71 @@ def audit_actions(db, action):
 
 
 # ---------- auth / phân quyền
-def test_login_ok_bad_and_audit(client, db):
-    r = client.post("/api/auth/login", json={"email": "staff@demo.local", "password": DEMO_PW})
-    assert r.status_code == 200 and r.json()["user"]["role"] == "finance_staff" and r.json()["user"]["approval_limit"] == 5_000_000
-    assert client.post("/api/auth/login", json={"email": "staff@demo.local", "password": "sai"}).status_code == 401
-    assert audit_actions(db, "login") == 1 and audit_actions(db, "login_failed") == 1
-
-
-def test_requires_token(client):
+# D15 (docs/09 M1): đăng nhập, /me, /admin/users + audit của chúng đã CHUYỂN sang identity-service
+# (services/identity/tests/test_identity.py). Ở đây kiểm phần monolith còn giữ: kiểm JWT RS256 và phân quyền route.
+def test_requires_valid_rs256_token(client):
+    from collectflow_common import auth
     assert client.get("/api/cases").status_code == 401
-    assert client.get("/api/me", headers={"Authorization": "Bearer xxx"}).status_code == 401
+    assert client.get("/api/cases", headers={"Authorization": "Bearer xxx"}).status_code == 401
+    other_priv, _ = auth.generate_keypair()                                  # đúng claim nhưng KHÔNG phải khoá identity
+    forged = auth.sign(other_priv, "test", {"typ": "user", "sub": "x", "role": "admin"}, 5)
+    assert client.get("/api/cases", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
+
+
+def test_service_token_cannot_call_user_routes(client):
+    from collectflow_common import auth
+    from tests.fakes import KID, PRIV
+    svc = auth.sign(PRIV, KID, {"typ": "service", "sub": "svc:agent", "scope": "ledger:read"}, 5)
+    assert client.get("/api/cases", headers={"Authorization": f"Bearer {svc}"}).status_code == 401
+
+
+def test_approval_uses_fresh_limit_from_identity(client, db, staff_h):
+    """B3/B5: hạn mức duyệt hỏi identity NGAY lúc duyệt — token ghi 5.000.000 nhưng identity vừa hạ về 0 ⇒ 403;
+    identity không trả lời ⇒ không duyệt (503), không dùng giá trị trong token."""
+    from collectflow_common.ids import det_id
+    from tests.fakes import IDENTITY
+    sid = det_id("user", "staff@demo.local")
+    cid = case_id(client, staff_h, "CF-1012")
+    p = client.post("/api/proposals", headers=staff_h, json={"case_id": cid, "type": "collect_remaining", "amount": 2_500_000,
+                                                              "reason": "thu"}).json()
+    assert client.post(f"/api/proposals/{p['id']}/submit", headers=staff_h).status_code == 200
+    try:
+        IDENTITY.down = True
+        assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).status_code == 503
+        IDENTITY.down = False
+        IDENTITY.overrides[sid] = {"approval_limit": 0}
+        assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).status_code == 403
+        IDENTITY.overrides.clear()
+        assert client.post(f"/api/proposals/{p['id']}/approve", headers=staff_h).json()["status"] == "APPROVED"
+    finally:
+        IDENTITY.down = False
+        IDENTITY.overrides.clear()
+
+
+def test_identity_events_update_replica_and_audit(seeded):
+    """Sự kiện từ identity: user.upserted cập nhật bản sao users; audit.recorded vào audit_logs (tới M5)."""
+    from collectflow_common.events import Envelope
+    from collectflow_common.ids import det_id
+    from app.models import User
+    from app.services import events
+    sid = det_id("user", "staff@demo.local")
+    events.on_user_upserted(seeded, Envelope("user.upserted", "identity", sid, {
+        "id": sid, "email": "staff@demo.local", "full_name": "Tên mới", "role": "finance_staff", "approval_limit": 1,
+        "active": False}))
+    events.on_audit(seeded, Envelope("audit.recorded", "identity", sid, {"action": "login", "entity": "user", "entity_id": sid},
+                                     actor_id=sid))
+    seeded.commit()
+    u = seeded.get(User, sid)
+    assert (u.full_name, u.active) == ("Tên mới", False)
+    assert audit_actions(seeded, "login") == 1
 
 
 def test_staff_calls_admin_403_and_audit(client, db, staff_h):
-    assert client.get("/api/admin/users", headers=staff_h).status_code == 403
+    assert client.get("/api/admin/status", headers=staff_h).status_code == 403
     assert client.get("/api/audit-logs", headers=staff_h).status_code == 403
     assert client.post("/api/admin/imports/customers", headers=staff_h, files={"file": ("c.csv", b"code,name\n")}).status_code == 403
     assert audit_actions(db, "forbidden") == 3
 
-
-def test_admin_user_crud(client, admin_h):
-    r = client.post("/api/admin/users", headers=admin_h, json={"email": "new@demo.local", "password": "abcdef", "full_name": "Mới",
-                                                              "role": "finance_staff", "approval_limit": 1_000_000})
-    assert r.status_code == 201
-    uid = r.json()["id"]
-    assert client.post("/api/admin/users", headers=admin_h, json={"email": "new@demo.local", "password": "abcdef", "full_name": "x",
-                                                                  "role": "finance_staff"}).status_code == 409
-    assert client.patch(f"/api/admin/users/{uid}", headers=admin_h, json={"active": False}).json()["active"] is False
-    assert len(client.get("/api/admin/users", headers=admin_h).json()) == 4
 
 
 # ---------- phạm vi case
@@ -280,8 +317,9 @@ def test_dashboard_and_audit_logs(client, staff_h, admin_h):
     d = client.get("/api/dashboard", headers=staff_h).json()
     assert d["overdue_balance_total"] > 0 and d["open_cases"] == 12 and sum(d["cases_by_recommended"].values()) == 12
     assert client.get("/api/dashboard", headers=login(client, "staff2@demo.local")).json()["open_cases"] == 0
+    client.get("/api/admin/status", headers=staff_h)                       # bị từ chối ⇒ có dòng audit
     logs = client.get("/api/audit-logs", headers=admin_h).json()
-    assert any(x["action"] == "login" for x in logs)
+    assert any(x["action"] == "forbidden" for x in logs)
 
 
 def test_seed_is_idempotent(seeded, SessionT):
@@ -297,7 +335,7 @@ def test_seed_is_idempotent(seeded, SessionT):
 def test_openapi_has_response_schemas(client):
     spec = client.get("/openapi.json").json()
     for path, method in [("/api/cases", "get"), ("/api/cases/{case_id}", "get"), ("/api/proposals", "get"),
-                         ("/api/payments/mock/callback", "post"), ("/api/dashboard", "get"), ("/api/auth/login", "post")]:
+                         ("/api/payments/mock/callback", "post"), ("/api/dashboard", "get")]:
         ok = spec["paths"][path][method]["responses"]["200"]["content"]["application/json"]["schema"]
         assert ok, path
     assert "CaseDetail" in spec["components"]["schemas"]
@@ -311,14 +349,16 @@ def test_cors_allows_frontend_origin(client):
 
 def test_admin_status_has_no_secrets(client, admin_h, staff_h, monkeypatch):
     from app.config import settings
+    from tests.fakes import LLM
 
-    monkeypatch.setattr(settings, "gemini_api_key", "AIza-khoa-bi-mat-gia-lap-123")
     monkeypatch.setattr(settings, "neo4j_password", "")
+    monkeypatch.setattr(settings, "svc_client_secret", "bi-mat-client-dich-vu-gia-lap")
+    monkeypatch.setattr(LLM, "handler", lambda path, body: {"configured": True, "model": "m", "used_today": 0})
     assert client.get("/api/admin/status", headers=staff_h).status_code == 403
     r = client.get("/api/admin/status", headers=admin_h)
     assert r.status_code == 200
     body = r.text
-    assert "AIza-khoa-bi-mat" not in body and settings.jwt_secret not in body
+    assert "bi-mat-client-dich-vu" not in body
     d = r.json()
     assert d["llm"]["configured"] is True and d["graph"]["configured"] is False
     assert d["embedding"]["active_chunks"] > 0 and d["embedding"]["pending"] == d["embedding"]["active_chunks"]
