@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from "react"
-import { Navigate, useNavigate } from "react-router-dom"
+import { Link, Navigate, useNavigate } from "react-router-dom"
 import { useAuth } from "@/auth/AuthContext"
-import { Alert, Button, Field, inputCls, errText } from "@/components/ui"
+import { errText } from "@/components/ui"
+import Glaux, { type GlauxAction } from "@/components/Glaux"
+import Logo from "@/components/Logo"
 
+// Trang đăng nhập riêng (khi phiên hết hạn hoặc vào thẳng một đường cần đăng nhập). Luôn tối như trang chủ.
+// docs/10 §9.5: Glaux 120px, interactive + follow; idle → happy khi đăng nhập thành công.
 export default function Login() {
   const { session, login } = useAuth()
   const nav = useNavigate()
@@ -10,38 +14,51 @@ export default function Login() {
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [owl, setOwl] = useState<{ state: string; play?: { action: GlauxAction; n: number } }>({ state: "idle" })
+  // đang gõ mật khẩu ⇒ Glaux nhắm mắt (trừ lúc đang gửi / báo kết quả)
+  const [pwFocus, setPwFocus] = useState(false)
 
-  if (session) return <Navigate to="/" replace />
+  if (session && !busy) return <Navigate to="/" replace />
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
-    setErr(null)
+    setBusy(true); setErr(null); setOwl({ state: "thinking" })
     try {
       await login(email.trim(), password)
-      nav("/", { replace: true })
+      setOwl({ state: "happy", play: { action: "hop", n: Date.now() } })
+      window.setTimeout(() => nav("/", { replace: true }), 800)
     } catch (e2) {
       setErr(errText(e2))
-    } finally {
+      setOwl({ state: "meh", play: { action: "headshake", n: Date.now() } })
       setBusy(false)
     }
   }
 
+  const input = "w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#F2F2F4] placeholder:text-white/35 outline-none transition focus:border-[#A9C3DF]/60 focus:ring-4 focus:ring-[#A9C3DF]/10"
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl bg-white p-6 shadow-md">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">CollectFlow AI</h1>
-          <p className="text-sm text-slate-500">Đăng nhập để quản lý hồ sơ công nợ (dữ liệu giả lập).</p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#111316] p-4 text-[#F2F2F4]" style={{ colorScheme: "dark" }}>
+      <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(45% 40% at 30% 25%, rgba(58,88,119,.5), transparent 70%), radial-gradient(40% 40% at 75% 80%, rgba(169,195,223,.12), transparent 70%)" }} />
+      <form onSubmit={submit} className="relative w-full max-w-md rounded-3xl border border-white/10 bg-[#1B1F25]/80 p-8 shadow-[0_40px_100px_-40px_rgba(0,0,0,.8)] backdrop-blur-xl">
+        <div className="flex flex-col items-center text-center">
+          <Glaux size={120} theme="dark" state={pwFocus && !busy ? "shy" : owl.state} play={owl.play} />
+          <h1 className="mt-3"><Logo tone="dark" height={34} /></h1>
+          <p className="mt-1 text-sm text-white/60">Đăng nhập để quản lý hồ sơ công nợ.</p>
         </div>
-        {err && <Alert>{err}</Alert>}
-        <Field label="Email">
-          <input className={inputCls} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Field label="Mật khẩu">
-          <input className={inputCls} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
-        <Button type="submit" disabled={busy} className="w-full">{busy ? "Đang đăng nhập..." : "Đăng nhập"}</Button>
+        {err && <div role="alert" className="mt-5 rounded-xl border border-[#D9534F]/40 bg-[#D9534F]/10 px-3 py-2 text-sm text-[#F29B98]">{err}</div>}
+        <div className="mt-5 space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-white/70">Email</span>
+            <input className={input} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@demo.local" />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-white/70">Mật khẩu</span>
+            <input className={input} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} onFocus={() => setPwFocus(true)} onBlur={() => setPwFocus(false)} />
+          </label>
+        </div>
+        <button type="submit" disabled={busy} className="mt-6 w-full rounded-full bg-[#F2F2F4] px-4 py-2.5 text-sm font-semibold text-[#111316] transition hover:bg-[#A9C3DF] disabled:cursor-wait disabled:opacity-70">
+          {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+        </button>
+        <Link to="/" className="mt-4 block text-center text-xs text-white/50 hover:text-white/80">← Về trang giới thiệu</Link>
       </form>
     </div>
   )

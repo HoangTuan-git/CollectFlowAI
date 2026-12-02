@@ -18,7 +18,7 @@ export default function AuditLog() {
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setApplied({ entity: entity.trim(), action: action.trim() }) }}>
           <input className={`${inputCls} max-w-[200px]`} placeholder="Đối tượng (entity)" value={entity} onChange={(e) => setEntity(e.target.value)} />
           <input className={`${inputCls} max-w-[200px]`} placeholder="Hành động (action)" value={action} onChange={(e) => setAction(e.target.value)} />
-          <button className="rounded-md bg-slate-800 px-3 py-1.5 text-sm text-white">Lọc</button>
+          <button className="rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent hover:opacity-90">Lọc</button>
         </form>
       </Card>
       {loading && <Spinner />}

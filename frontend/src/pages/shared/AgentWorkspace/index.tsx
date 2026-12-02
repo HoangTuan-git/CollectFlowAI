@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { ApiError, api } from "@/api/client"
 import type { AgentRun, CaseSummary, InvestigateOut, Proposal } from "@/api/types"
-import { Alert, Badge, Button, Card, Field, Spinner, inputCls, errText, statusTone, useLoad } from "@/components/ui"
+import { Alert, Badge, Button, Card, Field, inputCls, errText, statusTone, useLoad } from "@/components/ui"
+import AgentPanel from "@/components/AgentPanel"
 import { AgentResultView, ModeBadge, ProposalCard, TraceList } from "@/components/domain"
 import { CitationsPanel, GraphView, graphFromTraces } from "@/components/graph"
 import { fmtDate } from "@/components/format"
@@ -75,17 +76,14 @@ export default function AgentWorkspace() {
         </div>
         {cases.error && <div className="mt-2"><Alert>{cases.error}</Alert></div>}
         <div className="mt-3 flex items-center gap-3">
-          <Button onClick={start} disabled={!caseId || running}>{running ? "Agent đang chạy..." : "Bắt đầu điều tra"}</Button>
+          <Button onClick={start} disabled={!caseId || running}>{running ? "Glaux đang điều tra..." : "Bắt đầu điều tra"}</Button>
           {caseId && <Link className="text-sm text-indigo-700 hover:underline" to={`/cases/${caseId}`}>Xem hồ sơ</Link>}
         </div>
         <p className="mt-2 text-xs text-slate-500">Agent chỉ đọc dữ liệu và tạo đề xuất. Agent không thể phát hành thanh toán hay đổi số dư; mọi đề xuất phải qua Rule Engine và phê duyệt.</p>
       </Card>
 
-      {running && (
-        <Card>
-          <Spinner label={`Agent đang điều tra... ${elapsed} giây (tối đa 90 giây)`} />
-        </Card>
-      )}
+      {(running || run || error) && <AgentPanel running={running} elapsed={elapsed} run={run} error={error} />}
+      {running && <p className="text-xs text-muted">Tối đa 90 giây. Glaux đổi biểu cảm để báo agent vẫn đang chạy; các bước cụ thể hiện khi lượt chạy xong.</p>}
       {error && <Alert>{error}</Alert>}
 
       {run && (

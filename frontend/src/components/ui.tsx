@@ -25,31 +25,31 @@ export function statusTone(s: string): Tone {
 
 export function Button({ variant = "primary", className = "", ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
   const v = {
-    primary: "bg-indigo-600 text-white hover:bg-indigo-700",
-    secondary: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50",
-    danger: "bg-rose-600 text-white hover:bg-rose-700",
+    primary: "bg-accent text-on-accent hover:opacity-90 shadow-sm",
+    secondary: "bg-surface text-slate-700 ring-1 ring-inset ring-line hover:bg-slate-50",
+    danger: "bg-rose-600 text-white hover:opacity-90",
     ghost: "text-slate-600 hover:bg-slate-100",
   }[variant]
-  return <button {...p} className={`inline-flex items-center justify-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${v} ${className}`} />
+  return <button {...p} className={`inline-flex items-center justify-center gap-1 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${v} ${className}`} />
 }
 
 export function Card({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-lg border border-slate-200 bg-white shadow-sm ${className}`}>
+    <section className={`rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(24,33,43,.04)] ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
-          <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
+        <header className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
+          <h2 className="text-sm font-semibold text-fg">{title}</h2>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="p-5">{children}</div>
     </section>
   )
 }
 
 export function Alert({ tone = "red", children }: { tone?: "red" | "amber" | "green" | "blue"; children: ReactNode }) {
   const c = { red: "bg-rose-50 text-rose-800 border-rose-200", amber: "bg-amber-50 text-amber-900 border-amber-200", green: "bg-emerald-50 text-emerald-800 border-emerald-200", blue: "bg-sky-50 text-sky-800 border-sky-200" }[tone]
-  return <div role="alert" className={`rounded-md border px-3 py-2 text-sm ${c}`}>{children}</div>
+  return <div role="alert" className={`rounded-xl border px-3.5 py-2.5 text-sm ${c}`}>{children}</div>
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -59,18 +59,18 @@ export function Empty({ children }: { children: ReactNode }) {
 export function Spinner({ label = "Đang tải..." }: { label?: string }) {
   return (
     <div className="flex items-center gap-2 py-6 text-sm text-slate-500" role="status">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-accent border-t-transparent" />
       {label}
     </div>
   )
 }
 
-export const inputCls = "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+export const inputCls = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-slate-400 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
       {children}
     </label>
   )
@@ -81,18 +81,18 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
     <div className="overflow-x-auto">
       <table className="min-w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+          <tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500">
             {head.map((h) => (
-              <th key={h} className="px-3 py-2 font-medium">{h}</th>
+              <th key={h} className="whitespace-nowrap px-3 py-2.5 font-semibold">{h}</th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">{children}</tbody>
+        <tbody className="divide-y divide-line">{children}</tbody>
       </table>
     </div>
   )
 }
-export const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-3 py-2 align-top ${className}`}>{children}</td>
+export const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-3 py-2.5 align-top ${className}`}>{children}</td>
 
 export function errText(e: unknown): string {
   if (e instanceof ApiError) return e.message
