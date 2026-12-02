@@ -4,7 +4,7 @@ import { api, qs } from "@/api/client"
 import type { CaseStatus, CaseSummary } from "@/api/types"
 import { Alert, Badge, Card, Empty, Spinner, Table, Td, inputCls, statusTone, useLoad } from "@/components/ui"
 import { ACTION_LABEL, CASE_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
-import Glaux, { GlauxFace } from "@/components/Glaux"
+import Glaux, { GlauxStill } from "@/components/Glaux"
 import { caseFace } from "@/components/glauxAgent"
 
 export default function CaseList() {
@@ -32,7 +32,7 @@ export default function CaseList() {
         <Card>
           {data.length === 0 ? (
             <div className="flex flex-col items-center py-6">
-              <Glaux size={104} expression={status || qApplied ? "meh" : "happy"} interactive={false} />
+              <Glaux size={96} state={status || qApplied ? "idle" : "done"} interactive={false} />
               <Empty>{status || qApplied ? "Không có hồ sơ nào phù hợp." : "Không có hồ sơ quá hạn nào. Tuyệt!"}</Empty>
             </div>
           ) : (
@@ -42,7 +42,7 @@ export default function CaseList() {
                 <tr key={c.id} className="hover:bg-slate-50">
                   <Td>
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                      {caseFace(c.status) ? <GlauxFace expression={caseFace(c.status)!} size={22} /> : <span className="inline-block w-[22px]" />}
+                      {caseFace(c.status) ? <GlauxStill expression={caseFace(c.status)!} size={24} /> : <span className="inline-block w-[24px]" />}
                       <Link className="font-mono font-semibold text-indigo-700 hover:underline" to={`/cases/${c.id}`}>{c.code}</Link>
                     </span>
                   </Td>

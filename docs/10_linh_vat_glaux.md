@@ -37,6 +37,24 @@ khi bấm “Bắt đầu điều tra”, chưa tự chạy khi mở hồ sơ (�
 kế toán, không bán mascot. Glaux chỉ còn là avatar tĩnh nhỏ (“Trợ lý Glaux”) trong các màn hình sản phẩm minh hoạ, đúng vai
 “gương mặt của agent” ở §9.1. Đã bỏ: Glaux 120px ở hero, section ghim xoay quanh Glaux, section “Gặp Glaux” + bảng 10 biểu cảm.
 
+## Hình và chuyển động trên trang nghiệp vụ (chủ dự án chốt 02/12/2026)
+
+- **Luôn dùng Glaux TOÀN THÂN** (dáng `idle` đứng thẳng, mắt tròn), không dùng bản cắt cận mặt `-face` (trông như bị xén).
+  Component `GlauxStill` vẽ một lần bằng thư viện (`animate: false`) nên tự đúng theme sáng (bóng đổ) / tối (quầng sáng).
+- **Chỉ 3 trạng thái:** CHỜ (`idle`) · LÀM VIỆC (`focus`, app state `working`) · HOÀN THÀNH (`success`).
+  Ý nghĩa chi tiết (Rule Engine chặn, thiếu căn cứ, lỗi, vượt hạn mức) do **dòng chữ** nói, không do biểu cảm.
+- **Glaux CÓ chuyển động** (chủ dự án chỉnh lại 02/12: không để đứng yên), nhưng chỉ 3 động tác tiêu biểu của thư viện:
+  chờ = thở, đung đưa, chớp mắt, nhìn theo con trỏ · làm việc = mắt tập trung + bánh răng quay · hoàn thành = dấu tích + nhảy một cái.
+  Chuyển động nền của thư viện chỉ nhấp nhô ~1,5 px (đo 02/12) nên nhìn như đứng yên ⇒ `Glaux.tsx` phát thêm động tác định kỳ:
+  CHỜ cứ 6–8 s vẫy tay / gật / nhún (luân phiên) · LÀM VIỆC gật đầu mỗi 2,4 s. Tắt khi bật giảm chuyển động. Đo lại: trong 8 s
+  tay xoay tới 152° (vẫy), mặt dịch ngang 9,5, nhấp nhô 3 px.
+  Dùng ở: lời chào Tổng quan (làm việc khi đang tải số liệu → chờ), bảng agent (chờ → làm việc → hoàn thành / về chờ),
+  ô trống danh sách hồ sơ (hoàn thành khi không còn hồ sơ, chờ khi lọc không ra).
+- **Đứng yên** chỉ ở chỗ nhỏ, lặp nhiều: icon 24px trên từng dòng danh sách hồ sơ, avatar 18px “Glaux trả lời”, màn hình minh hoạ trang chủ.
+- Danh sách hồ sơ: chờ duyệt / chờ chứng từ / tranh chấp ⇒ chờ · đang điều tra / đang thanh toán ⇒ làm việc · đã xử lý ⇒ hoàn thành.
+- Lời chào Tổng quan: luôn dáng chờ (giống hình mẫu chủ dự án gửi), chữ nói có bao nhiêu đề xuất chờ duyệt.
+- `/login` do chủ dự án tự chỉnh (có trạng thái riêng khi gõ mật khẩu), không thuộc quy ước này.
+
 ## Xưng hô của agent (chủ dự án chốt 02/12/2026)
 
 Agent mang hình Glaux nên **đôi khi tự xưng “Glaux”**, ở các khoảnh khắc then chốt: bắt đầu (“Glaux đang đọc hồ sơ…”),
