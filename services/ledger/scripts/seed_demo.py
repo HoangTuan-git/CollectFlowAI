@@ -1,5 +1,7 @@
 """Seed demo của ledger-service: hoá đơn, giao dịch, thoả thuận (data/demo/*.csv) + tranh chấp INV-1003 + gia hạn INV-1002
 đã duyệt (dữ liệu GIẢ LẬP §6). Chạy SAU customer (mã hợp đồng), identity (người duyệt), TRƯỚC case. Xoá bản demo cũ trước.
+K7: xoá luôn hoá đơn bộ GIẢ LẬP (`INV-S####` — scripts/sim_generate.py) + giao dịch/điều chỉnh/thoả thuận/tranh chấp của
+chúng (kể cả giao dịch MoMo Mock giám khảo vừa trả) ⇒ reset/eval về đúng bộ demo; sim_load.py nạp lại.
 
     python scripts/seed_demo.py"""
 import sys
@@ -20,10 +22,20 @@ if not DATA_DIR.exists():                     # trong container: /srv/data
     DATA_DIR = Path("/srv/data")
 DEMO_INVOICES = [f"INV-{n}" for n in range(1001, 1013)]
 ADMIN = Principal(id="seed", role="admin")
+SIM_INVOICE_LIKE = "INV-S____"           # K7 — ĐỒNG BỘ với scripts/sim_generate.py (INVOICE_PREFIX + 4 chữ số)
 
 
 def delete_demo(db) -> int:
-    inv_ids = list(db.scalars(select(Invoice.id).where(Invoice.invoice_no.in_(DEMO_INVOICES))))
+    return _delete(db, list(db.scalars(select(Invoice.id).where(Invoice.invoice_no.in_(DEMO_INVOICES)))))
+
+
+def delete_sim(db) -> int:
+    rows = db.execute(select(Invoice.id, Invoice.invoice_no).where(Invoice.invoice_no.like(SIM_INVOICE_LIKE)))
+    return _delete(db, [i for i, no in rows if no[len("INV-S"):].isdigit()])
+
+
+def _delete(db, inv_ids: list[str]) -> int:
+    """Xoá hoá đơn + con của nó, phát graph.delete từng nút (không dùng theo dõi ORM: delete() hàng loạt)."""
     if not inv_ids:
         return 0
     for table, label, m in (("payments", "Payment", Payment), ("agreements", "Agreement", Agreement),
@@ -40,6 +52,7 @@ def delete_demo(db) -> int:
 
 
 def seed(db) -> dict:
+    sim_deleted = delete_sim(db)
     deleted = delete_demo(db)
     out = {}
     for entity in ("invoices", "payments", "agreements"):
@@ -56,7 +69,7 @@ def seed(db) -> dict:
     db.add(Dispute(invoice_id=inv["INV-1003"].id, reason="Dịch vụ chưa hoàn tất", status="open"))
     mark_rebuild(db, Pending)
     db.commit()
-    return {"deleted": deleted, **out}
+    return {"deleted": deleted, "sim_deleted": sim_deleted, **out}
 
 
 def main() -> int:

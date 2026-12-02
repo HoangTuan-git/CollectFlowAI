@@ -69,7 +69,10 @@ def unique_code(db: Session, tries: int = 10) -> str:
 # ---------- che bớt
 def mask_name(full_name: str | None) -> str | None:
     """"Nguyễn Văn An" ⇒ "Ng*** V*** A": từ đầu giữ 2 ký tự, từ giữa 1 ký tự, từ cuối chỉ chữ cái đầu."""
-    words = (full_name or "").split()
+    import re
+
+    # bỏ ghi chú trong ngoặc ("(demo)", "(giả lập)") — không phải một phần của tên, che ra "(" trông như lỗi
+    words = re.sub(r"\([^)]*\)", " ", full_name or "").split()
     if not words:
         return None
     if len(words) == 1:

@@ -1,0 +1,19 @@
+invoice_no,type,new_due_date,status,note
+INV-S0001,extension,2026-12-20,approved,Gia hạn đến 20/12/2026 theo đề nghị của khách
+INV-S0002,extension,2026-11-08,approved,"Gia hạn đến 08/11/2026 (đã hết hạn, chưa thanh toán)"
+INV-S0005,extension,2026-11-18,approved,"Gia hạn đến 18/11/2026 (đã hết hạn, chưa thanh toán)"
+INV-S0006,extension,2026-12-14,approved,Gia hạn đến 14/12/2026 theo đề nghị của khách
+INV-S0023,extension,2027-01-13,requested,Khách xin gia hạn đến 13/01/2027
+INV-S0031,installment,,rejected,Không đủ điều kiện theo chính sách POL-02 (giả lập)
+INV-S0039,extension,2026-12-24,approved,Gia hạn đến 24/12/2026 theo đề nghị của khách
+INV-S0046,extension,2026-12-16,approved,Gia hạn đến 16/12/2026 theo đề nghị của khách
+INV-S0050,extension,2026-12-27,requested,Khách xin gia hạn đến 27/12/2026
+INV-S0051,installment,,requested,Khách xin chia 4 đợt
+INV-S0052,extension,2026-11-25,approved,"Gia hạn đến 25/11/2026 (đã hết hạn, chưa thanh toán)"
+INV-S0053,installment,,requested,Khách xin chia 3 đợt
+INV-S0058,extension,2027-01-13,approved,Gia hạn đến 13/01/2027 theo đề nghị của khách
+INV-S0109,extension,2027-01-09,approved,Gia hạn đến 09/01/2027 theo đề nghị của khách
+INV-S0115,installment,,requested,Khách xin chia 2 đợt
+INV-S0119,installment,,requested,Khách xin chia 2 đợt
+INV-S0120,installment,,requested,Khách xin chia 3 đợt
+INV-S0127,extension,2027-01-10,rejected,Không đủ điều kiện theo chính sách POL-02 (giả lập)

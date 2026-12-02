@@ -41,6 +41,30 @@ def _move(r: PaymentRequest, new: str) -> None:
     r.status = new
 
 
+def fill_verify_info(req: PaymentRequest, user: Principal) -> bool:
+    """Điền bù `invoice_no` + `approver_name_masked` (cổng xác minh công khai) cho request THIẾU — request phát hành trước
+    khi có hai cột (chuyển từ monolith) hoặc do seed demo tạo. Nguồn y như lúc phát hành: số hoá đơn hỏi case (refs),
+    người duyệt = bản ghi phê duyệt của approval ⇒ tên hỏi identity ⇒ CHE. Không đổi tiền/trạng thái. Trả True nếu đổi.
+    Lỗi một nguồn ⇒ bỏ qua trường đó (lần sau chạy lại được). Bên gọi commit."""
+    changed = False
+    if not req.invoice_no:
+        try:
+            no = remote.get("core").resolve_case(user, req.case_id).get("invoice_no")
+        except Exception:  # noqa: BLE001 — case tạm không trả lời: để lần sau
+            no = None
+        if no:
+            req.invoice_no, changed = no, True
+    if not req.approver_name_masked:
+        try:
+            approver = ((remote.get("approval").proposal(req.proposal_id) or {}).get("approved") or {}).get("approver_id")
+            name = remote.fresh_approver(approver)[2] if approver else None
+        except Exception:  # noqa: BLE001 — đề xuất/người duyệt không còn: để trống (trang xác minh hiện "—")
+            name = None
+        if name:
+            req.approver_name_masked, changed = verify.mask_name(name), True
+    return changed
+
+
 def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
     p = remote.get("approval").proposal(proposal_id)                    # 404 nếu không có
     case = remote.get("core").resolve_case(user, p["case_id"])     # staff không phải chủ ⇒ 404 + audit

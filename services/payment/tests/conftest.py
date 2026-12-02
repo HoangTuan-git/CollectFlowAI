@@ -45,7 +45,7 @@ class FakeCore:
             raise Unavailable("monolith tắt")
         if user.role != "admin" and user.id != STAFF:
             raise NotFound("Không tìm thấy hồ sơ.")
-        return {"case_id": case_ref, "case_code": "CF-1012", "invoice_id": "inv-12", "owners": [STAFF]}
+        return {"case_id": case_ref, "case_code": "CF-1012", "invoice_id": "inv-12", "invoice_no": "INV-1012", "owners": [STAFF]}
 
     def check_approval(self, inv, action, amount, role, limit):
         return {"status": "BLOCK" if self.block else "PASS", "reasons": [self.block or "Trong hạn mức."]}

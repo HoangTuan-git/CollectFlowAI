@@ -190,6 +190,8 @@ def test_mask_helpers():
     assert verify.mask_name("Nguyễn Văn An") == "Ng*** V*** A"
     assert verify.mask_name("Trần Thị Bích Ngọc") == "Tr*** T*** B*** N"
     assert verify.mask_name("An") == "A***" and verify.mask_name("") is None
+    assert verify.mask_name("Nhân viên tài chính (demo)") == "Nh*** v*** t*** c"       # ghi chú trong ngoặc bị bỏ
+    assert verify.mask_name("(demo)") is None
     assert verify.mask_ip("2001:db8:85a3::8a2e:370:7334") == "2001:0db8:85a3::x"
     assert verify.mask_ip("khong-phai-ip") == "khong-ro"
 
@@ -231,3 +233,25 @@ def test_migration_0003_hashes_old_codes_and_drops_plain_column(tmp_path, monkey
     assert "ix_payment_requests_verify_code_hash" in idx
     command.downgrade(cfg, "pay_0001")
     eng.dispose()
+
+
+def test_backfill_fills_old_requests_once_and_survives_outage(client, db, staff_h, fakes):
+    """Request cũ (chuyển từ monolith / trước pay_0002) thiếu số hoá đơn + tên người duyệt ⇒ script điền bù từ case +
+    approval + identity (cùng nguồn như lúc phát hành), che tên; chạy lại không đổi gì; case sập ⇒ bỏ qua, không lỗi."""
+    from scripts.backfill_verify_info import backfill
+
+    rid = _issue(client, staff_h, fakes)["id"]
+    req = db.get(PaymentRequest, rid)
+    req.invoice_no, req.approver_name_masked = None, None          # giả lập request cũ
+    db.commit()
+    fakes["core"].down = True
+    assert backfill(db) == {"thieu": 1, "da_dien": 1}               # case sập: vẫn điền được tên người duyệt
+    db.refresh(req)
+    assert req.invoice_no is None and req.approver_name_masked == "Ng*** V*** A"
+    fakes["core"].down = False
+    assert backfill(db) == {"thieu": 1, "da_dien": 1}
+    db.refresh(req)
+    assert req.invoice_no == "INV-1012"
+    assert backfill(db) == {"thieu": 0, "da_dien": 0}
+    v = client.get(f"/api/public/verify/{req.verify_code}", headers={"X-Forwarded-For": "198.51.100.77"}).json()
+    assert v["so_hoa_don"] == "INV-1012" and v["nguoi_duyet"] == "Ng*** V*** A"

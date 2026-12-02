@@ -18,9 +18,25 @@ from approval_service.models import PRODUCER, Approval, Outbox, Proposal  # noqa
 DEMO_CASES = [f"CF-{n}" for n in range(1001, 1013)]
 CF1009_PROPOSAL = det_id("proposal", "CF-1009-demo")
 ADMIN = Principal(id="seed", role="admin")
+SIM_INVOICE_LIKE = "INV-S____"           # K7 — ĐỒNG BỘ với scripts/sim_generate.py (INVOICE_PREFIX + 4 chữ số)
+
+
+def delete_sim(db) -> int:
+    """K7: xoá đề xuất + phê duyệt trên hồ sơ của bộ GIẢ LẬP (hoá đơn `INV-S####`, nhận theo invoice_no chép lúc tạo) —
+    giám khảo có thể đã đề xuất/duyệt trên hồ sơ HS-. Phát graph.delete từng nút Proposal (bài học M7)."""
+    rows = db.execute(select(Proposal.id, Proposal.invoice_no).where(Proposal.invoice_no.like(SIM_INVOICE_LIKE)))
+    ids = [i for i, no in rows if no[len("INV-S"):].isdigit()]
+    if ids:
+        db.execute(delete(Approval).where(Approval.proposal_id.in_(ids)))
+        db.execute(delete(Proposal).where(Proposal.id.in_(ids)))
+        for pid in ids:
+            emit(db, Outbox, PRODUCER, "graph.delete", pid, {"label": "Proposal", "id": pid, "src": f"proposals:{pid}"})
+        db.flush()
+    return len(ids)
 
 
 def seed(db) -> dict:
+    sim_deleted = delete_sim(db)
     old = list(db.scalars(select(Proposal.id).where(Proposal.case_code.in_(DEMO_CASES))))
     if old:
         db.execute(delete(Approval).where(Approval.proposal_id.in_(old)))
@@ -44,7 +60,7 @@ def seed(db) -> dict:
                     after_status="APPROVED", note="Duyệt demo (trong hạn mức)."))
     events.project(db, p)
     db.commit()
-    return {"deleted": len(old), "proposals": 1}
+    return {"deleted": len(old), "sim_deleted": sim_deleted, "proposals": 1}
 
 
 if __name__ == "__main__":

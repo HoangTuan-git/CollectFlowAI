@@ -1,5 +1,7 @@
 """Seed demo của case-service: 12 hồ sơ CF-1001..1012 + 3 phản hồi khách (dữ liệu GIẢ LẬP §6). Chạy SAU identity
 (người phụ trách), customer, ledger (id hoá đơn hỏi ledger). Xoá bản demo cũ trước (phát graph.delete + scope_changed).
+K7: xoá luôn hồ sơ của bộ GIẢ LẬP (hồ sơ HS- của hoá đơn `INV-S####` — scripts/sim_generate.py) cùng phản hồi, chứng cứ,
+biên lai ⇒ reset/eval về đúng 12 hồ sơ demo; sim_load.py nạp lại (mở hồ sơ bằng open-overdue như admin).
 
     python scripts/seed_demo.py"""
 import sys
@@ -38,9 +40,20 @@ RESPONSES = [
 ]
 
 
+SIM_INVOICE_LIKE = "INV-S____"           # K7 — ĐỒNG BỘ với scripts/sim_generate.py (INVOICE_PREFIX + 4 chữ số)
+
+
 def delete_demo(db) -> int:
     codes = [c for c, *_ in CASES]
-    cases = list(db.scalars(select(DebtCase).where(DebtCase.code.in_(codes))))
+    return _delete(db, list(db.scalars(select(DebtCase).where(DebtCase.code.in_(codes)))))
+
+
+def delete_sim(db) -> int:
+    rows = db.scalars(select(DebtCase).where(DebtCase.invoice_no.like(SIM_INVOICE_LIKE)))
+    return _delete(db, [c for c in rows if (c.invoice_no or "")[len("INV-S"):].isdigit()])
+
+
+def _delete(db, cases: list[DebtCase]) -> int:
     ids = [c.id for c in cases]
     if not ids:
         return 0
@@ -86,6 +99,7 @@ def _users(db) -> dict[str, User]:
 
 
 def seed(db) -> dict:
+    sim_deleted = delete_sim(db)
     deleted = delete_demo(db)
     staff = _users(db)["staff@demo.local"]
     db.commit()            # chốt phần xoá + người dùng TRƯỚC khi hỏi ledger (ledger hỏi ngược case khi tính snapshot)
@@ -112,7 +126,7 @@ def seed(db) -> dict:
         rag_events.response_source(db, r)
     mark_rebuild(db, Pending)
     db.commit()
-    return {"deleted": deleted, "cases": len(cases)}
+    return {"deleted": deleted, "sim_deleted": sim_deleted, "cases": len(cases)}
 
 
 def main() -> int:

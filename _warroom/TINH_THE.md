@@ -47,6 +47,7 @@
 
 ## 3. Nhật ký (mới nhất ở trên)
 
+- **02/12 (S02, tiếp 19):** nhánh `tuan` (merge giao diện mới từ GitHub); bộ giả lập ~100 hồ sơ HS- (K7) nạp vào cụm dev ⇒ M35; cụm dev chạy đủ tính năng T1–T3.
 - **02/12 (S02, tiếp 18):** M7 xong ⇒ M34 (287 lượt); lớp hướng ra khách hàng (K1–K6: xác minh + thanh toán mock công khai, thư giải trình, biên lai, inspect_receipts) đã code, test 337 + cụm 34/34; 5 lỗi tìm ra khi đo đã sửa.
 - **02/12 (S02, tiếp 17):** chuyển cụm dev ⇒ M33: sao lưu, chép dữ liệu monolith sang 11 DB service (20/20 khớp, giữ id + mật khẩu), dựng lại đồ thị KHỚP 210/343, kiểm 12/12; container backend gỡ, `collectflow_db` giữ nguyên.
 - **02/12 (S02, tiếp 16):** M6 xong ⇒ M32: prod = lớp ghi đè compose + Caddy HTTPS + reset cả cụm; thử cục bộ 12/12, reset 3 lần KHỚP, RAM ~1,9 GB; 4 lỗi tìm ra (mật khẩu Neo4j, tin thử lại làm sống lại dữ liệu đã xoá, reset chồng sự kiện, script).
