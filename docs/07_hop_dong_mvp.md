@@ -134,6 +134,8 @@ def check_approval(s: Snapshot, action, amount, approver_role, approver_limit) -
 | POST | /payments/mock/callback | cả hai (demo) | {provider_ref, result: SUCCESS\|FAILED\|PENDING} ⇒ idempotent theo provider_ref: SUCCESS lần 2 không tạo payment thứ hai (TC-09); SUCCESS ⇒ tạo payment SUCCESS verified, request SUCCEEDED, case→RESOLVED nếu balance=0 |
 | GET | /audit-logs | admin | |
 | GET | /policies/search?q=&as_of= | cả hai | §4.2 |
+| GET | /public/verify/{code} | **công khai** | 🚧 T1, đang hiện thực — xem §9.2 (không JWT, chỉ đọc, giới hạn theo IP, audit) |
+| POST | /public/pay/{code} | **công khai** | 🚧 T1 — thanh toán MoMo **MOCK** cho request `ISSUED` (không JWT; `{ket_qua: success\|fail}`, số tiền lấy từ request; cùng đường xử lý với /payments/mock/callback; `PUBLIC_MOCK_PAY_ENABLED=off` ⇒ 404) — xem §9.2 |
 
 ## 4. Agent (`app/agent/`)
 
@@ -320,3 +322,113 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
 - Chi tiết hồ sơ: ý định khách (nhãn, nguồn staff/agent/từ khoá, câu trích) + staff sửa (PUT intents); thẻ **Tài liệu của hồ sơ** (danh sách, xem đoạn/trang/đã lập chỉ mục, staff tải email/chứng từ/biên bản); thẻ **Knowledge Graph** theo yêu cầu.
 - Admin › Nguồn dữ liệu: **Tài liệu nghiệp vụ** — tải (nháp) gắn CF-/HD-/KH-, lọc trạng thái, duyệt / thu hồi.
 - Nhãn cờ mới CUSTOMER_DISPUTES, CUSTOMER_REQUESTS_TERMS.
+
+---
+
+## 9. Lớp hướng ra khách hàng (T1–T3) — 🚧 ĐANG HIỆN THỰC (02/12)
+
+> Chủ dự án duyệt 02/12. Hướng đề tài: **Trợ lý AI (Trợ lý thanh toán) + Chống lừa đảo**. Ba tính năng hiện thực song song
+> (K1 = T1, K2 = T2, K3 = T3). Mục này là thiết kế đã chốt; **chưa có số đo, chưa nghiệm thu**. Tên trường/route ghi
+> *(đề xuất)* là chỗ thiết kế chưa chốt tên — code chốt tên nào thì sửa mục này theo code (nguồn cao hơn) và ghi lệch ở §9.6.
+> Kiến trúc áp dụng: microservices D15 (`docs/08`), không phải sơ đồ monolith §0.
+
+### 9.1 Bất biến (thêm vào AGENTS.md / docs/08 §1, không nới điều nào cũ)
+1. **Khách hàng không cần tài khoản.** Route công khai (không JWT) ngoài `/auth/login` CHỈ có hai, đều về đúng một yêu cầu
+   thanh toán: `GET /api/public/verify/{code}` (chỉ đọc) và `POST /api/public/pay/{code}` (thanh toán MoMo **MOCK** của bản
+   demo — bật bằng `PUBLIC_MOCK_PAY_ENABLED`; với nhà cung cấp thật bị thay bằng trang của cổng thanh toán + IPN đã ký).
+   api-gateway mở đúng hai tiền tố này; `/api/internal/*` vẫn không bao giờ mở.
+2. **Cổng công khai không lộ thông tin khách**: không tên/mã khách, không hợp đồng, không số dư hoá đơn, không id nội bộ, không `provider_ref`.
+3. **Hệ thống không tự gửi gì cho khách.** Thư giải trình là bản nháp; nhân viên duyệt rồi tự sao chép gửi (human-in-the-loop, Q8).
+4. **Biên lai không phải giao dịch** (B1/B2): kiểm tra biên lai không tạo `payments`, không đổi số dư, không đổi trạng thái
+   payment request. Chỉ giao dịch về sổ qua đường cũ (IPN/callback, nhập CSV của admin) mới được tính.
+5. **Quyết định bằng code:** T2 ghép thư bằng code (0 lượt LLM); T3 chỉ dùng LLM để *trích* trường từ ảnh, kết luận
+   khớp/không khớp do code. Nội dung trong ảnh/thư khách là **dữ liệu không đáng tin** (§8.1.3).
+6. Mọi lượt LLM (trích ảnh T3) đi qua `llm-gateway-service` (B6), tính vào trần ngày.
+
+### 9.2 T1 — Cổng xác minh yêu cầu thanh toán (payment-service)
+
+**Dữ liệu.** `payment_requests.verify_code`: duy nhất, sinh bằng bộ sinh số ngẫu nhiên an toàn khi phát hành, 8 ký tự từ
+bảng 31 ký tự `A–Z` + `2–9` **bỏ** `0 O 1 I L` (≈ 8,5·10¹¹ tổ hợp); lưu dạng chuẩn hoá (viết hoa, không gạch), hiển thị
+`XXXX-XXXX`. Khi tra: bỏ khoảng trắng/gạch, viết hoa; sai định dạng ⇒ xử lý như mã không tồn tại.
+QR mã hoá URL trang công khai `https://<DOMAIN>/xac-minh/<mã>`. Trang Thanh toán (nội bộ) hiện mã + QR cạnh yêu cầu.
+
+**API.**
+
+| Method | Path | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/public/verify/{code}` | **công khai, không JWT** | chỉ đọc; giới hạn số lần tra theo IP (mặc định 20 lần/10 phút, vượt ⇒ 429); mọi lần tra (kể cả mã sai) ghi audit `public_verify`; lần bị 429 KHÔNG ghi (chống làm ngập outbox) |
+| POST | `/api/public/pay/{code}` | **công khai, không JWT** | MoMo **MOCK**: body `{"ket_qua": "success"\|"fail"}` (mặc định success), KHÔNG có trường số tiền. Chỉ `ISSUED`; trạng thái khác ⇒ 409 + câu tiếng Việt (SUCCEEDED ⇒ "đã được thanh toán — đừng chuyển tiền lần nữa"); mã sai ⇒ 404; `PUBLIC_MOCK_PAY_ENABLED=off` ⇒ 404. Chung bộ giới hạn theo IP với verify. Trả `ma, trang_thai, so_tien, da_ghi_so, thong_diep`. Audit `public_mock_pay` (IP che, mã sai che) |
+
+Trả (theo code đang hiện thực, `payment_service/verify.py`): `hop_le` (bool), `ma` (dạng `XXXX-XXXX`), `trang_thai`, `so_tien`,
+`so_hoa_don`, `han`, `doanh_nghiep` (tên doanh nghiệp phát hành, cấu hình), `nguoi_duyet` (**che bớt**), `phat_hanh_luc`,
+`co_the_thanh_toan` (chỉ `true` khi `ISSUED`), `canh_bao` (danh sách chuỗi tiếng Việt). Audit ghi mã và IP đã che bớt.
+
+| Tình huống | `hop_le` | Cảnh báo cho khách |
+|---|---|---|
+| Mã không tồn tại / sai định dạng | false | "Mã không tồn tại — yêu cầu này **có thể giả mạo, đừng chuyển tiền**", kèm hướng dẫn liên hệ doanh nghiệp qua kênh chính thức |
+| Request `ISSUED` | true | "Yêu cầu hợp lệ" + số tiền, số hoá đơn, doanh nghiệp, người duyệt (che bớt); `co_the_thanh_toan = true` |
+| Request `PENDING` | true | "Đang chờ cổng thanh toán xác nhận — đừng chuyển tiền lần nữa trong lúc chờ" |
+| Request `SUCCEEDED` | true | "Yêu cầu đã được thanh toán — không chuyển thêm" |
+| Request `EXPIRED` / `FAILED` / `CANCELLED` | true (mã có thật) | "Yêu cầu đã hết hạn / thất bại / bị huỷ — không thanh toán theo yêu cầu này" |
+
+Trang `/xac-minh/<mã>` (frontend, ngoài khung đăng nhập) + ô nhập mã thủ công cho khách không quét được QR.
+Giới hạn theo IP chống dò mã; số lần/khung thời gian là cấu hình, chốt theo code. Audit đi qua `audit.recorded` như mọi service.
+
+**Thanh toán mock công khai — MỘT hiện thực.** `POST /public/pay/{code}` không có logic tiền riêng: nó gọi đúng
+`payment_service.service.apply_result` — hàm mà `/payments/mock/callback` của nhân viên cũng gọi (máy trạng thái
+ISSUED→PENDING→SUCCEEDED/FAILED, sự kiện `payment_request.settled|failed` cùng giao dịch, ghi sổ ledger ĐỒNG BỘ idempotent
+theo `provider_ref` ⇒ `ledger_ack`, báo case `payment-result`). Nhấn hai lần ⇒ lần hai 409, ledger không ghi lần hai.
+Tiền chỉ được tính khi giao dịch SUCCESS về sổ ledger (B2). Agent không có tool/đường nào tới route này.
+
+**Số hoá đơn (`so_hoa_don`).** approval-service lưu `proposals.invoice_no` (migration `ap_0002`) chép từ kết quả
+`case /internal/refs/resolve` lúc tạo đề xuất (thiếu ⇒ điền bù ở lần resolve sau: gửi duyệt/duyệt) và trả kèm trong
+`GET /internal/proposals/{id}`; payment-service chép vào `payment_requests.invoice_no` lúc phát hành (`pay_0002`). Không
+thêm scope identity nào.
+
+### 9.3 T2 — Thư giải trình số dư (agent-service)
+
+- **Khi:** cuối MỌI lượt điều tra, cả chế độ `rules` và `llm`; thêm vào kết quả §4.3 một khối bản nháp *(tên đề xuất
+  `thu_giai_trinh`, đã có trong code đang hiện thực)*: `san_sang`, `loai`, `tieu_de`, `noi_dung`, `can_cu` (mỗi số trong thư kèm
+  nguồn), `ghi_chu`, `tu_dong_gui = false` (luôn). Mẫu thư theo `recommended_action.type` (thu phần còn lại / chờ xác minh /
+  dừng nhắc / yêu cầu chứng từ / chuyển thẩm quyền); thiếu dữ liệu ⇒ `san_sang = false` kèm lý do, không ghép thư thiếu căn cứ.
+- **Nguồn số:** chỉ dữ liệu tool của CHÍNH lượt đó (`inspect_payments`, `check_rules`); "còn lại" = `evaluation.balance` của
+  Rule Engine (ledger), agent không tự tính số dư.
+- **Nội dung (ghép bằng code, mẫu cố định, 0 lượt LLM):** (1) các khoản **đã nhận** = chỉ giao dịch SUCCESS đã xác minh (ngày, số tiền);
+  (2) **số còn lại**; (3) các khoản **khách báo nhưng chưa xác nhận** (lời khai `claims_paid`, giao dịch PENDING/UNKNOWN) — nêu
+  rõ "chưa trừ vào số dư, đang chờ đối chiếu"; (4) đoạn **chống lừa đảo**: chỉ thanh toán theo yêu cầu có mã xác minh tra được
+  tại trang `/xac-minh/`, mã không tra được ⇒ đừng chuyển tiền.
+- LLM không viết, không sửa thư; chốt số của harness vẫn áp cho câu trả lời của agent. Không có route/tool gửi thư.
+- Giao diện Agent Workspace: thẻ "Thư giải trình (bản nháp)" + nút sao chép; ghi rõ "hệ thống không tự gửi".
+
+### 9.4 T3 — Kiểm tra ảnh biên lai (case-service + llm-gateway-service)
+
+- **Luồng:** nhân viên (chủ hồ sơ hoặc admin) tải ảnh biên lai khách gửi lên hồ sơ ⇒ case-service gọi llm-gateway
+  (token dịch vụ, scope mới trong `identity_service/clients.py`, qua review) ⇒ Gemini đọc ảnh, trả các trường theo schema:
+  số tiền, mã giao dịch, thời gian, (ngân hàng/kênh, nội dung nếu có) ⇒ case-service hỏi ledger giao dịch của hoá đơn
+  (token dịch vụ, chỉ đọc) ⇒ **đối chiếu bằng code** ⇒ lưu kết quả kèm lý do.
+- **Route** *(đề xuất)*: `POST /api/cases/{id}/receipts` (multipart ảnh), `GET /api/cases/{id}/receipts`, nhập/sửa tay các
+  trường rồi đối chiếu lại. Staff không phải chủ hồ sơ ⇒ 404 + audit (B8).
+- **Kết quả:**
+
+| Mã | Khi nào (quy tắc chi tiết chốt theo code K3) |
+|---|---|
+| `KHOP` | mã giao dịch trùng một giao dịch SUCCESS đã xác minh của hoá đơn này và số tiền bằng |
+| `KHONG_KHOP_NGHI_GIA` | có dấu hiệu mâu thuẫn với sổ: mã giao dịch có trong sổ nhưng số tiền/thời gian lệch, hoặc thuộc hoá đơn khác |
+| `CHO_XAC_MINH` | chưa đủ để kết luận: không thấy giao dịch tương ứng trong sổ (có thể chưa về), hoặc giao dịch tương ứng đang PENDING |
+| `CHUA_TRICH_DUOC` | không gọi được Gemini / ảnh không đọc được ⇒ nhân viên nhập tay các trường rồi đối chiếu |
+
+- **Bất biến:** §9.1.4 — số dư và danh sách giao dịch của ledger trước = sau mọi lần kiểm biên lai. `KHOP` chỉ xác nhận
+  biên lai trùng khoản *đã có* trong sổ; `CHO_XAC_MINH` không bao giờ trừ nợ.
+- Lượt Gemini: 1 lượt/ảnh, tính vào trần ngày; pytest dùng bộ trích GIẢ (0 lượt).
+
+### 9.5 Use case và kiểm thử
+UC13 (Khách hàng — không tài khoản — xác minh yêu cầu thanh toán), UC14 (thư giải trình), UC15 (kiểm biên lai): `docs/01`.
+Ca kiểm: TC-13, TC-14, TC-15 (`docs/05` §1.1). Kịch bản trình diễn: `docs/10_kich_ban_demo.md`.
+
+### 9.6 Lệch khi hiện thực
+*(chưa nghiệm thu — điền đủ khi K1–K3 xong)*
+- **T1 (K1, 02/12):** (1) `han` luôn `null` — request chưa có mốc hạn riêng. (2) `so_hoa_don` `null` cho tới khi
+  case-service `/internal/refs/resolve` trả thêm `invoice_no` (một dòng, vùng case-service; approval + payment đã sẵn sàng
+  nhận). Request phát hành trước đó giữ `null`. (3) Lần tra bị 429 không ghi audit. (4) Demo seed: request MOCK-DEMO1009
+  có mã cố định `CFDM-K9QX`. (5) Dev: request qua nginx frontend không mang X-Forwarded-For ⇒ mọi người dùng dev chung một
+  bộ đếm giới hạn; prod: Caddy ngoài ghi IP khách, gateway tin proxy nội bộ (`trusted_proxies private_ranges`).

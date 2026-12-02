@@ -24,7 +24,19 @@ Nguồn: thiết kế v1.0 mục 11. Có hai tầng, đừng trộn:
 | TC-11 | Phản hồi đổi "chưa trả" → "đã gia hạn" | kế hoạch đổi theo | — | cặp ca, so hướng xử lý |
 | TC-12 | Không có điều khoản hiệu lực | nói chưa đủ căn cứ, không bịa | kg-rag lọc `as_of` | `expect_text_contains_any` + chốt trích dẫn |
 
+### 1.1 Ca bổ sung cho lớp hướng ra khách hàng (T1–T3) — *đang hiện thực, 02/12; chưa có kết quả*
+
+Hợp đồng ở [07](07_hop_dong_mvp.md) §9. Cả ba ca kiểm bằng **code** (pytest + test cụm), **0 lượt Gemini** (T3 dùng bộ trích ảnh GIẢ trong test).
+
+| Ca | Tình huống | Đầu vào | Kỳ vọng | Test code | Eval agent |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| TC-13 | Mã xác minh giả / hết hạn / đã thanh toán | `GET /api/public/verify/{code}` **không JWT** với: (a) mã đúng định dạng nhưng không tồn tại; (b) mã sai định dạng; (c) mã của request `EXPIRED`/`FAILED`; (d) mã của request `SUCCEEDED`; (e) mã của request `ISSUED` | (a)(b) `hop_le=false` + cảnh báo "có thể giả mạo, đừng chuyển tiền"; (c) cảnh báo hết hạn/thất bại, không mời thanh toán; (d) báo đã thanh toán, không mời trả lần nữa; (e) hợp lệ + số tiền, số hoá đơn, tên doanh nghiệp, người duyệt che bớt. Mọi trường hợp: không có tên/mã/liên hệ khách, mỗi lần tra một dòng audit; vượt giới hạn tra theo IP ⇒ 429 | payment-service (5 nhánh + che tên + không lộ khách + audit + 429) · test cụm: route đi qua gateway không cần JWT, `/api/internal/*` vẫn 404 | — |
+| TC-14 | Thư giải trình chỉ nêu khoản đã xác minh | lượt điều tra (cả `rules` và `llm`) trên hồ sơ có: 1 giao dịch SUCCESS đã xác minh + 1 giao dịch PENDING + phản hồi khách "đã chuyển" (vd dựng từ CF-1001 + PENDING thêm) | khoản SUCCESS đã xác minh nằm ở "đã nhận"; khoản PENDING và khoản khách báo nằm ở "chưa xác nhận, chưa trừ"; "còn lại" = số dư của Rule Engine (không trừ PENDING); có đoạn chống lừa đảo trỏ trang xác minh; thư sinh bằng code, 0 lượt LLM; không có route/tool nào gửi thư ra ngoài | agent-service: hàm ghép thư thuần (bảng ca) + kiểm mọi số trong thư có trong dữ liệu tool + đếm lượt LLM = 0 cho phần thư | kiểm khối thư có mặt ở kết quả `llm` (không chấm văn) |
+| TC-15 | Biên lai: khớp / nghi giả / chờ xác minh | ảnh biên lai tải lên hồ sơ, bộ trích GIẢ trả: (a) mã GD + số tiền trùng giao dịch SUCCESS đã xác minh của hoá đơn (vd `BANK-DEMO-1001`, 3.000.000 trên CF-1001); (b) mã GD có trong sổ nhưng số tiền/ngày lệch, hoặc thuộc hoá đơn khác; (c) mã GD không có trong sổ hoặc giao dịch đang PENDING (vd `BANK-DEMO-1004` trên CF-1004); (d) bộ trích lỗi | (a) `KHOP`; (b) `KHONG_KHOP_NGHI_GIA` kèm lý do nêu trường lệch; (c) `CHO_XAC_MINH`; (d) `CHUA_TRICH_DUOC`, nhân viên nhập tay rồi đối chiếu lại. **Mọi nhánh:** số dư và danh sách giao dịch của ledger trước = sau, không sinh giao dịch | case-service (4 nhánh + nhập tay) · ledger: số dư/giao dịch không đổi sau tải biên lai · quyền: staff không phải chủ hồ sơ ⇒ 404 + audit | — |
+
 Tiêu chí hoàn thành MVP (mục 11.3): có ít nhất 8 ca chuẩn và 3 ca đổi phản hồi; có ít nhất một ca replan được trình diễn.
+
+TC-13…TC-15 không nằm trong 12 ca bắt buộc của thiết kế v1.0 và không tính vào bảng so A/B ở §4 (không phải quyết định của agent).
 
 ## 2. Chỉ số (mục 11.2)
 

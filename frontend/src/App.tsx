@@ -13,6 +13,7 @@ import Policies from "@/pages/admin/Policies"
 import DataSources from "@/pages/admin/DataSources"
 import AuditLog from "@/pages/admin/AuditLog"
 import Settings from "@/pages/admin/Settings"
+import VerifyPayment from "@/pages/public/VerifyPayment"
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session } = useAuth()
@@ -27,6 +28,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* CÔNG KHAI, không đăng nhập: cổng xác minh yêu cầu thanh toán cho khách */}
+      <Route path="/xac-minh" element={<VerifyPayment />} />
+      <Route path="/xac-minh/:code" element={<VerifyPayment />} />
       <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route index element={<Dashboard />} />
         <Route path="cases" element={<CaseList />} />

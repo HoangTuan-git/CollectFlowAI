@@ -20,6 +20,9 @@ Nguồn: thiết kế v1.0 mục 3, Phụ lục A. Cột "Kiểm bằng" cho bi�
 | UC10 | Phê duyệt & payment request | Staff/Admin | Có (Mock) | core | 04 Phê duyệt | Không phát hành cho khoản đã trả đủ / đang chờ xác minh / trùng | code |
 | UC11 | Xác minh thanh toán | Staff | Có (Mock) | core | 05 Thanh toán thử | FAILED/PENDING không ghi là đã thu; callback lặp không cộng lần hai | code |
 | UC12 | Thống kê, báo cáo, lịch sử | Cả hai | Rút gọn | core | 01, 08 Nhật ký | Staff chỉ xem phạm vi được giao | code |
+| UC13 | Xác minh yêu cầu thanh toán (T1) | **Khách hàng (không tài khoản)** | Có — *đang hiện thực 02/12* | payment (+ api-gateway, audit-report) | 10 Xác minh công khai | Mã hợp lệ ⇒ trạng thái, số tiền, số hoá đơn, tên doanh nghiệp, người duyệt che bớt; mã sai ⇒ cảnh báo giả mạo; đã thanh toán / hết hạn / thất bại ⇒ cảnh báo tương ứng; không lộ thông tin khách; tra quá nhiều lần theo IP ⇒ 429; mọi lần tra có audit | code (TC-13) |
+| UC14 | Thư giải trình số dư (T2) | Staff | Có — *đang hiện thực 02/12* | agent (dữ liệu từ ledger qua case) | 03 Agent Workspace | Thư ghép bằng code (0 lượt LLM), chỉ nêu khoản SUCCESS đã xác minh là đã nhận; khoản khách báo / PENDING nêu riêng, không trừ; hệ thống không tự gửi | code (TC-14) |
+| UC15 | Kiểm tra ảnh biên lai (T3) | Staff | Có — *đang hiện thực 02/12* | case (+ llm-gateway trích ảnh, ledger đối chiếu) | 02 Hồ sơ (chi tiết) | Kết quả `KHOP` / `KHONG_KHOP_NGHI_GIA` / `CHO_XAC_MINH` / `CHUA_TRICH_DUOC` do code quyết; biên lai không tạo giao dịch, không đổi số dư | code (TC-15) |
 
 ## Màn hình (mục 9.1) → thư mục frontend
 
@@ -34,6 +37,11 @@ Nguồn: thiết kế v1.0 mục 3, Phụ lục A. Cột "Kiểm bằng" cho bi�
 | 07 | Nguồn dữ liệu | Admin | `src/pages/admin/DataSources` |
 | 08 | Nhật ký | Admin | `src/pages/admin/AuditLog` |
 | 09 | Cài đặt | Admin | `src/pages/admin/Settings` |
+| 10 | Xác minh yêu cầu thanh toán (công khai, `/xac-minh/<mã>`) | Khách hàng — không đăng nhập | `src/pages/public/` *(đang hiện thực)* |
 
 Lưu ý từ mục 9.3: đổi vai trò phải qua đăng nhập thật (không có nút "đổi vai trò" ở bản thật); màn hình agent ghi rõ
 "Agent đã thực thi" hay "demo mô phỏng theo quy tắc"; luôn hiện trạng thái payment để không ai hiểu "tạo link = đã thu".
+
+Khách hàng của doanh nghiệp **không cần tài khoản** và không vào được màn hình 01–09; nhưng có **cổng xác minh công khai**
+(màn hình 10, UC13): chỉ đọc, chỉ trả lời về đúng một yêu cầu thanh toán theo mã, không lộ thông tin khách. Thư giải trình (UC14)
+đến tay khách qua nhân viên (sao chép gửi), không qua hệ thống.

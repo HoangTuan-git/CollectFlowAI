@@ -20,6 +20,7 @@ class GatewayEnv:
         self.staff = self._login("staff@demo.local", password)
         self.admin = self._login("admin@demo.local", password)
         self.reset_urls, self.service_token = reset_urls or {}, service_token
+        self.last_rebuild = None              # diff đồ thị trước lần dựng lại gần nhất trong prepare_retrieval (để báo)
 
     def _login(self, email: str, password: str) -> dict:
         r = self.c.post("/auth/login", json={"email": email, "password": password})
@@ -83,14 +84,25 @@ class GatewayEnv:
         kg-rag ⇒ đoạn đã gặp: 0 lượt). Đi qua api-gateway bằng admin, như vận hành thật."""
         import time
 
-        end, chk = time.time() + wait_s, None
-        while time.time() < end:
-            chk = self._ok(self.c.get("/admin/graph/check", headers=self.admin, timeout=300))
-            if chk["ok"]:
-                break
-            time.sleep(2)
+        def wait_ok(limit: float) -> dict | None:
+            end, chk = time.time() + limit, None
+            while time.time() < end:
+                chk = self._ok(self.c.get("/admin/graph/check", headers=self.admin, timeout=300))
+                if chk["ok"]:
+                    break
+                time.sleep(2)
+            return chk
+
+        chk = wait_ok(wait_s)
+        self.last_rebuild = None
         if not chk or not chk["ok"]:
-            raise RuntimeError(f"đồ thị chưa khớp sau {wait_s:.0f} s: {chk and chk.get('diff')}")
+            # M7: còn lệch sau khi chờ (vd nút mồ côi do một service seed lại mà không báo xoá) ⇒ dựng lại từ ảnh chụp
+            # (0 lượt Gemini — như reset_demo.py; monolith dựng lại đồ thị MỖI ca). Ghi lại để báo, không giấu.
+            self.last_rebuild = chk and chk.get("diff")
+            self._ok(self.c.post("/admin/graph/rebuild", headers=self.admin, timeout=900))
+            chk = wait_ok(wait_s)
+        if not chk or not chk["ok"]:
+            raise RuntimeError(f"đồ thị chưa khớp sau {wait_s:.0f} s kể cả dựng lại: {chk and chk.get('diff')}")
         out = self._ok(self.c.post("/admin/graph/embed-pending", headers=self.admin, json={"max_calls": max_calls},
                                    timeout=900))
         if out.get("stopped") or out.get("pending"):

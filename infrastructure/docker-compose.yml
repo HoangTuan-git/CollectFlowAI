@@ -213,6 +213,8 @@ services:
       AS_OF_DATE: ${AS_OF_DATE:-2026-11-30}
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
       APPROVAL_URL: http://approval:8000
+      # cổng xác minh công khai: link /xac-minh/{mã} gửi cho khách (dev: frontend profile ui)
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 5s

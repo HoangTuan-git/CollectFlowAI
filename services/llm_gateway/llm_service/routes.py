@@ -1,5 +1,6 @@
 """API llm-gateway-service (chỉ token DỊCH VỤ). Lỗi có `code` để bên gọi dựng lại đúng ngoại lệ:
-budget | daily_cap | provider_daily_quota (429) · not_configured (503) · provider_error (502)."""
+budget | daily_cap | provider_daily_quota (429) · not_configured (503) · provider_error (502)
+· invalid_input (422, chưa tốn lượt) · invalid_output (502, mô hình trả sai schema — lượt đã tốn)."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -51,6 +52,16 @@ class GenerateIn(BaseModel):
     max_calls: int | None = None
 
 
+class ExtractIn(BaseModel):
+    """Ảnh (base64 + mime) + lời dặn CỐ ĐỊNH của bên gọi + JSON schema đầu ra. Không nhận văn bản nào khác."""
+    image_b64: str
+    mime: str
+    prompt: str
+    response_schema: dict[str, Any]
+    run_id: str | None = None
+    max_calls: int | None = None
+
+
 class EmbedIn(BaseModel):
     texts: list[str]
     kind: Literal["document", "query"] = "document"
@@ -65,6 +76,10 @@ def _err(status: int, code: str, detail: str, used: int) -> JSONResponse:
 def _run(fn):
     try:
         out = fn()
+    except gateway.InvalidInput as e:
+        return _err(422, "invalid_input", str(e), gateway.calls_used())
+    except gateway.InvalidOutput as e:
+        return _err(502, "invalid_output", str(e), gateway.calls_used())
     except gateway.ProviderDailyQuota as e:
         return _err(429, "provider_daily_quota", str(e), gateway.calls_used())
     except gateway.DailyCapExceeded as e:
@@ -102,6 +117,19 @@ def embed(body: EmbedIn, _p: Principal = Depends(need("llm:embed")), db: Session
     def call():
         vecs = gateway.embed(db, body.texts, body.kind, run_id=body.run_id)
         return {"vectors": vecs, "calls_used": gateway.calls_used()}
+    return _run(call)
+
+
+@router.post("/extract")
+def extract(body: ExtractIn, _p: Principal = Depends(need("llm:extract")), db: Session = Depends(get_db)):
+    """K3: trích dữ liệu có cấu trúc từ ẢNH (biên lai khách gửi). Route đồng bộ ⇒ FastAPI chạy trong threadpool (SDK
+    đồng bộ không chặn vòng sự kiện). Cùng trần ngày/ngân sách/nhịp/log với generate. KHÔNG che PII được cho ảnh."""
+    gateway.set_call_budget(body.max_calls)
+    gateway.caller_var.set(_p.id.removeprefix("svc:"))
+
+    def call():
+        out = gateway.extract(db, body.image_b64, body.mime, body.prompt, body.response_schema, run_id=body.run_id)
+        return {**out, "model": settings.gemini_model, "calls_used": gateway.calls_used()}
     return _run(call)
 
 

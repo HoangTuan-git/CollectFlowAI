@@ -1,18 +1,20 @@
 """API payment-service — đường dẫn giữ NGUYÊN: /payment-requests*, /payments/mock/callback.
 Nội bộ (token dịch vụ payment:read): GET /internal/invoices/{id}/open-requests (snapshot Rule Engine) ·
-GET /internal/payment-requests?case_id= · GET /internal/graph/export (payment:graph)."""
+GET /internal/payment-requests?case_id= · GET /internal/graph/export (payment:graph).
+CÔNG KHAI (không đăng nhập, giới hạn theo IP): GET /public/verify/{code} — cổng xác minh, chỉ đọc (verify.py) ·
+POST /public/pay/{code} — thanh toán MoMo MOCK cho request ISSUED (PUBLIC_MOCK_PAY_ENABLED; tắt ⇒ 404)."""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
-from payment_service import events, remote, service
+from payment_service import events, remote, service, verify
 from payment_service.db import get_db
 from payment_service.models import PaymentRequest
 
@@ -38,6 +40,42 @@ class PaymentRequestOut(ORM):
     provider_ref: str
     issued_by: str
     created_at: datetime
+    verify_code: str | None = None      # mã xác minh cho khách, dạng nhóm 4-4 (K7QM-3XPA)
+    verify_url: str | None = None       # {PUBLIC_BASE_URL}/xac-minh/{mã} — gửi kèm tin nhắn đòi tiền / in thành QR
+
+    @model_validator(mode="after")
+    def _verify(self):
+        raw = verify.normalize(self.verify_code or "")
+        self.verify_code = verify.display(raw) if raw else None
+        self.verify_url = verify.verify_url(raw) if raw else None
+        return self
+
+
+class VerifyOut(BaseModel):
+    """Phản hồi CÔNG KHAI — mọi khoá luôn có mặt (mã sai cùng hình dạng). KHÔNG có dữ liệu khách/id nội bộ/provider_ref."""
+    hop_le: bool
+    ma: str | None
+    trang_thai: str | None
+    so_tien: int | None
+    so_hoa_don: str | None
+    han: str | None
+    doanh_nghiep: str
+    nguoi_duyet: str | None
+    phat_hanh_luc: str | None
+    co_the_thanh_toan: bool
+    canh_bao: list[str]
+
+
+class MockPayIn(BaseModel):
+    ket_qua: Literal["success", "fail"] = "success"     # kết quả MÔ PHỎNG; KHÔNG có trường số tiền (lấy từ request)
+
+
+class MockPayOut(BaseModel):
+    ma: str | None
+    trang_thai: str
+    so_tien: int
+    da_ghi_so: bool
+    thong_diep: str
 
 
 class CallbackIn(BaseModel):
@@ -76,10 +114,26 @@ def callback(body: CallbackIn, user: Principal = Depends(user_dep), db: Session 
     return service.mock_callback(db, user, body.provider_ref, body.result)
 
 
+# ---------- CÔNG KHAI, chỉ đọc, KHÔNG cần đăng nhập (cổng xác minh chống lừa đảo; giới hạn lần thử theo IP)
+@router.get("/public/verify/{code}", response_model=VerifyOut, tags=["public"])
+def public_verify(code: str, request: Request, db: Session = Depends(get_db)):
+    ip = verify.client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
+    return verify.lookup(db, code, ip)
+
+
+@router.post("/public/pay/{code}", response_model=MockPayOut, tags=["public"])
+def public_mock_pay(code: str, request: Request, body: MockPayIn | None = None, db: Session = Depends(get_db)):
+    ip = verify.client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
+    return verify.mock_pay(db, code, (body or MockPayIn()).ket_qua, ip)
+
+
 # ---------- nội bộ
 def _row(r: PaymentRequest) -> dict:
-    return {"id": r.id, "provider_ref": r.provider_ref, "amount": r.amount, "status": r.status, "ledger_ack": r.ledger_ack,
-            "proposal_id": r.proposal_id, "created_at": r.created_at.isoformat()}
+    # case-service (chi tiết hồ sơ, schemas.PaymentRequestOut) BẮT BUỘC invoice_id + issued_by — thiếu ⇒ 500 ở mọi hồ sơ có
+    # request (lỗi từ M4, test cụm M7 tìm ra; test đơn vị của case dùng payment GIẢ nên không thấy) ⇒ test hợp đồng ở payment.
+    return {"id": r.id, "invoice_id": r.invoice_id, "provider_ref": r.provider_ref, "amount": r.amount, "status": r.status,
+            "ledger_ack": r.ledger_ack, "proposal_id": r.proposal_id, "issued_by": r.issued_by,
+            "verify_code": verify.display(r.verify_code), "created_at": r.created_at.isoformat()}
 
 
 @router.get("/internal/invoices/{invoice_id}/open-requests", tags=["internal"])

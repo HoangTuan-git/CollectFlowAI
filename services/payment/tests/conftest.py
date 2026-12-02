@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from collectflow_common import auth as cauth  # noqa: E402
 from collectflow_common.errors import NotFound, Unavailable  # noqa: E402
-from payment_service import remote  # noqa: E402
+from payment_service import remote, verify  # noqa: E402
 from payment_service.db import SessionLocal, engine  # noqa: E402
 from payment_service.main import app  # noqa: E402
 from payment_service.models import Base  # noqa: E402
@@ -23,7 +23,8 @@ class FakeApproval:
     def add(self, pid, status="APPROVED", type_="collect_remaining", amount=2_500_000, case="case-12", inv="inv-12",
             approver=STAFF):
         self.props[pid] = {"id": pid, "status": status, "type": type_, "amount": amount, "case_id": case,
-                           "invoice_id": inv, "approved": {"approver_id": approver} if status == "APPROVED" else None}
+                           "invoice_id": inv, "invoice_no": "INV-" + inv.split("-")[-1].zfill(4),
+                           "approved": {"approver_id": approver} if status == "APPROVED" else None}
 
     def proposal(self, pid):
         if pid not in self.props:
@@ -36,7 +37,7 @@ class FakeCore:
 
     def __init__(self):
         self.block, self.ledger_down, self.down = None, False, False
-        self.payments, self.advanced, self.failed = {}, [], []
+        self.payments, self.advanced, self.failed, self.recorded = {}, [], [], []
         self.invoice_amount = 2_500_000
 
     def resolve_case(self, user, case_ref):
@@ -56,6 +57,8 @@ class FakeCore:
     def record_payment(self, body):
         if self.ledger_down:
             raise Unavailable("Không kết nối được monolith.")
+        if body["provider_ref"] not in self.payments:
+            self.recorded.append(dict(body))                 # giao dịch MỚI ghi vào sổ (idempotent theo provider_ref)
         pid = self.payments.setdefault(body["provider_ref"], f"pay-{len(self.payments) + 1}")
         bal = self.invoice_amount - sum(2_500_000 for _ in self.payments)
         return {"payment_id": pid, "payment_status": "SUCCESS", "balance": max(0, bal), "case_status": "RESOLVED"}
@@ -75,13 +78,15 @@ class FakeIdentity:
     def user(self, uid):
         if self.down:
             raise Unavailable("identity tắt")
-        return {"id": uid, "role": "admin" if uid == ADMIN else "finance_staff", "approval_limit": 5_000_000, "active": True}
+        return {"id": uid, "role": "admin" if uid == ADMIN else "finance_staff", "approval_limit": 5_000_000, "active": True,
+                "full_name": "Nguyễn Văn An", "email": "[TEST]duyet@example.invalid"}
 
 
 @pytest.fixture(autouse=True)
 def fakes(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    verify.limiter.reset()                       # giới hạn lần tra mã (bộ nhớ tiến trình) không rò giữa các test
     monkeypatch.setattr(remote.auth, "verifier", cauth.JwtVerifier(public_keys={KID: PUB}))
     f = {"approval": FakeApproval(), "core": FakeCore(), "identity": FakeIdentity()}
     for k, v in f.items():

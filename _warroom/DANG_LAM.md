@@ -54,6 +54,14 @@
 
 ---
 
+## Agent con của A — "lớp hướng ra khách hàng" (02/12, chủ dự án duyệt; chỉ code + test đơn vị, KHÔNG Docker/DB/Gemini thật/commit)
+
+**K1 — XONG, ĐÃ NHẢ 02/12 đợt 2 (pytest payment 19→26, approval 11→14 pass; build OK; 0 Docker/DB/Gemini; test cụm CHƯA chạy; cần case /internal/refs/resolve trả invoice_no) (đợt 2, chủ dự án duyệt: approval trả invoice_no cho payment (cách b) + luồng thanh toán mock CÔNG KHAI từ trang xác minh): vùng cũ dưới đây + services/approval/**, tests_cluster/test_m3_approval_payment.py.** Đợt 1: XONG (cổng xác minh yêu cầu thanh toán; pytest payment 7→19 pass, `npm run build` OK; 0 Docker/DB/Gemini; test cụm mới CHƯA chạy):** services/payment/**, infrastructure/gateway/Caddyfile.dev, infrastructure/Caddyfile, frontend/src/App.tsx, trang công khai mới frontend/src/pages/public/**, trang Thanh toán frontend/src/pages/**/Payments*.
+**K2 — XONG, ĐÃ NHẢ 02/12 (thư giải trình số dư, mẫu điền bằng code; pytest agent 74→89 pass, `npm run build` OK; 0 Docker/DB/Gemini; image agent CHƯA build lại):** services/agent/agent_service/agent/** (trừ eval/), services/agent/tests (file mới), frontend/src/pages/**/AgentWorkspace*.
+**K3 — XONG, ĐÃ NHẢ 02/12 (kiểm tra ảnh biên lai; pytest llm-gateway 19→41, case 37→72, agent 89; build OK; 0 Docker/DB/Gemini; test cụm mới CHƯA chạy):** services/llm_gateway/**, services/case/** (route + nghiệp vụ biên lai), services/identity/identity_service/clients.py, trang chi tiết hồ sơ frontend/src/pages/**/Cases* (KHÔNG App.tsx).
+**K4 — XONG, ĐÃ NHẢ 02/12 (tài liệu; docs/10 kịch bản demo mới, chưa chạy thử):** docs/** (trừ docs/09), README.md.
+Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3 THÊM hàm mới ở CUỐI file, không sửa hàm có sẵn).
+
 ## ‹Phiên / thành viên khác›
 
 **Giữ file:** —

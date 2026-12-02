@@ -51,6 +51,9 @@ Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health
 - Khoá Gemini CHỈ ở llm-gateway; `GEMINI_DAILY_CAP` (mặc định 300 lượt/ngày UTC, đếm cả embed và lượt hỏng).
 - `AGENT_MODE=rules` là mặc định; giám khảo chọn LLM trên giao diện.
 - Agent không có đường nào đổi tiền (không scope ghi tiền/duyệt); thanh toán là MoMo **Mock**.
+- *(T1, đang hiện thực 02/12)* Route công khai không cần đăng nhập DUY NHẤT ngoài đăng nhập: `GET /api/public/verify/{code}`
+  (trang `/xac-minh/<mã>`) — chỉ đọc, giới hạn theo IP, có audit. Sau khi lên, kiểm thêm: mã giả ⇒ trang báo cảnh báo giả mạo;
+  `/api/internal/*` vẫn 404.
 - Reset demo: route `/internal/admin/reset-demo` cần token dịch vụ scope `demo:reset` (chỉ client agent) **và**
   `DEMO_RESET_ENABLED=on` ở service đích, **và** không đi qua gateway. Điều khiển eval của agent-service TẮT trên prod.
 - Reset xoá thay đổi của người dùng trên dữ liệu demo (hồ sơ CF-, khách KH-, chính sách POL-, tài liệu gắn dữ liệu demo),

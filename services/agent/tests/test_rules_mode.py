@@ -30,7 +30,7 @@ def test_rules_mode_12_demo_cases(client, staff_h, capsys):
         assert rec["amount"] == amount
         assert body["status"] == "done" and res["proposal_id"]
         assert set(res) == {"finding", "evidence_refs", "uncertainties", "recommended_action", "guardrail_result",
-                            "proposal_id", "answer"}
+                            "proposal_id", "answer", "thu_giai_trinh"}
         assert res["guardrail_result"]["status"] != "BLOCK"
     with capsys.disabled():
         print("\n  ca        ky vong            nhan               so tien  rule")   # ASCII: console Windows cp1252

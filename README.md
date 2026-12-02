@@ -4,6 +4,14 @@ AI Agent kết hợp **Graph RAG** hỗ trợ **điều tra và xử lý công n
 nghiệp. Agent chỉ **đọc dữ liệu và tạo đề xuất**; mọi thay đổi về tiền do người có thẩm quyền duyệt, hệ thống kiểm tra
 lại bằng Rule Engine trước khi thực hiện. Toàn bộ dữ liệu là **giả lập**.
 
+**Hướng đề tài:** Trợ lý AI (Trợ lý thanh toán) + Chống lừa đảo.
+
+Lớp hướng ra khách hàng *(đang hiện thực, 02/12)*: khách **không cần tài khoản** vẫn tự xác minh được một yêu cầu thanh
+toán là thật qua mã/QR trên trang công khai `/xac-minh/<mã>` (mã giả ⇒ cảnh báo lừa đảo); sau mỗi lượt điều tra có **thư
+giải trình số dư** ghép bằng code từ dữ liệu đã xác minh để nhân viên duyệt rồi tự gửi; ảnh **biên lai** khách gửi được
+đối chiếu bằng code với sổ (không bao giờ đổi số dư). Hợp đồng: [docs/07](docs/07_hop_dong_mvp.md) §9 · kịch bản demo:
+[docs/10](docs/10_kich_ban_demo.md).
+
 Thiết kế gốc: *CollectFlow AI — Tài liệu tổng quan & thiết kế hệ thống v1.0 (23/11/2026)*.
 Hợp đồng code: **[docs/07_hop_dong_mvp.md](docs/07_hop_dong_mvp.md)** (§8 = Graph RAG). Quyết định: `_warroom/decisions/LOG.md` (D1–D15).
 
@@ -72,4 +80,4 @@ Xem [docs/DEPLOY.md](docs/DEPLOY.md): Caddy (HTTPS tự động) + reset dữ li
 ## Đọc thêm
 
 [AGENTS.md](AGENTS.md) (luật) · [docs/07](docs/07_hop_dong_mvp.md) (hợp đồng) · [docs/05](docs/05_kiem_thu.md) (kiểm thử) ·
-[docs/DEPLOY.md](docs/DEPLOY.md) · [docs/PORTING.md](docs/PORTING.md) (code chép từ NexisHire) · `_warroom/` (ngữ cảnh dài hạn).
+[docs/10](docs/10_kich_ban_demo.md) (kịch bản demo) · [docs/DEPLOY.md](docs/DEPLOY.md) · [docs/PORTING.md](docs/PORTING.md) (code chép từ NexisHire) · `_warroom/` (ngữ cảnh dài hạn).

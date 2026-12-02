@@ -17,6 +17,15 @@ class Settings(BaseSettings):
     svc_client_id: str = "payment"
     svc_client_secret: str = ""
     as_of_date: date | None = None
+    # Cổng xác minh công khai: đường dẫn trang `/xac-minh/{mã}` cho khách (dev: Vite; prod: https://${DOMAIN})
+    public_base_url: str = "http://localhost:5173"
+    business_name: str = "CollectFlow Demo (doanh nghiệp giả lập)"
+    verify_rate_limit: int = 20             # số lần tra mã tối đa mỗi IP trong một cửa sổ
+    verify_rate_window_s: float = 600.0     # 10 phút
+    # Trang thanh toán MOCK công khai (POST /public/pay/{mã}) để demo "khách quét mã ⇒ thanh toán". Mặc định BẬT vì đây là
+    # MoMo MOCK (không có tiền thật). Với nhà cung cấp THẬT, route này bị thay bằng trang của cổng thanh toán + IPN đã ký
+    # của nhà cung cấp — tắt (off) ⇒ 404.
+    public_mock_pay_enabled: bool = True
 
 
 settings = Settings()

@@ -224,3 +224,38 @@ class DashboardOut(BaseModel):
     cases_by_status: dict[str, int]
     pending_proposals: int
     cases_by_recommended: dict[str, int]
+
+
+# ---------- K3: biên lai khách gửi (chứng cứ do khách tự cung cấp — không đổi số dư)
+ReceiptVerdict = Literal["KHOP", "KHONG_KHOP_NGHI_GIA", "CHO_XAC_MINH", "CHUA_TRICH_DUOC"]
+
+
+class ReceiptOut(ORM):
+    id: str
+    case_id: str
+    evidence_id: str
+    filename: str
+    mime: str
+    size: int
+    sha256: str
+    uploaded_by: str
+    created_at: datetime
+    verdict: ReceiptVerdict
+    source: Literal["llm", "manual"] | None = None
+    extracted: dict[str, Any] | None = None
+    llm_extracted: dict[str, Any] | None = None
+    reasons: list[str] | None = None
+    flags: list[str] | None = None
+    matched_payment: dict[str, Any] | None = None
+    llm_error: str | None = None
+    llm_model: str | None = None
+    checked_by: str | None = None
+    checked_at: datetime | None = None
+
+
+class ReceiptManualIn(BaseModel):
+    """Nhân viên nhập tay khi mô hình không trích được / trích sai (0 lượt Gemini)."""
+    amount: int = Field(gt=0, le=10 ** 13)
+    txn_ref: str | None = Field(default=None, max_length=64)
+    paid_at: str | None = Field(default=None, max_length=40)
+    provider: str | None = Field(default=None, max_length=200)

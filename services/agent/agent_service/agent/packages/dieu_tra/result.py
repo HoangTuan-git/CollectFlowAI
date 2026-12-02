@@ -7,6 +7,7 @@ from __future__ import annotations
 from agent_service.agent.harness.loop import call_tool
 from agent_service.agent.harness.tools import ToolRegistry
 from agent_service.agent.harness.types import RunContext
+from agent_service.agent.packages.dieu_tra import thu_giai_trinh
 from agent_service.meta import fmt_money
 
 LABEL = {
@@ -124,4 +125,16 @@ def build_result(ctx: RunContext, registry: ToolRegistry, *, answer: str | None,
         "recommended_action": {"type": action, "amount": amount, "conditions": conditions_for(action, amount),
                                **({"deviation": ctx.deviation} if ctx.deviation else {})},
         "guardrail_result": guard, "proposal_id": ctx.proposal_ids[-1] if ctx.proposal_ids else None, "answer": answer,
+        # Thư giải trình gửi khách (bản nháp, nhân viên duyệt rồi tự gửi): điền bằng code từ DỮ LIỆU TOOL — không đọc answer
+        "thu_giai_trinh": soan_thu_giai_trinh(ctx, action, guard.get("status")),
     }
+
+
+def soan_thu_giai_trinh(ctx: RunContext, action: str | None, guard_status: str | None) -> dict:
+    """MỘT chỗ dùng chung cho rules + llm. Lỗi soạn thư không được làm hỏng kết quả điều tra."""
+    from agent_service.config import settings
+    try:
+        return thu_giai_trinh.soan_thu(case=ctx.case, outputs=ctx.outputs, action=action, guard_status=guard_status,
+                                       xac_minh_url=settings.xac_minh_url)
+    except Exception as exc:  # noqa: BLE001
+        return thu_giai_trinh.chua_san_sang(f"Không soạn được thư giải trình ({type(exc).__name__}).", action)

@@ -11,8 +11,9 @@ from sqlalchemy import delete, select  # noqa: E402
 
 from collectflow_common.auth import Principal  # noqa: E402
 from collectflow_common.ids import det_id  # noqa: E402
+from collectflow_common.outbox import emit  # noqa: E402
 from approval_service import events, remote  # noqa: E402
-from approval_service.models import Approval, Proposal  # noqa: E402
+from approval_service.models import PRODUCER, Approval, Outbox, Proposal  # noqa: E402
 
 DEMO_CASES = [f"CF-{n}" for n in range(1001, 1013)]
 CF1009_PROPOSAL = det_id("proposal", "CF-1009-demo")
@@ -24,9 +25,15 @@ def seed(db) -> dict:
     if old:
         db.execute(delete(Approval).where(Approval.proposal_id.in_(old)))
         db.execute(delete(Proposal).where(Proposal.id.in_(old)))
+        # M7 (lỗi tìm ra khi đo): đề xuất agent tạo trong một ca eval bị xoá ở đây mà KHÔNG báo kg-rag ⇒ nút Proposal mồ
+        # côi trong đồ thị, đối soát LỆCH mãi. Phát graph.delete cùng giao dịch (như document/case khi seed lại).
+        for pid in old:
+            if pid != CF1009_PROPOSAL:                       # đề xuất demo được chiếu lại (upsert) ngay dưới
+                emit(db, Outbox, PRODUCER, "graph.delete", pid, {"label": "Proposal", "id": pid, "src": f"proposals:{pid}"})
     case = remote.get("core").resolve_case(ADMIN, "CF-1009")
     owner = (case.get("owners") or [None])[0]
     p = Proposal(id=CF1009_PROPOSAL, case_id=case["case_id"], case_code="CF-1009", invoice_id=case["invoice_id"],
+                 invoice_no=case.get("invoice_no"),
                  owner_id=owner, type="collect_remaining", amount=2_000_000, reason="Thu số dư quá hạn (dữ liệu demo).",
                  evidence_refs=[], rule_result={"status": "PASS", "reasons": ["Dữ liệu demo."]}, status="APPROVED",
                  created_by=owner or "seed")

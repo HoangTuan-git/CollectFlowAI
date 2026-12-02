@@ -137,6 +137,7 @@ def test_internal_refs_resolve_scope_and_errors(client, db, staff_h):
     ok = client.post("/api/internal/refs/resolve", headers=h, json={"user_id": staff_id, "role": "finance_staff",
                                                                      "case_ref": "CF-1006"}).json()
     assert (ok["case_code"], ok["contract_code"], ok["customer_code"], ok["owners"]) == ("CF-1006", "HD-06", "KH-06", [staff_id])
+    assert ok["invoice_no"] == "INV-1006"
     r = client.post("/api/internal/refs/resolve", headers=h, json={"user_id": staff2_id, "role": "finance_staff",
                                                                     "case_ref": "CF-1006"})
     assert r.status_code == 404                                         # B8: luật phạm vi một chỗ, kèm audit

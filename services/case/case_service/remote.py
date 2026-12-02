@@ -10,7 +10,7 @@ from collectflow_common.http import ServiceHttp
 from case_service.config import settings
 
 SCOPES = ["identity:users:read", "ledger:read", "customer:read", "approval:read", "payment:read", "kgrag:read",
-          "llm:usage"]
+          "llm:usage", "llm:extract"]
 _tokens: ServiceTokenProvider | None = None
 
 
@@ -99,6 +99,11 @@ class HttpLlm:
 
     def usage_today(self) -> dict:
         return self.h.as_service().get("/api/v1/usage/today")
+
+    def extract(self, body: dict) -> dict:
+        """K3: trích JSON từ ảnh biên lai (Gemini đa phương thức, qua llm-gateway — B6). POST không tự thử lại; gateway tự
+        thử lại lỗi tạm thời trong ngân sách `max_calls`. Lỗi ⇒ ServiceError có `payload["code"]`."""
+        return self.h.as_service().post("/api/v1/extract", body, timeout=150.0)
 
 
 _impl: dict[str, Any] = {}
