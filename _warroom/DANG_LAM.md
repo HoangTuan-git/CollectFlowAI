@@ -12,7 +12,9 @@
 
 ## Phiên A — điều phối chính
 
-**02/12 (A, S02) — ĐANG GIỮ (D15 chuyển microservices theo docs/09; M0 ✅ M26, M1 ✅ M27, M2 ✅ M28, M3 ✅ M29; M5 ✅ M30, M4 ✅ M31, M6 ✅ M32; còn M7 — chờ chủ dự án duyệt trần lượt Gemini). Cụm prod thử `collectflow-prod` (cục bộ, DOMAIN=localhost) đang `stop`, giữ volume: toàn repo phần backend/, services/, libs/, infrastructure/, tests_cluster/; cụm test `collectflow-ct` (project riêng, volume riêng). Cụm dev `collectflow` CHƯA chuyển (vẫn image cũ) — chỉ chuyển khi chủ dự án duyệt (bước ở docs/09 M1). 0 lượt Gemini tới M7.**
+**02/12 (A, S02) — XONG, ĐÃ NHẢ (M33; 0 lượt Gemini; cụm dev chạy kiến trúc mới, 16 container) (chuyển cụm dev `collectflow` sang kiến trúc mới, chủ dự án duyệt): GHI DB Postgres dev (db-init + chép dữ liệu một lần vào DB từng service; `collectflow_db` CHỈ ĐỌC) · Neo4j dev (dựng lại đồ thị) · build + khởi động toàn bộ container dev, gỡ container backend cũ · `infrastructure/.env` (thêm khoá trống, không in). Sao lưu trước: `_warroom/backups/`. 0 lượt Gemini.**
+
+**02/12 (A, S02) — ĐANG GIỮ (D15 chuyển microservices theo docs/09; M0 ✅ M26, M1 ✅ M27, M2 ✅ M28, M3 ✅ M29; M5 ✅ M30, M4 ✅ M31, M6 ✅ M32; còn M7 — chờ chủ dự án duyệt trần lượt Gemini). Cụm prod thử `collectflow-prod` (cục bộ, DOMAIN=localhost) đang `stop`, giữ volume: toàn repo phần backend/, services/, libs/, infrastructure/, tests_cluster/; cụm test `collectflow-ct` (project riêng, volume riêng). Cụm dev `collectflow` ĐÃ chuyển (M33). 0 lượt Gemini tới M7.**
 
 **01/12 (A, S02) — XONG, ĐÃ NHẢ (M24, M25; 7 lượt Gemini; container dev backend + frontend đã build lại) (M24 sửa E05 + M25 mở hồ sơ, chủ dự án duyệt): file harness/loop.py, types.py, dieu_tra/__init__.py, services/case_opening.py, routes/admin.py, DataSources UI, tests; build + khởi động lại container backend và frontend dev; lượt Gemini E05 trần 15. — Trước đó XONG phần đo (M23, 123 lượt) (đo lại demo với M22, chủ dự án duyệt; khoá Gemini mới do chủ dự án đổi): lượt Gemini demo trần 230; container dùng một lần, SQLite tạm, đồ thị trong bộ nhớ. Sau đó: code chức năng mở hồ sơ cho hoá đơn quá hạn (thiết kế hỏi trước).**
 

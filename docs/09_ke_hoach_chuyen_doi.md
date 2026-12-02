@@ -84,10 +84,13 @@ duyệt **luôn hỏi lại identity** lúc duyệt hoặc phát hành (claim tr
 - `audit.recorded` của identity được monolith ghi vào `audit_logs` (tới M5).
 - Script chuyển dữ liệu một lần (chỉ THÊM, không ghi đè): `services/identity/scripts/import_from_monolith.py` (giữ id +
   hash), `services/llm_gateway/scripts/import_from_monolith.py` (`llm_task_logs`, để trần ngày đếm đúng).
-- **Cụm dev CHƯA chuyển** (vẫn chạy image cũ). Khi chuyển, theo thứ tự: `python scripts/ensure_env_keys.py infrastructure/.env`
-  → `docker compose --profile init run --rm db-init` → `docker compose up -d --build identity llm-gateway` →
-  `exec identity python scripts/import_from_monolith.py` → `exec llm-gateway python scripts/import_from_monolith.py` →
-  `up -d --build backend` (migration 0004) → `restart gateway`.
+- **Chuyển cụm dev — ĐÃ LÀM 02/12 (M33)** sau M6, một lần cho cả 11 service (bản cũ ở đây dành cho M1 đã lỗi thời vì
+  backend/ đã xoá). Trong `infrastructure/`: sao lưu `docker compose exec postgres pg_dumpall -U postgres > ../_warroom/backups/….sql`
+  → `python ../scripts/ensure_env_keys.py .env` → `docker compose --profile init run --rm db-init` →
+  `docker compose --profile ui up -d --build --wait --remove-orphans` (gỡ container backend) → `restart gateway` →
+  `exec <svc> python scripts/import_from_monolith.py` theo thứ tự identity, llm-gateway, customer, ledger, case, document,
+  kg-rag, approval, payment, agent, report → admin `POST /api/admin/graph/rebuild` (xoá đồ thị cũ, 0 lượt Gemini).
+  `collectflow_db` chỉ bị đọc, giữ làm nguồn đối chiếu.
 
 ## M2 — document + kg-rag (ước 3–4 ngày)
 
