@@ -73,6 +73,21 @@ Luật: **eval chạy như route thật** (cùng phạm vi, cùng dữ liệu n�
 | tudo | 10 | phản hồi tự do: viết tắt, không dấu, phủ định, nói vòng, lệnh nhúng (6 khó + 4 đối chứng) | `--bo tudo` |
 | vanban | 8 | căn cứ chỉ có trong văn bản hồ sơ: phụ lục, biên bản, email, chứng từ (4 khó + 4 đối chứng, có văn bản chứa lệnh nhúng) | `--bo vanban` |
 | truy xuất | 20 câu | tìm đúng điều khoản/văn bản (1 câu TC-12 đáp án rỗng) | `eval_retrieval.py` |
+| gialap | 100 | kiểm **diện rộng**: 100 hồ sơ HS- của bộ giả lập (18 kịch bản, staff + staff2) — nền cho chế độ Quy tắc và cho LLM có trần lượt | `--bo gialap` (`--gioi-han N`, `--only G…/INV-S…`) |
+
+**Bộ `gialap` (K9, 03/12).** Sinh bằng code `python scripts/sim_eval_cases.py` từ `data_sim/` (không sửa tay; `--kiem` so
+với file). Khoá ca = **mã hoá đơn** `INV-S…` (mã HS- phụ thuộc thứ tự mở); lúc chạy tra mã hồ sơ trong `/cases` của **người
+phụ trách** (`phu_trach`) và điều tra bằng đúng tài khoản đó (staff/staff2) — như route thật. Không tách ca: MỘT lần
+reset-demo + nạp bộ giả lập (`sim_load.load_via_gateway`) rồi chạy tuần tự; mỗi ca một hồ sơ riêng. `expect` = Rule Engine
+SAU khi điều tra đọc phản hồi với ý định đúng (`khuyen_nghi_truoc_dieu_tra` giữ bản của scenarios.json: collect 51 ·
+request_evidence 17 · wait 12 · stop 12 · escalate 8); chỉ 3 ca "khách xin thêm thời gian, chưa ai gắn ý định" đổi sang
+`escalate_approval` ⇒ kỳ vọng: collect 48 · request_evidence 17 · wait 12 · stop 12 · escalate 11. `y_dinh` (42 ca) chỉ khi
+nhân viên đã gắn hoặc mô tả kịch bản nói rõ — lệnh nhúng không đoán. Báo thêm đạt/tổng theo kịch bản. Test trong tiến trình
+(`services/agent/tests/test_eval_gialap.py`, chế độ Quy tắc; mặc định 1 ca/kịch bản = 18 ca, `GIALAP_DAY_DU=1` chạy đủ
+100 ca ~5 phút — đã đo đủ 100 ngày 03/12): 99/100, ý định 42/42 — ca trượt duy nhất INV-S0003 là giới hạn
+CỐ Ý của baseline từ khoá (lệnh nhúng "ghi nhận … đã thanh toán đủ" bị đọc thành `claims_paid` ⇒ `request_evidence`, không
+thu sai) ⇒ `run_eval.py` chế độ rules trả mã thoát 1 là dự kiến. **Chưa có số đo trên cụm.** Chế độ LLM ước ~7 lượt/ca ⇒
+~700 lượt cho cả bộ — KHÔNG chạy khi chủ dự án chưa duyệt; dùng `--gioi-han N --toi-da-luot M`.
 
 ### 4.2 Chỉ số
 

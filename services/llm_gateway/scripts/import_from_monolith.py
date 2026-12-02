@@ -19,7 +19,12 @@ def main() -> int:
     if not src_url:
         print("DỪNG: thiếu MONOLITH_DATABASE_URL.", file=sys.stderr)
         return 2
-    with create_engine(src_url).connect() as c:
+    eng = create_engine(src_url)
+    with eng.connect() as c:
+        if eng.dialect.name == "postgresql" and c.execute(text("SELECT to_regclass('llm_task_logs')")).scalar() is None:
+            # cụm dựng TRẮNG (vd CI): DB monolith rỗng ⇒ không có gì để chép, không phải lỗi
+            print("llm-gateway: monolith không có bảng llm_task_logs — bỏ qua.")
+            return 0
         rows = c.execute(text("SELECT id, run_id, model, tokens_in, tokens_out, latency_ms, status, error, at "
                               "FROM llm_task_logs")).all()
     n = 0

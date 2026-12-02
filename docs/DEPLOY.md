@@ -20,7 +20,7 @@ Internet ──443/80──► Caddy (HTTPS tự động) ──► frontend (ng
 
 | Việc | Gợi ý | Ghi chú |
 | :-- | :-- | :-- |
-| Máy chủ | VPS Linux **4 vCPU / 8 GB RAM / 30 GB đĩa**, Docker + Compose v2 (≥ 2.24 vì dùng `!reset`) | tổng giới hạn RAM các container ≈ 6,4 GB |
+| Máy chủ | VPS Linux **4 vCPU / 8 GB RAM / 40 GB SSD** (tối thiểu 4 vCPU / 4 GB + 2 GB swap / 30 GB), Docker + Compose v2 (≥ 2.24 vì dùng `!reset`) | đo M36: RAM dùng thật ≈ 1,9 GB (giới hạn cộng lại 6,4 GB); CPU nghỉ ≈ 1,5 nhân ⇒ không nên 2 vCPU; image ≈ 3,5 GB + volume ≈ 1 GB + bộ đệm build |
 | Tên miền | bản ghi A trỏ về IP máy chủ | Caddy cần cổng 80/443 mở để xin chứng chỉ Let's Encrypt |
 | Khoá Gemini | khoá RIÊNG cho demo, gói có hạn mức | để trống ⇒ chỉ chế độ Quy tắc; `GEMINI_DAILY_CAP` chặn tiêu quá |
 | Tài khoản giám khảo | 3 tài khoản demo (admin/staff/staff2) với `DEMO_PASSWORD` riêng | gửi mật khẩu qua kênh riêng, KHÔNG ghi vào repo/slide |
@@ -41,8 +41,8 @@ PROD=(docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.
 "${PROD[@]}" run --rm reset python scripts/reset_demo.py --embed --toi-da-luot 4
 ```
 
-Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` ok · đăng nhập staff ⇒ 66 hồ sơ (12 CF- + 54 HS-
-của bộ giả lập; `--khong-gia-lap` ⇒ 12), staff2 ⇒ 46 · lệnh reset in "Bộ giả lập: … lech_ky_vong 0" · CF-1004 ›
+Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` ok · đăng nhập staff ⇒ 65 hồ sơ (12 CF- + 53 HS-
+của bộ giả lập; `--khong-gia-lap` ⇒ 12), staff2 ⇒ 47 · lệnh reset in "Bộ giả lập: … lech_ky_vong 0" · CF-1004 ›
 "Xem đồ thị" có nút · Agent Workspace chế độ Quy tắc ra đề xuất · `https://<DOMAIN>/api/internal/...` ⇒ 404 · lệnh reset in
 "Đồ thị … KHỚP".
 

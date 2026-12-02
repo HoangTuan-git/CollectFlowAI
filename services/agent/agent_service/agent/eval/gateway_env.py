@@ -15,12 +15,28 @@ RESET_ORDER = ("customer", "ledger", "case", "document", "approval", "payment") 
 
 class GatewayEnv:
     def __init__(self, base_url: str, password: str, *, reset_urls: dict[str, str] | None = None,
-                 service_token: Callable[[], str] | None = None, timeout: float = 180.0):
-        self.c = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
+                 service_token: Callable[[], str] | None = None, timeout: float = 180.0, http: Any = None):
+        # `http` (K9): client kiểu httpx.Client có sẵn (test trong tiến trình); mặc định httpx tới api-gateway như cũ
+        self.c = http if http is not None else httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
+        self._password = password
         self.staff = self._login("staff@demo.local", password)
         self.admin = self._login("admin@demo.local", password)
+        self._users = {"staff@demo.local": self.staff, "admin@demo.local": self.admin}
+        # K9 (bộ gialap): mã hồ sơ → header của NGƯỜI PHỤ TRÁCH (điều tra đúng tài khoản chủ hồ sơ, như route thật).
+        # Trống (bộ demo/tudo/vanban) ⇒ mọi ca chạy bằng staff như trước.
+        self.case_owner: dict[str, dict] = {}
         self.reset_urls, self.service_token = reset_urls or {}, service_token
         self.last_rebuild = None              # diff đồ thị trước lần dựng lại gần nhất trong prepare_retrieval (để báo)
+
+    def user(self, email: str) -> dict:
+        """Header Authorization của một tài khoản demo (đăng nhập lần đầu khi cần — vd staff2@demo.local)."""
+        if email not in self._users:
+            self._users[email] = self._login(email, self._password)
+        return self._users[email]
+
+    def actor(self, case_ref: str) -> dict:
+        """Tài khoản điều tra / ghi phản hồi cho hồ sơ: chủ hồ sơ nếu đã đăng ký (gialap), không thì staff."""
+        return self.case_owner.get(case_ref, self.staff)
 
     def _login(self, email: str, password: str) -> dict:
         r = self.c.post("/auth/login", json={"email": email, "password": password})
@@ -44,7 +60,7 @@ class GatewayEnv:
                 if res["errors"]:
                     raise RuntimeError(f"setup agreement lỗi: {res['errors']}")
             elif step["kind"] == "response":
-                self._ok(self.c.post(f"/cases/{case['case']}/responses", headers=self.staff, json={
+                self._ok(self.c.post(f"/cases/{case['case']}/responses", headers=self.actor(case["case"]), json={
                     "text": step["text"], "channel": step.get("channel", "email"),
                     "claims_paid": bool(step.get("claims_paid", False))}))
             elif step["kind"] == "document":
@@ -62,11 +78,12 @@ class GatewayEnv:
                 raise ValueError(f"setup không hỗ trợ: {step['kind']}")
 
     def investigate(self, case_ref: str, question: str | None, mode: str, llm: Any = None) -> dict:
-        return self._ok(self.c.post(f"/cases/{case_ref}/investigate", headers=self.staff,
+        return self._ok(self.c.post(f"/cases/{case_ref}/investigate", headers=self.actor(case_ref),
                                     json={"question": question, "mode": mode}))
 
     def latest_response(self, case_ref: str) -> dict | None:
-        return self._ok(self.c.get(f"/tools/cases/{case_ref}/latest-response", headers=self.staff)).get("response")
+        return self._ok(self.c.get(f"/tools/cases/{case_ref}/latest-response",
+                                   headers=self.actor(case_ref))).get("response")
 
     def reset(self) -> None:
         tok = self.service_token() if self.service_token else ""

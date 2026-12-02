@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**02/12 (A, S02) — XONG, ĐÃ NHẢ (M36; prod thử đã `stop`, cụm dev up lại) (đo tài nguyên để chuẩn bị VPS, chủ dự án yêu cầu): `stop` cụm dev (giữ volume, up lại sau); build + chạy cụm prod thử `collectflow-prod` (DOMAIN=localhost, KHÔNG khoá Gemini); ghi DB prod thử (reset + bộ giả lập); tải giả bằng chế độ Quy tắc. 0 lượt Gemini.**
+
 **02/12 (A, S02) — XONG, ĐÃ NHẢ (M35; cụm dev chạy image mới + bộ giả lập; cụm test `stop`) (nạp bộ giả lập K7 vào cụm dev, chủ dự án duyệt): chạy cụm test `collectflow-ct` (run.sh) rồi `stop`; sao lưu Postgres dev; build + khởi động lại TOÀN BỘ cụm dev (migration pay_0002, ap_0002, ca_0002); GHI DB dev (sim_load: CSV + mở hồ sơ HS- + phản hồi + tài liệu); Neo4j dev. 0 lượt Gemini.**
 
 **02/12 (A, S02) — XONG, ĐÃ NHẢ (M34; 287 lượt M7 + 9 lượt biên lai; khoá Gemini đã gỡ khỏi cụm test; cụm dev đã up lại (image cũ, CHƯA có tính năng T1–T3)) (M7 đo chung, chủ dự án duyệt TRẦN 300 LƯỢT Gemini): lượt Gemini ≤ 300 TOÀN BỘ M7 (chặn cứng bằng `GEMINI_DAILY_CAP=300` ở llm-gateway cụm test) · cụm test `collectflow-ct` (build lại kg-rag + agent, bật khoá Gemini qua lớp `docker-compose.eval.yml` + `.env.eval` gitignore; eval reset dữ liệu demo của cụm test) · file: kg_rag embedder/routes/tests, agent eval (gateway_env, run_eval, eval_retrieval mới), infrastructure/docker-compose.eval.yml. Cụm dev: tạm `stop` (giữ volume) trong lúc đo để nhường CPU/RAM (Docker 4 CPU/5,8 GB; 31 container làm reset hết hạn) — đo xong `docker compose --profile ui up -d`.**
@@ -68,6 +70,9 @@ Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3
 **K6 — XONG, ĐÃ NHẢ 02/12 (pytest case 72→90; 0 Gemini/Docker; đo thật chờ sau M7) (bộ ảnh biên lai GIẢ LẬP + script đo biên lai, 0 lượt Gemini khi soạn; đo thật ≤ 30 lượt sau M7, chủ dự án duyệt): services/case/scripts/eval_receipts.py (mới), services/case/eval_data/receipts/** (mới).**
 
 **K7 — XONG, ĐÃ NHẢ 02/12 (test_all xanh: customer 6→7, ledger 24→30, case 90→95, document 19→20, approval 15→16, payment 27→28, agent 95; 0 Docker/DB/Gemini; CHƯA nạp thử trên cụm — phiên A build agent + 6 service rồi `exec agent python scripts/sim_load.py`; thiết kế reset (b): reset-demo xoá CẢ bộ giả lập, reset_demo.py nạp lại; thêm services/agent/Dockerfile (COPY sim_load + data_sim) + test_sim_* ở 6 service) (bộ dữ liệu GIẢ LẬP ~100 hồ sơ cho demo, chủ dự án duyệt; chỉ code + test, KHÔNG Docker/DB/Gemini/commit):** `data_sim/**` (mới, gốc repo), `scripts/sim_*.py` (mới), phần reset-demo của các service sở hữu dữ liệu (CHỈ hàm seed/reset: services/{customer,ledger,case,document,approval,payment}/scripts/seed_demo.py + route reset nếu cần), services/agent/scripts/reset_demo.py, docs/10_kich_ban_demo.md (thêm mục dữ liệu), docs/DEPLOY.md §4–5.
+
+**K8 — ĐANG GIỮ 03/12 (CI GitHub Actions, chủ dự án duyệt; KHÔNG Docker/push/commit):** `.github/workflows/**` (mới), `scripts/ci_*.sh` (mới nếu cần), `requirements-dev.txt`/tương đương ở gốc (mới nếu cần).
+**K9 — ĐANG GIỮ 03/12 (bộ eval `gialap` từ 100 hồ sơ HS- của bộ giả lập, chủ dự án duyệt; KHÔNG Docker/Gemini/commit):** services/agent/agent_service/agent/packages/dieu_tra/eval_cases_gialap.json (mới), services/agent/scripts/run_eval.py, services/agent/agent_service/agent/eval/** (CHỈ thêm, giữ hành vi bộ cũ), services/agent/tests (file mới), docs/05_kiem_thu.md (§4.1 bộ ca), scripts/sim_eval_cases.py (mới).
 
 ## ‹Phiên / thành viên khác›
 

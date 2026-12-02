@@ -41,7 +41,7 @@ thu phần còn lại. Muốn cảnh "thấy SUCCESS ⇒ thu phần còn lại" 
 - Chế độ agent: **Quy tắc** (0 lượt Gemini, ~1 s). Chế độ LLM tốn lượt Gemini — chỉ dùng khi chủ dự án duyệt.
 - (Tuỳ chọn T3) chuẩn bị 1 ảnh biên lai tự soạn (giả lập): mã GD `BANK-DEMO-1006A`, số tiền **3.200.000** (cố ý lệch sổ).
 - Reset (`reset_demo.py`) mặc định nạp lại cả **bộ giả lập ~100 hồ sơ HS-** (§6) ⇒ danh sách hồ sơ của staff có 66 dòng
-  (12 CF- + 54 HS-); CF-1006 vẫn y như trên. Gõ `CF-1006` vào ô tìm để mở nhanh.
+  (12 CF- + 53 HS-); CF-1006 vẫn y như trên. Gõ `CF-1006` vào ô tìm để mở nhanh.
 
 ## 4. Kịch bản
 
@@ -96,7 +96,7 @@ tài liệu `PL-S/EM-S/BB-S/UNC-S/TL-S…`; hồ sơ do `open-overdue` mở mang
 | Tài liệu | 41 (phụ lục gia hạn, biên bản, email — 2 email có lệnh nhúng, ủy nhiệm chi, thư từ chối, bảng đối chiếu) |
 | Tranh chấp | 0 — ledger không có đường nhập tranh chấp (chỉ seed demo); "khiếu nại" thể hiện bằng ý định của phản hồi |
 
-Hồ sơ HS-: `staff` 54, `staff2` 46 (trước đây staff2 không có hồ sơ nào). Trạng thái: NEW, INVESTIGATING, DISPUTED, EXTENDED,
+Hồ sơ HS-: `staff` 53, `staff2` 47 (trước đây staff2 không có hồ sơ nào). Trạng thái: NEW, INVESTIGATING, DISPUTED, EXTENDED,
 WAITING_EVIDENCE. Khuyến nghị Rule Engine sau khi nạp (test `services/ledger/tests/test_sim_data.py` chạy `engine.py` thật;
 `sim_load.py` đối chiếu lại trên cụm và in số lệch):
 
