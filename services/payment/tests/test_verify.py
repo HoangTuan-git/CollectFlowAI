@@ -240,8 +240,9 @@ def test_backfill_fills_old_requests_once_and_survives_outage(client, db, staff_
     approval + identity (cùng nguồn như lúc phát hành), che tên; chạy lại không đổi gì; case sập ⇒ bỏ qua, không lỗi."""
     from scripts.backfill_verify_info import backfill
 
-    rid = _issue(client, staff_h, fakes)["id"]
-    req = db.get(PaymentRequest, rid)
+    issued = _issue(client, staff_h, fakes)
+    code = issued["verify_code"]                                    # mã chỉ trả MỘT lần lúc phát hành (P1)
+    req = db.get(PaymentRequest, issued["id"])
     req.invoice_no, req.approver_name_masked = None, None          # giả lập request cũ
     db.commit()
     fakes["core"].down = True
@@ -253,5 +254,5 @@ def test_backfill_fills_old_requests_once_and_survives_outage(client, db, staff_
     db.refresh(req)
     assert req.invoice_no == "INV-1012"
     assert backfill(db) == {"thieu": 0, "da_dien": 0}
-    v = client.get(f"/api/public/verify/{req.verify_code}", headers={"X-Forwarded-For": "198.51.100.77"}).json()
+    v = _verify(client, code, ip="198.51.100.77").json()
     assert v["so_hoa_don"] == "INV-1012" and v["nguoi_duyet"] == "Ng*** V*** A"

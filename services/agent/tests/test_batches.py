@@ -92,7 +92,11 @@ def test_rules_batch_runs_like_route(bc):
         run = bc.get(f"/api/agent-runs/{it['run_id']}", headers=h).json()   # mở kết quả như lượt chạy thường
         assert run["run"]["mode"] == "rules" and run["run"]["status"] == "done"
         tools = [t["tool"] for t in run["tool_traces"]]
-        assert tools[0] == "load_case" and "create_case_proposal" in tools and all(t["ok"] for t in run["tool_traces"])
+        # P3: hồ sơ CÓ phản hồi khách ⇒ bước INTAKE (cô lập, chạy trước Agent) là vết đầu tiên; lô chạy như route thường
+        if tools and tools[0] == "intake":
+            tools = tools[1:]
+        assert tools[0] == "load_case" and "create_case_proposal" in tools
+        assert all(t["ok"] for t in run["tool_traces"])
         if it["case_code"] == "CF-1001":
             assert tools == SEQ                                         # y hệt test route (test_rules_mode)
         assert run["run"]["result"]["recommended_action"]["type"] == typ
