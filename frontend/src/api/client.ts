@@ -98,11 +98,12 @@ export function qs(params: Record<string, string | undefined | null>): string {
   return s ? `?${s}` : ""
 }
 
-// ---- Cổng xác minh yêu cầu thanh toán (K1): CÔNG KHAI — không gắn JWT, không đụng phiên đăng nhập.
-export async function verifyPaymentCode(code: string): Promise<import("./types").PublicVerifyResult> {
+// ---- Cổng xác minh yêu cầu thanh toán (đặc tả bản nộp P1): CÔNG KHAI — không gắn JWT, không đụng phiên đăng nhập.
+// Mã luôn đi trong BODY của POST (không nằm trên URL ⇒ không vào log truy cập của máy chủ).
+async function publicPost<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`${BASE}/public/verify/${encodeURIComponent(code.trim())}`)
+    res = await fetch(`${BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) })
   } catch {
     throw new ApiError(0, "Không kết nối được máy chủ, hãy thử lại sau.")
   }
@@ -115,9 +116,33 @@ export async function verifyPaymentCode(code: string): Promise<import("./types")
   }
   if (!res.ok) {
     const d = data && typeof data === "object" && "detail" in data ? detailText((data as { detail: unknown }).detail) : ""
-    throw new ApiError(res.status, d || (res.status === 429 ? "Bạn đã tra mã quá nhiều lần. Vui lòng thử lại sau ít phút." : `Lỗi ${res.status}`))
+    throw new ApiError(res.status, d || (res.status === 429 ? "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ít phút." : `Lỗi ${res.status}`))
   }
-  return data as import("./types").PublicVerifyResult
+  return data as T
+}
+
+export function verifyPaymentCode(code: string): Promise<import("./types").PublicVerifyResult> {
+  return publicPost("/public/verify", { code: code.trim() })
+}
+
+// ---- Tầng 2 (đặc tả P2): mã + OTP (mock) ⇒ token 15 phút gắn với ĐÚNG MỘT yêu cầu. Token chỉ giữ trong bộ nhớ trang.
+export const portalApi = {
+  requestOtp: (code: string) => publicPost<import("./types").PortalOtpOut>("/public/verify/otp/request", { code: code.trim() }),
+  confirmOtp: (code: string, otp: string) =>
+    publicPost<{ token: string; het_han_sau_giay: number }>("/public/verify/otp/confirm", { code: code.trim(), otp: otp.trim() }),
+  respond: (token: string, text: string) =>
+    publicPost<{ da_gui: boolean; thong_diep: string }>("/public/case-detail/response", { text }, { Authorization: `Bearer ${token}` }),
+  async detail(token: string): Promise<import("./types").PortalCaseDetail> {
+    let res: Response
+    try {
+      res = await fetch(`${BASE}/public/case-detail`, { headers: { Authorization: `Bearer ${token}` } })
+    } catch {
+      throw new ApiError(0, "Không kết nối được máy chủ, hãy thử lại sau.")
+    }
+    const data = await res.json().catch(() => null)
+    if (!res.ok) throw new ApiError(res.status, (data && detailText((data as { detail: unknown }).detail)) || `Lỗi ${res.status}`)
+    return data as import("./types").PortalCaseDetail
+  },
 }
 
 // ---- K3 — biên lai khách gửi (case-service /cases/{id}/receipts). Tải ảnh có thể chờ mô hình đọc ảnh tới ~2 phút.
@@ -146,26 +171,7 @@ export async function fetchReceiptImage(caseId: string, id: string): Promise<str
   return URL.createObjectURL(await res.blob())
 }
 
-// ---- Thanh toán MoMo MOCK công khai (K1): không gắn JWT; KHÔNG gửi số tiền (máy chủ lấy từ yêu cầu thanh toán).
-export async function mockPayPublic(code: string, ket_qua: "success" | "fail" = "success"): Promise<import("./types").PublicMockPayResult> {
-  let res: Response
-  try {
-    res = await fetch(`${BASE}/public/pay/${encodeURIComponent(code.trim())}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ket_qua }),
-    })
-  } catch {
-    throw new ApiError(0, "Không kết nối được máy chủ, hãy thử lại sau.")
-  }
-  const text = await res.text()
-  let data: unknown = null
-  try {
-    data = text ? JSON.parse(text) : null
-  } catch {
-    data = null
-  }
-  if (!res.ok) {
-    const d = data && typeof data === "object" && "detail" in data ? detailText((data as { detail: unknown }).detail) : ""
-    throw new ApiError(res.status, d || `Lỗi ${res.status}`)
-  }
-  return data as import("./types").PublicMockPayResult
+// ---- Thanh toán MoMo MOCK công khai: không gắn JWT; KHÔNG gửi số tiền (máy chủ lấy từ yêu cầu thanh toán).
+export function mockPayPublic(code: string, ket_qua: "success" | "fail" = "success"): Promise<import("./types").PublicMockPayResult> {
+  return publicPost("/public/pay", { code: code.trim(), ket_qua })
 }

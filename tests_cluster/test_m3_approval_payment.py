@@ -82,38 +82,43 @@ def test_agent_header_cannot_approve(api, staff):
     assert r.status_code == 403
 
 
-# ---------- cổng xác minh yêu cầu thanh toán (CÔNG KHAI qua gateway, không đăng nhập, chỉ đọc)
-_PUBLIC_KEYS = {"hop_le", "ma", "trang_thai", "so_tien", "so_hoa_don", "han", "doanh_nghiep", "nguoi_duyet",
-                "phat_hanh_luc", "co_the_thanh_toan", "canh_bao"}
+# ---------- cổng xác minh yêu cầu thanh toán tầng 1 (đặc tả bản nộp P1): CÔNG KHAI qua gateway, không đăng nhập, chỉ
+# đọc; mã trong BODY của POST (không trên URL); DB chỉ lưu hash ⇒ danh sách cho nhân viên chỉ có 2 ký tự gợi ý.
+_PUBLIC_KEYS = {"ket_qua", "hop_le", "ma_goi_y", "trang_thai", "so_tien", "so_hoa_don", "han", "doanh_nghiep",
+                "nguoi_duyet", "phat_hanh_luc", "co_the_thanh_toan", "canh_bao"}
+
+
+def _pv(api, code, ip):
+    return api.post("/public/verify", json={"code": code}, headers={"X-Forwarded-For": ip})
 
 
 def test_public_verify_seeded_code_without_login(api, staff):
-    """Seed demo đặt mã cố định CFDM-K9QX cho MOCK-DEMO1009 (có thể đã SUCCEEDED do test TC-09 chạy trước)."""
+    """Seed demo đặt mã cố định CFDM-K9QX (dạng cũ 8 ký tự, vẫn tra được) cho MOCK-DEMO1009 (có thể đã SUCCEEDED do TC-09)."""
     for variant in ("CFDM-K9QX", "cfdmk9qx"):
-        r = api.get(f"/public/verify/{variant}", headers={"X-Forwarded-For": "198.51.100.11"})   # KHÔNG gửi JWT
+        r = _pv(api, variant, "198.51.100.11")                                   # KHÔNG gửi JWT
         assert r.status_code == 200, r.text
         body = r.json()
-        assert set(body) == _PUBLIC_KEYS and body["hop_le"] is True and body["ma"] == "CFDM-K9QX"
+        assert set(body) == _PUBLIC_KEYS and body["ket_qua"] in ("VALID", "ALREADY_PAID") and body["ma_goi_y"] == "QX"
         assert body["trang_thai"] in ("ISSUED", "SUCCEEDED") and body["so_tien"] == 2_000_000
         assert "MOCK-DEMO1009" not in r.text                                    # không lộ provider_ref
         if body["trang_thai"] == "SUCCEEDED":
-            assert any("đã được thanh toán" in w for w in body["canh_bao"])
+            assert body["ket_qua"] == "ALREADY_PAID" and any("đã được thanh toán" in w for w in body["canh_bao"])
     reqs = api.get("/payment-requests", headers=staff).json()
     mine = [x for x in reqs if x["provider_ref"] == "MOCK-DEMO1009"]
-    assert mine and mine[0]["verify_code"] == "CFDM-K9QX" and mine[0]["verify_url"].endswith("/xac-minh/CFDM-K9QX")
+    assert mine and mine[0]["verify_code"] is None and mine[0]["verify_hint"] == "QX"   # mã rõ không xem lại được
 
 
 def test_public_verify_unknown_code_warns_fraud(api):
-    r = api.get("/public/verify/ZZZZ-ZZZZ", headers={"X-Forwarded-For": "198.51.100.12"})
-    assert r.status_code == 200 and r.json()["hop_le"] is False and "GIẢ MẠO" in r.json()["canh_bao"][0]
+    r = _pv(api, "CF-ZZZZZ-ZZZZZ", "198.51.100.12")
+    assert r.status_code == 200 and r.json()["ket_qua"] == "NOT_FOUND" and "giả mạo" in r.json()["canh_bao"][0]
     assert set(r.json()) == _PUBLIC_KEYS
 
 
 def test_public_verify_rate_limited_per_ip(api, admin):
-    """20 lần / 10 phút mỗi IP (mặc định) ⇒ lần 21 bị 429. IP riêng (TEST-NET) để không chặn test khác. Audit tới report."""
-    ip = {"X-Forwarded-For": "198.51.100.99"}
-    codes = [api.get("/public/verify/QQQQ-QQQQ", headers=ip).status_code for _ in range(21)]
-    assert codes[:20] == [200] * 20 and codes[20] == 429
+    """10 lần / phút mỗi IP (mặc định) ⇒ lần 11 bị 429. IP riêng (TEST-NET) để không chặn test khác. Audit tới report."""
+    ip = "198.51.100.99"
+    got = [_pv(api, "CF-QQQQQ-QQQQQ", ip).status_code for _ in range(11)]
+    assert got[:10] == [200] * 10 and got[10] == 429
     ok = _poll(lambda: any(x["action"] == "public_verify" for x in api.get("/audit-logs", headers=admin).json()))
     assert ok, "audit public_verify từ payment-service chưa tới audit_logs"
 
@@ -136,16 +141,17 @@ def test_public_verify_then_mock_pay_then_verify_succeeded(api, staff, admin):
     assert req.status_code == 201, req.text
     code = req.json()["verify_code"]
     ip = {"X-Forwarded-For": "198.51.100.21"}
-    v1 = api.get(f"/public/verify/{code}", headers=ip).json()
-    assert v1["hop_le"] and v1["trang_thai"] == "ISSUED" and v1["co_the_thanh_toan"] and v1["so_tien"] == amount
+    assert code.startswith("CF-") and len(code) == 14                    # mã rõ CHỈ có trong response phát hành
+    v1 = api.post("/public/verify", json={"code": code}, headers=ip).json()
+    assert v1["ket_qua"] == "VALID" and v1["trang_thai"] == "ISSUED" and v1["co_the_thanh_toan"] and v1["so_tien"] == amount
     assert v1["so_hoa_don"] in (None, case["invoice_no"])          # null cho tới khi case /refs/resolve trả invoice_no
-    paid = api.post(f"/public/pay/{code}", headers=ip, json={"ket_qua": "success"})
+    paid = api.post("/public/pay", headers=ip, json={"code": code, "ket_qua": "success"})
     assert paid.status_code == 200, paid.text
     assert paid.json()["trang_thai"] == "SUCCEEDED" and paid.json()["so_tien"] == amount
-    v2 = api.get(f"/public/verify/{code}", headers=ip).json()
-    assert v2["trang_thai"] == "SUCCEEDED" and any("đã được thanh toán" in w for w in v2["canh_bao"])
+    v2 = api.post("/public/verify", json={"code": code}, headers=ip).json()
+    assert v2["ket_qua"] == "ALREADY_PAID" and v2["trang_thai"] == "SUCCEEDED" and any("đã được thanh toán" in w for w in v2["canh_bao"])
     want = case["balance"] - amount
     assert _poll(lambda: _cases(api, staff)[case["code"]]["balance"] == want)   # ledger trừ ĐÚNG một lần
-    again = api.post(f"/public/pay/{code}", headers=ip, json={"ket_qua": "success"})
+    again = api.post("/public/pay", headers=ip, json={"code": code, "ket_qua": "success"})
     assert again.status_code == 409
     assert _cases(api, staff)[case["code"]]["balance"] == want

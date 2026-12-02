@@ -82,13 +82,38 @@ class FakeIdentity:
                 "full_name": "Nguyễn Văn An", "email": "[TEST]duyet@example.invalid"}
 
 
+class FakePortal:
+    """case (kênh liên lạc đã lưu + ghi phản hồi portal) + ledger (chi tiết hoá đơn, CHỈ ĐỌC) cho tầng 2."""
+
+    def __init__(self):
+        self.contact = "lienhe12@example.invalid"
+        self.responses = []
+        self.payments = [
+            {"id": "pay-a", "amount": 1_000_000, "status": "SUCCESS", "provider_ref": "MOMO-OK1", "verified_at": "2026-11-12T09:00:00"},
+            {"id": "pay-b", "amount": 500_000, "status": "PENDING", "provider_ref": "MOMO-PEND", "verified_at": None},
+            {"id": "pay-c", "amount": 700_000, "status": "SUCCESS", "provider_ref": "MOMO-UNVER", "verified_at": None},
+        ]
+
+    def context(self, case_id):
+        return {"case_id": case_id, "case_code": "CF-1012", "contact_ref": self.contact}
+
+    def add_response(self, case_id, text, request_ref):
+        self.responses.append({"case_id": case_id, "text": text, "request_ref": request_ref})
+        return {"response_id": f"resp-{len(self.responses)}", "received_at": "2026-12-02T10:00:00", "channel": "portal"}
+
+    def invoice(self, invoice_id):
+        return {"invoice": {"id": invoice_id, "invoice_no": "INV-0012", "amount": 3_500_000, "due_date": "2026-11-10"},
+                "payments": self.payments,
+                "evaluation": {"balance": 2_500_000, "paid_verified": 1_000_000, "pending_amount": 500_000}}
+
+
 @pytest.fixture(autouse=True)
 def fakes(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     verify.limiter.reset()                       # giới hạn lần tra mã (bộ nhớ tiến trình) không rò giữa các test
     monkeypatch.setattr(remote.auth, "verifier", cauth.JwtVerifier(public_keys={KID: PUB}))
-    f = {"approval": FakeApproval(), "core": FakeCore(), "identity": FakeIdentity()}
+    f = {"approval": FakeApproval(), "core": FakeCore(), "identity": FakeIdentity(), "portal": FakePortal()}
     for k, v in f.items():
         remote.set_impl(k, v)
     yield f

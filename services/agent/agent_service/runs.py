@@ -21,6 +21,7 @@ from agent_service.agent.harness.tools import ToolRegistry
 from agent_service.agent.harness.types import RunContext
 from agent_service.agent.packages.dieu_tra import build_package
 from agent_service.agent.packages.dieu_tra.llm_mode import run_llm
+from agent_service.agent.packages.dieu_tra.intake import run_intake
 from agent_service.agent.packages.dieu_tra.rules_mode import run_rules
 from agent_service.agent.packages.dieu_tra.thu_giai_trinh import chua_san_sang
 from agent_service.config import settings
@@ -57,9 +58,12 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
 
 
 def investigate(db: Session, user: Principal, case_ref: str, question: str | None = None, mode: str | None = None,
-                llm=None) -> dict:
+                llm=None, intake_llm=None) -> dict:
     """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
-    `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway."""
+    `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway.
+    P3 (đặc tả bản nộp): bước INTAKE cô lập chạy TRƯỚC Agent — đọc văn bản thô của khách bằng MỘT lượt LLM KHÔNG tool (chế
+    độ llm) hoặc quy tắc (chế độ rules); Agent chỉ nhận JSON. Route/eval (llm=None): intake dùng Gemini thật như Agent. Test
+    truyền `llm` kịch bản mà không truyền `intake_llm` ⇒ intake dùng quy tắc (không ăn mất lượt kịch bản của Agent)."""
     case = api.case().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
@@ -72,6 +76,10 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
     package = build_package(settings.agent_max_steps)
     status, result = "done", None
     try:
+        intake_adapter = None
+        if mode == "llm":
+            intake_adapter = intake_llm if intake_llm is not None else (None if llm is not None else GeminiAdapter(db, run.id))
+        run_intake(ctx, intake_adapter)
         if mode == "rules":
             result = run_rules(ctx, ToolRegistry(package.tools))
         else:

@@ -111,4 +111,5 @@ def test_internal_requests_satisfy_case_detail_contract(client, staff_h, fakes):
     row = client.get("/api/internal/payment-requests", params={"case_id": "case-12"}, headers=_svc("payment:read")).json()[0]
     required = {"id", "invoice_id", "proposal_id", "amount", "status", "provider_ref", "issued_by", "created_at"}
     assert required <= set(row) and all(row[k] is not None for k in required)
-    assert row["verify_code"] and len(row["verify_code"]) == 9           # dạng 4-4 cho nhân viên xem trong hồ sơ
+    # P1: DB chỉ còn hash ⇒ nội bộ chỉ có 2 ký tự gợi ý để nhân viên đối chiếu khi khách gọi, KHÔNG có mã rõ
+    assert "verify_code" not in row and row["verify_hint"] and len(row["verify_hint"]) == 2

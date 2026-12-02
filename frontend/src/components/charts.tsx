@@ -3,8 +3,35 @@
 //   đã chạy validate_palette (sáng: đạt, cảnh báo tương phản ⇒ luôn có chú giải kèm số; tối trên #1b1f25: đạt hết).
 // - thanh mảnh, đầu bo 4px neo ở đường gốc, khe 2px giữa các đoạn; chữ dùng màu chữ, không dùng màu chuỗi.
 // - rê chuột ⇒ tooltip từng thanh; mỗi biểu đồ có bảng ẩn cho trình đọc màn hình.
-import { useState, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+
+/**
+ * Hiệu ứng "chạy" khi biểu đồ/số vừa hiện: trả về k từ 0 → 1 (ease-out) trong `dur` ms, bắt đầu sau `delay` ms.
+ * Máy bật giảm chuyển động ⇒ k = 1 ngay. Chỉ dùng cho TRÌNH BÀY: số thật luôn là giá trị đích (bảng ẩn đọc số đích).
+ */
+export function useTween(dur = 900, delay = 0) {
+  const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const [k, setK] = useState(reduce ? 1 : 0)
+  useEffect(() => {
+    if (reduce) return
+    let id = 0
+    const t0 = performance.now() + delay
+    const tick = (now: number) => {
+      const u = Math.min(1, Math.max(0, (now - t0) / dur))
+      setK(1 - Math.pow(1 - u, 3))
+      if (u < 1) id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [dur, delay, reduce])
+  return k
+}
+/** Số đếm lên tới `value` (hiển thị theo `fmt`). */
+export function CountUp({ value, fmt = (v) => String(Math.round(v)), dur = 1100, delay = 0 }: { value: number; fmt?: (v: number) => string; dur?: number; delay?: number }) {
+  const k = useTween(dur, delay)
+  return <span aria-label={fmt(value)}><span aria-hidden="true">{fmt(value * k)}</span></span>
+}
 
 export interface Datum { key: string; label: string; value: number; hint?: string }
 
@@ -33,6 +60,7 @@ function SrTable({ caption, rows, fmt }: { caption: string; rows: Datum[]; fmt: 
 /** Cột đứng, một chuỗi (vd. dư nợ theo tuổi nợ). Nhãn giá trị trên đầu cột (ít cột ⇒ ghi hết vẫn gọn). */
 export function Columns({ data, fmt, short, caption, height = 180 }: { data: Datum[]; fmt: (v: number) => string; short: (v: number) => string; caption: string; height?: number }) {
   const t = useTip()
+  const k = useTween(1000, 150)
   const max = Math.max(1, ...data.map((d) => d.value))
   return (
     <div data-viz className="relative">
@@ -40,8 +68,8 @@ export function Columns({ data, fmt, short, caption, height = 180 }: { data: Dat
         {data.map((d) => (
           <div key={d.key} className="flex h-full flex-1 flex-col items-center justify-end"
             onMouseMove={(e) => t.show(e, <><b>{d.label}</b> · {fmt(d.value)}{d.hint ? <span className="text-muted"> · {d.hint}</span> : null}</>)} onMouseLeave={t.hide}>
-            <span className="mb-1 text-xs font-semibold text-fg">{d.value ? short(d.value) : "0"}</span>
-            <div className="viz-col w-full max-w-14 rounded-t-[4px] bg-accent transition-[height] duration-700 hover:brightness-110" style={{ height: `${(d.value / max) * (height - 26)}px`, minHeight: d.value ? 3 : 0 }} />
+            <span className="mb-1 text-xs font-semibold text-fg" style={{ opacity: Math.min(1, k * 2) }}>{d.value ? short(d.value * k) : "0"}</span>
+            <div className="viz-col w-full max-w-14 rounded-t-[4px] bg-accent hover:brightness-110" style={{ height: `${(d.value / max) * (height - 26) * k}px`, minHeight: d.value ? 3 : 0 }} />
           </div>
         ))}
       </div>
@@ -57,6 +85,7 @@ export function Columns({ data, fmt, short, caption, height = 180 }: { data: Dat
 /** Thanh ngang xếp hạng, một chuỗi (vd. top khách theo dư nợ, khuyến nghị Rule Engine). */
 export function HBars({ data, fmt, caption, to }: { data: Datum[]; fmt: (v: number) => string; caption: string; to?: (d: Datum) => string }) {
   const t = useTip()
+  const k = useTween(1000, 250)
   const max = Math.max(1, ...data.map((d) => d.value))
   if (!data.length) return <p className="text-sm text-muted">Chưa có dữ liệu.</p>
   return (
@@ -65,8 +94,8 @@ export function HBars({ data, fmt, caption, to }: { data: Datum[]; fmt: (v: numb
         {data.map((d) => {
           const row = (
             <>
-              <div className="mb-1 flex justify-between gap-3 text-sm"><span className="truncate">{d.label}</span><span className="shrink-0 font-semibold tabular-nums">{fmt(d.value)}</span></div>
-              <div className="h-2 rounded-[4px] bg-fg/[0.06]"><div className="h-2 rounded-[4px] bg-accent transition-[width] duration-700" style={{ width: `${(d.value / max) * 100}%` }} /></div>
+              <div className="mb-1 flex justify-between gap-3 text-sm"><span className="truncate">{d.label}</span><span className="shrink-0 font-semibold tabular-nums">{fmt(d.value * k)}</span></div>
+              <div className="h-2 rounded-[4px] bg-fg/[0.06]"><div className="h-2 rounded-[4px] bg-accent" style={{ width: `${(d.value / max) * 100 * k}%` }} /></div>
             </>
           )
           return (
@@ -111,6 +140,71 @@ export function Segments({ data, caption, unit = "" }: { data: Datum[]; caption:
         ))}
       </ul>
       {t.node}
+      <SrTable caption={caption} rows={shown} fmt={(v) => `${v}${unit ? ` ${unit}` : ""} (${pct(v)})`} />
+    </div>
+  )
+}
+
+/**
+ * Vành khuyên (SVG thuần, không hook) — dùng chung cho trang Tổng quan và bản thu nhỏ ở trang chủ.
+ * Cung vẽ bằng stroke-dasharray trên vòng tròn, khe 2 đơn vị giữa các cung (dataviz: khe 2px giữa các phần), bắt đầu ở 12 giờ.
+ */
+export function DonutSvg({ values, rest = 0, active = -1, size = 150, thick = 16, onHover, children }: {
+  values: number[]; /** phần chưa quét (hiệu ứng), không vẽ */ rest?: number; active?: number; size?: number; thick?: number; onHover?: (i: number) => void; children?: ReactNode
+}) {
+  const total = values.reduce((a, b) => a + b, 0) + rest || 1
+  const r = 50 - thick / 2 - 2, C = 2 * Math.PI * r, gap = values.filter((v) => v > 0).length > 1 ? 2 : 0
+  let acc = 0
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle cx="50" cy="50" r={r} fill="none" stroke="currentColor" strokeOpacity="0.06" strokeWidth={thick} />
+        {values.map((v, i) => {
+          const len = (v / total) * C, off = acc
+          acc += len
+          if (v <= 0) return null
+          return (
+            <circle key={i} cx="50" cy="50" r={r} fill="none" stroke={`var(--viz-${i + 1})`} strokeWidth={active === i ? thick + 4 : thick}
+              strokeDasharray={`${Math.max(len - gap, 0.5)} ${C}`} strokeDashoffset={-off} className="transition-[stroke-width,opacity] duration-200"
+              style={{ opacity: active >= 0 && active !== i ? 0.45 : 1, cursor: onHover ? "pointer" : undefined }}
+              onMouseEnter={onHover && (() => onHover(i))} onMouseLeave={onHover && (() => onHover(-1))} />
+          )
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">{children}</div>
+    </div>
+  )
+}
+
+/** Biểu đồ tròn (vành khuyên) phần-trên-tổng + chú giải kèm % và số; rê vào cung hoặc dòng chú giải ⇒ tâm hiện mục đó. Tối đa 5 mục, còn lại gộp "Khác". */
+export function Donut({ data, caption, unit = "" }: { data: Datum[]; caption: string; unit?: string }) {
+  const [hi, setHi] = useState(-1)
+  const k = useTween(1100, 200)
+  const sorted = [...data].filter((d) => d.value > 0)
+  const shown = sorted.length > 5 ? [...sorted.slice(0, 4), { key: "_other", label: "Khác", value: sorted.slice(4).reduce((s, d) => s + d.value, 0) }] : sorted
+  const total = shown.reduce((s, d) => s + d.value, 0)
+  if (!total) return <p className="text-sm text-muted">Chưa có dữ liệu.</p>
+  const pct = (v: number) => `${Math.round((v / total) * 100)}%`
+  const cur = hi >= 0 ? shown[hi] : null
+  return (
+    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+      <DonutSvg values={shown.map((d) => d.value * k)} rest={total * (1 - k)} active={hi} onHover={k < 1 ? undefined : setHi} size={156}>
+        <div aria-hidden="true">
+          <div className="text-3xl font-bold tracking-tight tabular-nums">{cur ? cur.value : Math.round(total * k)}</div>
+          <div className="max-w-[92px] truncate text-xs text-muted">{cur ? `${cur.label} · ${pct(cur.value)}` : unit || "tổng"}</div>
+        </div>
+      </DonutSvg>
+      <ul className="w-full min-w-0 flex-1 divide-y divide-line text-sm" aria-hidden="true">
+        {shown.map((d, i) => (
+          <li key={d.key} onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(-1)}
+            className={`flex cursor-default items-center gap-2.5 rounded-md px-1 py-2 transition ${hi === i ? "bg-fg/[0.05]" : ""}`}>
+            <i className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: `var(--viz-${i + 1})` }} />
+            <span className="min-w-0 flex-1 truncate">{d.label}</span>
+            <span className="w-10 text-right text-xs text-muted tabular-nums">{pct(d.value)}</span>
+            <span className="w-7 text-right font-semibold tabular-nums">{d.value}</span>
+          </li>
+        ))}
+      </ul>
       <SrTable caption={caption} rows={shown} fmt={(v) => `${v}${unit ? ` ${unit}` : ""} (${pct(v)})`} />
     </div>
   )

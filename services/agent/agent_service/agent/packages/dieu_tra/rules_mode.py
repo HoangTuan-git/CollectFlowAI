@@ -5,7 +5,6 @@ from __future__ import annotations
 from agent_service.agent.harness.loop import call_tool
 from agent_service.agent.harness.tools import ToolRegistry
 from agent_service.agent.harness.types import RunContext
-from agent_service.agent.packages.dieu_tra import intent_keywords
 from agent_service.agent.packages.dieu_tra import result as result_mod
 from agent_service.meta import BLOCK
 
@@ -20,8 +19,8 @@ POLICY_QUERY = {
 
 
 def run_rules(ctx: RunContext, registry: ToolRegistry) -> dict:
-    """load_case → inspect_payments → inspect_agreements → inspect_timeline → [record_response_intent bằng TỪ KHOÁ
-    nếu có phản hồi chưa do staff đặt ý định — D14] → check_rules → retrieve_policy
+    """[intake — runs.py, TRƯỚC hàm này: ý định khách bằng TỪ KHOÁ baseline A, D14] → load_case → inspect_payments →
+    inspect_agreements → inspect_timeline → check_rules → retrieve_policy
     → create_case_proposal(recommended) → submit (nếu không BLOCK). Trả kết quả §4.3."""
     cid, inv = ctx.case["case_id"], ctx.case["invoice"]["id"]
 
@@ -31,12 +30,7 @@ def run_rules(ctx: RunContext, registry: ToolRegistry) -> dict:
     call("load_case", {"case_id": cid})
     call("inspect_payments", {"invoice_id": inv})
     call("inspect_agreements", {"invoice_id": inv})
-    timeline = call("inspect_timeline", {"case_id": cid})
-    responses = timeline.get("responses") or []
-    if responses and responses[-1].get("intent_source") != "staff":
-        latest = responses[-1]   # inspect_timeline sắp theo received_at tăng dần
-        intents, quotes = intent_keywords.classify(latest.get("text") or "")
-        call("record_response_intent", {"response_id": latest["id"], "intents": intents, "quotes": quotes})
+    call("inspect_timeline", {"case_id": cid})       # P3: ý định khách đã do bước INTAKE ghi (intake.run_intake)
     ev = call("check_rules", {"case_id": cid}).get("evaluation") or {}
     rec, amount = ev.get("recommended"), ev.get("recommended_amount")
     call("check_rules", {"case_id": cid, "action": rec, **({"amount": amount} if amount is not None else {})})  # ⇒ guardrail_result

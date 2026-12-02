@@ -215,6 +215,9 @@ services:
       APPROVAL_URL: http://approval:8000
       # cổng xác minh công khai: link /xac-minh/{mã} gửi cho khách (dev: frontend profile ui)
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5173}
+      # đặc tả bản nộp P1/P2: khoá HMAC băm mã xác minh + OTP (DB chỉ lưu hash). Trống ⇒ khoá dev mặc định + cảnh báo.
+      VERIFY_SECRET: ${VERIFY_SECRET:-}
+      DEMO_SHOW_OTP: ${DEMO_SHOW_OTP:-true}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 5s

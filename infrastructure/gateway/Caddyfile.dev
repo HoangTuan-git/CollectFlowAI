@@ -59,7 +59,8 @@
 	# Cổng xác minh yêu cầu thanh toán (CÔNG KHAI, không đăng nhập, chỉ đọc) + thanh toán MoMo MOCK công khai cho request
 	# ISSUED (payment-service tự giới hạn lần thử theo IP; PUBLIC_MOCK_PAY_ENABLED=off ⇒ 404). Chỉ mở đúng hai tiền tố này —
 	# tiền tố /api/public/ khác KHÔNG tự động công khai.
-	@publicverify path /api/public/verify/* /api/public/pay/*
+	# Đặc tả bản nộp P1/P2: mã nằm trong BODY (không trên URL) ⇒ khớp cả đường không hậu tố; /verify/otp/* + /case-detail cho tầng 2.
+	@publicverify path /api/public/verify /api/public/verify/* /api/public/pay /api/public/case-detail /api/public/case-detail/*
 	handle @publicverify {
 		reverse_proxy payment:8000
 	}

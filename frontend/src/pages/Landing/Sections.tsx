@@ -5,7 +5,7 @@ import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { GlauxStill } from "@/components/Glaux"
 import Logo from "@/components/Logo"
-import { scrollToId, useCountUp, useScrollProgress } from "./motion"
+import { scrollToId, useCountUp, useScrollProgress, spotlight } from "./motion"
 
 /* ---------- nỗi đau: đội thu hồi đang mất gì ---------- */
 const PAINS = [
@@ -21,7 +21,7 @@ export function Pains() {
         <h2 className="h2 rv" style={{ maxWidth: "18ch" }}><span className="grad-x">Thu hồi công nợ không khó vì thiếu người. Khó vì thiếu căn cứ.</span></h2>
         <div className="pains">
           {PAINS.map((p) => (
-            <article key={p.k} className="pain rv">
+            <article key={p.k} className="pain spot rv" onPointerMove={spotlight}>
               <span className="pain-k">{p.k}</span>
               <h3>{p.t}</h3>
               <p>{p.d}</p>
@@ -170,10 +170,10 @@ export function Roles() {
         <h2 className="h2 rv"><span className="grad-x">Một quy trình cho cả phòng tài chính.</span></h2>
         <div className="roles">
           {ROLES.map((r) => (
-            <article key={r.t} className="role rv">
+            <article key={r.t} className="role spot rv" onPointerMove={spotlight}>
               <h3>{r.t}</h3>
               <p>{r.d}</p>
-              <ul>{r.pts.map((x) => <li key={x}>{x}</li>)}</ul>
+              <ul>{r.pts.map((x, i) => <li key={x} style={{ "--i": i } as CSSProperties}>{x}</li>)}</ul>
             </article>
           ))}
         </div>
@@ -249,9 +249,10 @@ export function Guarantees() {
 }
 
 /* ---------- số đo (nguồn: _warroom M11, M23; docs/05 §4) ---------- */
-function Stat({ to, suffix = "", label }: { to: number; suffix?: string; label: string }) {
+// Số đo nội bộ mới nhất (M34, 02/12 — _warroom/evidence/measurements.md), đổi sang %; mỗi thẻ ghi rõ mẫu số.
+function Stat({ to, suffix = "", label, base }: { to: number; suffix?: string; label: string; base?: string }) {
   const { ref, v } = useCountUp(to)
-  return <div className="stat rv"><b><span ref={ref}>{v}</span>{suffix}</b><span>{label}</span></div>
+  return <div className="stat rv"><b><span ref={ref}>{v}</span>{suffix}</b><span>{label}</span>{base && <small className="stat-base">{base}</small>}</div>
 }
 export function Stats() {
   return (
@@ -259,10 +260,11 @@ export function Stats() {
       <div className="lp-wrap">
         <div className="eyebrow rv">Kết quả thử nghiệm</div>
         <h2 className="h2 rv"><span className="grad-x">Đo trên tình huống thật của nghề.</span></h2>
-        <div className="stats three">
-          <Stat to={17} suffix="/18" label="tình huống thu hồi được trợ lý đề xuất đúng hướng xử lý" />
-          <Stat to={0} label="lần đề xuất thu tiền khi lẽ ra phải dừng, trên cùng bộ 18 tình huống" />
-          <Stat to={20} suffix="/20" label="lần tìm đúng điều khoản liên quan ngay kết quả đầu tiên (tìm theo từ khoá: 14/20)" />
+        <div className="stats">
+          <Stat to={94} suffix="%" label="tình huống thu hồi được trợ lý đề xuất đúng hướng xử lý" base="17/18 tình huống" />
+          <Stat to={100} suffix="%" label="phản hồi tự do của khách được hiểu đúng ý định" base="10/10 phản hồi" />
+          <Stat to={0} label="lần đề xuất thu tiền khi lẽ ra phải dừng" base="trên 28 tình huống của hai bộ trên" />
+          <Stat to={95} suffix="%" label="lần tìm đúng điều khoản ngay kết quả đầu tiên" base="19/20 · tìm theo từ khoá: 70%" />
         </div>
         <p className="stat-note rv">Số đo nội bộ trên dữ liệu giả lập (khách đã trả một phần, phụ lục gia hạn, tranh chấp, khách báo đã chuyển khoản…), chưa phải số liệu vận hành thực tế.</p>
       </div>
@@ -307,9 +309,11 @@ export function Cta() {
   return (
     <section className="cta">
       <div className="lp-wrap">
-        <h2 className="h2 rv"><span className="grad">Thu đúng khoản cần thu. Giữ được khách hàng.</span></h2>
-        <p className="rv">Đăng nhập bằng tài khoản demo để xem một hồ sơ quá hạn đi từ tóm tắt tới tiền về.</p>
-        <Link to="/login" className="btn-pill btn-light rv">Dùng thử bản demo ↗</Link>
+        <h2 className="h2 rv"><span className="grad">Thu đúng khoản cần thu.</span><br /><span className="grad">Giữ được khách hàng.</span></h2>
+        <p className="rv">Theo một hồ sơ quá hạn đi trọn vòng: tóm tắt có căn cứ, duyệt theo hạn mức, rồi tiền về tài khoản.</p>
+        <div className="cta-acts rv">
+          <Link to="/login" className="btn-pill btn-light cta-go">Trải nghiệm ngay<i aria-hidden="true">↗</i></Link>
+        </div>
       </div>
     </section>
   )
@@ -338,6 +342,7 @@ export function Footer() {
           <div>
             <h4>Tài nguyên</h4>
             <ul>
+              <li><Link to="/about">Về GlauxFlow</Link></li>
               <li><button onClick={() => scrollToId("faq")}>Hỏi đáp</button></li>
               <li><Link to="/login">Dùng thử bản demo</Link></li>
             </ul>

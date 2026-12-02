@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-DEFAULT_XAC_MINH_URL = "/xac-minh"
+DEFAULT_XAC_MINH_URL = "/verify"   # cổng xác minh tầng 1 (đặc tả P1); /xac-minh cũ tự chuyển hướng
 CHU_KY = "Trân trọng,\nBộ phận Công nợ — CollectFlow"
 GHI_CHU_CHUNG = ("Bản nháp do hệ thống điền từ dữ liệu đã xác minh (không dùng mô hình ngôn ngữ). Nhân viên đọc, chỉnh "
                  "nếu cần rồi tự gửi cho khách — hệ thống KHÔNG tự gửi.")
