@@ -28,7 +28,7 @@ def _token() -> str:
         _tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
                                        settings.svc_client_secret,
                                        ["case:refs", "rules:check", "cases:write", "ledger:payments:write",
-                                        "identity:users:read", "approval:read"])
+                                        "identity:users:read", "approval:read", "case:portal", "ledger:read"])
     return _tokens.token()
 
 
@@ -95,8 +95,27 @@ class HttpApproval:
         return self.h.as_service().get(f"/api/internal/proposals/{proposal_id}")
 
 
+class HttpPortal:
+    """Cổng khách tầng 2 (đặc tả P2): kênh liên lạc ĐÃ LƯU + ghi phản hồi `portal` (case, scope case:portal) · chi tiết hoá
+    đơn + lịch sử thanh toán (ledger, CHỈ ĐỌC, scope ledger:read). Không có lời gọi nào ghi tiền."""
+
+    def __init__(self):
+        self.case = ServiceHttp(settings.case_url, "case", service_token=_token, timeout=15.0)
+        self.ledger = ServiceHttp(settings.ledger_url, "ledger", service_token=_token, timeout=15.0)
+
+    def context(self, case_id: str) -> dict:
+        return self.case.as_service().get(f"/api/internal/cases/{case_id}/portal-context")
+
+    def add_response(self, case_id: str, text: str, request_ref: str | None) -> dict:
+        return self.case.as_service().post(f"/api/internal/cases/{case_id}/portal-response",
+                                           {"text": text, "request_ref": request_ref})
+
+    def invoice(self, invoice_id: str) -> dict:
+        return self.ledger.as_service().get(f"/api/internal/invoices/{invoice_id}")
+
+
 _impl: dict[str, Any] = {}
-_FACTORY = {"core": HttpCore, "identity": HttpIdentity, "approval": HttpApproval}
+_FACTORY = {"core": HttpCore, "identity": HttpIdentity, "approval": HttpApproval, "portal": HttpPortal}
 
 
 def get(name: str):

@@ -20,8 +20,17 @@ class Settings(BaseSettings):
     # Cổng xác minh công khai: đường dẫn trang `/xac-minh/{mã}` cho khách (dev: Vite; prod: https://${DOMAIN})
     public_base_url: str = "http://localhost:5173"
     business_name: str = "CollectFlow Demo (doanh nghiệp giả lập)"
-    verify_rate_limit: int = 20             # số lần tra mã tối đa mỗi IP trong một cửa sổ
-    verify_rate_window_s: float = 600.0     # 10 phút
+    # Đặc tả bản nộp P1: khoá HMAC băm mã xác minh (DB chỉ lưu hash). Trống ⇒ khoá dev mặc định + cảnh báo (codes.py).
+    verify_secret: str = ""
+    verify_rate_limit: int = 10             # số lần tra mã tối đa mỗi IP trong một cửa sổ (đặc tả: 10 lần/phút)
+    verify_rate_window_s: float = 60.0
+    payment_window_days: int = 7            # hạn thanh toán của một yêu cầu tính từ lúc phát hành
+    verify_grace_days: int = 7              # mã xác minh còn tra được tới hạn thanh toán + 7 ngày (đặc tả)
+    # Đặc tả P2 — tầng 2 (mã + OTP). DEMO_SHOW_OTP=true: không gửi SMS thật, trả OTP để trang hiện khung "Mô phỏng SMS".
+    demo_show_otp: bool = True
+    otp_ttl_s: int = 300                    # OTP hết hạn sau 5 phút
+    otp_max_failed: int = 5                 # sai 5 lần ⇒ khoá mã (không xin OTP được nữa; tầng 1 vẫn tra được)
+    portal_token_ttl_s: int = 900           # token tầng 2: 15 phút, gắn với ĐÚNG MỘT yêu cầu thanh toán
     # Trang thanh toán MOCK công khai (POST /public/pay/{mã}) để demo "khách quét mã ⇒ thanh toán". Mặc định BẬT vì đây là
     # MoMo MOCK (không có tiền thật). Với nhà cung cấp THẬT, route này bị thay bằng trang của cổng thanh toán + IPN đã ký
     # của nhà cung cấp — tắt (off) ⇒ 404.

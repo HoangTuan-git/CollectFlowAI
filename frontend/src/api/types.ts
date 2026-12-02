@@ -89,13 +89,18 @@ export interface ThuGiaiTrinh {
   can_cu: { gia_tri: string; nguon: string }[]; ghi_chu: string[]; tu_dong_gui: false
 }
 
-// ---- Cổng xác minh yêu cầu thanh toán (K1): GET /api/public/verify/{code} — công khai, chỉ đọc.
+// ---- Cổng xác minh yêu cầu thanh toán, tầng 1 (đặc tả bản nộp P1): POST /api/public/verify {code} — công khai, chỉ đọc.
+export type VerifyOutcome = "VALID" | "ALREADY_PAID" | "EXPIRED" | "NOT_FOUND"
 export interface PublicVerifyResult {
-  hop_le: boolean; ma: string | null; trang_thai: string | null; so_tien: number | null; so_hoa_don: string | null; han: string | null
+  ket_qua: VerifyOutcome
+  hop_le: boolean; ma_goi_y: string | null; trang_thai: string | null; so_tien: number | null; so_hoa_don: string | null; han: string | null
   doanh_nghiep: string; nguoi_duyet: string | null; phat_hanh_luc: string | null; co_the_thanh_toan: boolean; canh_bao: string[]
 }
-/** Payment request kèm mã xác minh cho khách (API nhân viên /payment-requests trả thêm hai trường này). */
-export interface PaymentRequestWithVerify extends PaymentRequest { verify_code: string | null; verify_url: string | null }
+/** Payment request kèm thông tin xác minh. `verify_code`/`verify_url` CHỈ có trong response PHÁT HÀNH (mã rõ trả một lần;
+ *  DB chỉ lưu hash) — liệt kê / xem lại chỉ có `verify_hint` (2 ký tự cuối để đối chiếu khi khách gọi). */
+export interface PaymentRequestWithVerify extends PaymentRequest {
+  verify_code: string | null; verify_url: string | null; verify_hint: string | null; due_at: string | null
+}
 
 // ---- K3 — biên lai khách gửi: trích bằng LLM đọc ảnh (hoặc nhập tay) + đối chiếu với sổ BẰNG CODE. Chỉ là chứng cứ, không đổi số dư.
 export type ReceiptVerdict = "KHOP" | "KHONG_KHOP_NGHI_GIA" | "CHO_XAC_MINH" | "CHUA_TRICH_DUOC"
@@ -113,5 +118,17 @@ export interface ReceiptCheck {
 }
 export interface ReceiptManualIn { amount: number; txn_ref?: string | null; paid_at?: string | null; provider?: string | null }
 
-// ---- Thanh toán MoMo MOCK công khai (K1): POST /api/public/pay/{code} — chỉ request ISSUED, số tiền lấy từ request.
-export interface PublicMockPayResult { ma: string | null; trang_thai: string; so_tien: number; da_ghi_so: boolean; thong_diep: string }
+// ---- Thanh toán MoMo MOCK công khai: POST /api/public/pay {code, ket_qua} — chỉ request ISSUED còn hạn, số tiền lấy từ request.
+export interface PublicMockPayResult { ma_goi_y: string | null; trang_thai: string; so_tien: number; da_ghi_so: boolean; thong_diep: string }
+
+// ---- Cổng xác minh tầng 2 (đặc tả P2): OTP gửi tới liên hệ ĐÃ LƯU (che bớt); bản demo trả OTP để hiện "Mô phỏng SMS".
+export interface PortalOtpOut { gui_toi: string; het_han_sau_giay: number; mo_phong: boolean; otp_mo_phong: string | null }
+export interface PortalCaseDetail {
+  doanh_nghiep: string
+  hoa_don: { so_hoa_don: string | null; so_tien: number | null; han: string | null }
+  da_thanh_toan_xac_minh: number | null; con_phai_tra: number | null
+  lich_su_thanh_toan: { so_tien: number; ma_giao_dich: string | null; xac_minh_luc: string }[]
+  yeu_cau: { so_tien: number; trang_thai: string; han: string | null; ma_goi_y: string | null }
+  thu_giai_trinh: { noi_dung: string; duyet_luc?: string | null } | null
+  ghi_chu: string
+}

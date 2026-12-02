@@ -199,6 +199,11 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
 :where(body *)::-webkit-scrollbar-track, :where(body *)::-webkit-scrollbar-corner { background: transparent; }
 :where(body *)::-webkit-scrollbar-thumb { border-radius: 99px; background: transparent; border: 2px solid transparent; background-clip: padding-box; }
 .is-scrolling::-webkit-scrollbar-thumb, :where(body *):hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
+/* không bao giờ vẽ nút mũi tên ở hai đầu (Chrome cũ / Windows hiện kiểu cổ điển) */
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+/* .no-sb: vùng cuộn hẹp (menu dọc) ⇒ ẩn hẳn thanh cuộn, vẫn cuộn bằng bánh xe/vuốt; mép trên/dưới mờ dần báo còn nội dung */
+.no-sb { scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); }
+.no-sb::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 #page-sb { position: fixed; top: 4px; right: 2px; bottom: 4px; width: 12px; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 #page-sb.on { opacity: 1; }
@@ -223,3 +228,18 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gf-fg) 9%, transparent), transparent); animation: skelSweep 1.5s ease-in-out infinite; }
 @keyframes skelSweep { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
+
+/* Thanh dọc trên màn hình THẤP (laptop 13", cửa sổ thu nhỏ): thu khoảng cách để logo + 9 mục + tài khoản vừa khít, không phải cuộn.
+   ~ cao 600 px: logo 48 + mục 9×32 + nhóm 24 + chân 118 ≈ 480 px. */
+@media (max-height: 760px) {
+  .side-rail .rail-brand { height: 52px; }
+  .side-rail nav a, .side-rail .rail-foot > button { padding-top: 6px; padding-bottom: 6px; }
+  .side-rail .rail-sec { margin-top: 8px; margin-bottom: 4px; }
+  .side-rail .rail-theme { height: 34px; }
+  .side-rail .rail-me { padding-top: 3px; padding-bottom: 3px; }
+}
+@media (max-height: 620px) {
+  .side-rail .rail-brand { height: 46px; }
+  .side-rail nav a, .side-rail .rail-foot > button { padding-top: 5px; padding-bottom: 5px; }
+  .side-rail .rail-sec { margin-top: 4px; margin-bottom: 2px; }
+}

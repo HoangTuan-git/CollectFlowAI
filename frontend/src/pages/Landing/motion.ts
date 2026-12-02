@@ -1,6 +1,6 @@
 // Chuyển động khi cuộn cho trang chủ (tham khảo Foresee): cuộn mượt Lenis, hiện dần .rv, đếm số,
 // tiến độ cuộn qua section ghim. Không GSAP; chỉ IntersectionObserver + một vòng rAF khi cuộn.
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type FocusEvent as RFocusEvent, type RefObject } from "react"
 import Lenis from "lenis"
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -51,7 +51,14 @@ export function useLenis(enabled = true) {
 /** Cuộn tới một phần tử (qua Lenis nếu đang bật). */
 export function scrollToId(id: string) {
   const el = document.getElementById(id)
-  if (!el) return
+  if (!el) {
+    // đang ở trang khác (vd. /about, footer dùng chung) ⇒ về trang chủ, trang chủ tự cuộn theo #hash
+    if (window.location.pathname !== "/") {
+      window.history.pushState({}, "", `/#${id}`)
+      window.dispatchEvent(new PopStateEvent("popstate"))
+    }
+    return
+  }
   if (lenisRef) lenisRef.scrollTo(el, { offset: -24, duration: 1.2 })
   else el.scrollIntoView({ behavior: document.documentElement.dataset.motion === "soft" ? "auto" : "smooth", block: "start" })
 }
@@ -67,12 +74,22 @@ export function useReveal(root: RefObject<HTMLElement | null>) {
     if (!("IntersectionObserver" in window)) { els.forEach((el) => el.classList.add("in")); return }
     const io = new IntersectionObserver((es) => es.forEach((e) => {
       if (!e.isIntersecting) return
-      e.target.classList.add("in")
-      io.unobserve(e.target)
+      const el = e.target as HTMLElement
+      el.classList.add("in")
+      io.unobserve(el)
+      // hiện xong thì bỏ độ trễ lệch nhịp, để hiệu ứng rê chuột (nhấc thẻ…) phản hồi ngay
+      if (el.style.transitionDelay) window.setTimeout(() => { el.style.transitionDelay = "" }, 1300)
     }), { threshold: 0.25 })
     els.forEach((el) => io.observe(el))
     return () => io.disconnect()
   }, [root])
+}
+
+/** Quầng sáng theo con trỏ trên thẻ: đặt --mx/--my (px trong thẻ) cho CSS `.spot`. */
+export function spotlight(e: RPointerEvent<HTMLElement>) {
+  const r = e.currentTarget.getBoundingClientRect()
+  e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`)
+  e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`)
 }
 
 /** Số đếm từ 0 lên khi lọt vào màn hình. */
@@ -99,6 +116,35 @@ export function useCountUp(target: number, dur = 1400) {
     return () => { io.disconnect(); cancelAnimationFrame(id) }
   }, [target, dur])
   return { ref, v }
+}
+
+/**
+ * Đồng hồ chạy MỘT lần khi phần tử lọt `threshold` vào màn hình (dùng cho màn hình minh hoạ: số đếm + biểu đồ mọc).
+ * Trả `at(trễ, dài)` = tiến độ 0..1 đã làm mượt của một nhịp trên dòng thời gian (ms) ⇒ các phần lệch nhịp dễ.
+ * Chỉ đổi số/kích thước tại chỗ, không dịch chuyển bố cục ⇒ giữ ở cả hai chế độ chuyển động.
+ */
+export function usePlayClock(ref: RefObject<HTMLElement | null>, total = 2600, threshold = 0.3) {
+  const [t, setT] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let id = 0
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      io.disconnect()
+      const t0 = performance.now()
+      const tick = (now: number) => {
+        const dt = now - t0
+        if (dt >= total) { setT(Number.POSITIVE_INFINITY); return }
+        setT(dt)
+        id = requestAnimationFrame(tick)
+      }
+      id = requestAnimationFrame(tick)
+    }, { threshold })
+    io.observe(el)
+    return () => { io.disconnect(); cancelAnimationFrame(id) }
+  }, [ref, total, threshold])
+  return useCallback((delay = 0, dur = 1000) => ease(clamp((t - delay) / dur)), [t])
 }
 
 /**
@@ -130,21 +176,42 @@ export function useScrollProgress(ref: RefObject<HTMLElement | null>, onP: (p: n
 }
 
 /** Thanh điều hướng: ẩn khi cuộn xuống, hiện lại khi cuộn lên; đặc hơn khi đã qua hero. */
-export function useNavHide() {
+export function useNavHide(pinned = false) {
+  // Thanh điều hướng tự ẩn: cuộn xuống ⇒ ẩn; cuộn lên ⇒ hiện ~1,8 s rồi tự ẩn lại.
+  // Luôn hiện khi: gần đầu trang (< 120 px), chuột/bàn phím đang ở trên menu, menu điện thoại đang mở (`pinned`),
+  // hoặc chuột đưa sát mép trên cửa sổ.
   const [hide, setHide] = useState(false)
   const [solid, setSolid] = useState(false)
+  const [over, setOver] = useState(false)
+  const pin = useRef(false)
+  pin.current = pinned || over
   useEffect(() => {
-    let last = window.scrollY
+    let last = window.scrollY, t = 0
+    const later = () => { window.clearTimeout(t); t = window.setTimeout(() => { if (!pin.current && window.scrollY >= 120) setHide(true) }, 1800) }
     const on = () => {
       const y = window.scrollY
-      if (y < 120) setHide(false)
-      else if (y > last + 2) setHide(true)
-      else if (y < last - 2) setHide(false)
+      if (y < 120) { window.clearTimeout(t); setHide(false) }
+      else if (y > last + 2) { window.clearTimeout(t); if (!pin.current) setHide(true) }
+      else if (y < last - 2) { setHide(false); later() }
       setSolid(y > 640)
       last = y
     }
+    const edge = (e: PointerEvent) => { if (e.pointerType === "mouse" && e.clientY < 24 && window.scrollY >= 120) { setHide(false); later() } }
     window.addEventListener("scroll", on, { passive: true })
-    return () => window.removeEventListener("scroll", on)
+    window.addEventListener("pointermove", edge, { passive: true })
+    return () => { window.clearTimeout(t); window.removeEventListener("scroll", on); window.removeEventListener("pointermove", edge) }
   }, [])
-  return { hide, solid }
+  // rời menu (chuột/bàn phím) khi đã cuộn xa ⇒ ẩn sau một nhịp
+  useEffect(() => {
+    if (pinned || over || window.scrollY < 120) return
+    const t = window.setTimeout(() => setHide(true), 1200)
+    return () => window.clearTimeout(t)
+  }, [pinned, over])
+  const bind = {
+    onPointerEnter: () => { setOver(true); setHide(false) },
+    onPointerLeave: () => setOver(false),
+    onFocus: () => { setOver(true); setHide(false) },
+    onBlur: (e: RFocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) },
+  }
+  return { hide: hide && !pinned && !over, solid, bind }
 }

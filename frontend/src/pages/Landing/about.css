@@ -1,0 +1,98 @@
+/* Trang "Về GlauxFlow" (About.tsx). Dùng lại biến màu, chữ, nút, .sec/.eyebrow/.h2/.rv/.spot/.cta của landing*.css; ở đây chỉ thêm phần riêng.
+   Không màu viết cứng cho chữ/nền: mọi thứ theo var(--paper/--silver/--mute/--hair) hoặc rgba(var(--fg-rgb)) ⇒ sáng/tối tự đúng. */
+
+.ab .lp-sheet a { padding: 14px 12px; font-weight: 600; border-radius: 12px; }
+
+/* ---------- mở đầu: chữ trái, đồng bạc cú phải ---------- */
+.ab-hero { position: relative; padding: 168px 0 40px; isolation: isolate; }
+.ab-hero-in { display: grid; grid-template-columns: 1.25fr 1fr; gap: 56px; align-items: center; }
+.ab-hero h1 { margin: 0; font-weight: 700; font-size: clamp(38px, 5.4vw, 68px); line-height: 1.06; letter-spacing: -0.035em; max-width: 15ch; }
+.ab-lead { margin: 24px 0 0; max-width: 520px; font-size: clamp(15px, 1.4vw, 18px); line-height: 1.65; color: var(--mute); }
+.ab-slogan { display: flex; align-items: center; gap: 12px; margin: 28px 0 0; font-weight: 600; font-size: 15px; color: var(--silver); letter-spacing: 0.01em; }
+.ab-slogan i { width: 28px; height: 1px; background: currentColor; }
+
+.ab-coin { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.ab-coin-face { position: relative; display: grid; place-items: center; width: min(340px, 78vw); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, rgba(var(--fg-rgb), 0.16), rgba(var(--fg-rgb), 0.04) 55%, rgba(var(--fg-rgb), 0.02) 100%);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.14), inset 0 -18px 40px -20px rgba(0, 0, 0, 0.45), 0 40px 90px -40px rgba(58, 88, 119, 0.7); }
+.ab-coin-ring { position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed rgba(169, 195, 223, 0.35); animation: abSpin 60s linear infinite; }
+.ab-coin-face b { position: absolute; right: 22%; top: 20%; font-size: 20px; font-weight: 700; letter-spacing: 0.12em; color: var(--silver); opacity: 0.85; }
+.ab-coin figcaption { font-size: 12.5px; color: var(--faint); text-align: center; }
+@keyframes abSpin { to { transform: rotate(360deg); } }
+[data-motion="soft"] .ab-coin-ring { animation: none; }
+
+/* ---------- nguồn gốc cái tên ---------- */
+.ab-name { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 18px; margin-top: 8px; }
+.ab-word { padding: 26px 28px; border-radius: 22px; border: 1px solid var(--hair); background: linear-gradient(180deg, rgba(var(--fg-rgb), 0.04), rgba(var(--fg-rgb), 0.005)); }
+.ab-word b { display: block; font-size: clamp(40px, 5vw, 60px); font-weight: 700; letter-spacing: -0.04em; line-height: 1; color: var(--paper); }
+.ab-word small { display: block; margin-top: 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--silver); }
+.ab-word p { margin: 14px 0 0; font-size: 15px; line-height: 1.6; color: var(--mute); }
+.ab-plus { align-self: center; font-size: 36px; font-weight: 300; color: var(--faint); }
+
+.ab-story { max-width: 760px; margin: 56px auto 0; }
+.ab-story p { margin: 0 0 22px; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.75; color: var(--mute); }
+.ab-story p b, .ab-story p em { color: var(--paper); font-weight: 600; font-style: normal; }
+.ab-pull { margin: 34px 0 38px; padding: 6px 0 6px 26px; border-left: 2px solid var(--silver); }
+.ab-pull span { display: block; font-size: clamp(26px, 3vw, 38px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: var(--paper); }
+.ab-pull small { display: block; margin-top: 10px; font-size: 14px; line-height: 1.6; color: var(--faint); }
+
+/* ---------- vấn đề: chữ trái, các mảnh dữ liệu rời rạc phải ---------- */
+.ab-split { display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; align-items: center; }
+.ab-p { margin: 22px 0 0; font-size: 16px; line-height: 1.7; color: var(--mute); max-width: 560px; }
+.ab-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
+.ab-list li { position: relative; padding: 12px 16px 12px 42px; border-radius: 14px; background: rgba(var(--fg-rgb), 0.03); border: 1px solid var(--hair); font-size: 14.5px; line-height: 1.5; }
+.ab-list li::before { content: "×"; position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 18px; height: 18px; border-radius: 6px;
+  font-size: 13px; font-weight: 700; color: var(--err-fg); background: rgba(217, 83, 79, 0.14); }
+.ab-scatter { position: relative; height: 360px; }
+.ab-src { position: absolute; width: 44%; padding: 16px 18px; border-radius: 16px; border: 1px dashed rgba(var(--fg-rgb), 0.2); background: rgba(var(--panel-rgb), 0.6);
+  box-shadow: 0 20px 40px -28px rgba(0, 0, 0, 0.6); }
+.ab-src b { display: block; font-size: 15px; } .ab-src small { display: block; margin-top: 4px; font-size: 12px; color: var(--faint); }
+.ab-q { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  font-size: 22px; font-weight: 700; color: var(--silver); background: rgba(169, 195, 223, 0.1); box-shadow: 0 0 0 10px rgba(169, 195, 223, 0.04); }
+.ab-big { margin: 80px auto 0; max-width: 26ch; text-align: center; font-size: clamp(26px, 3.2vw, 40px); font-weight: 700; line-height: 1.25; letter-spacing: -0.025em; text-wrap: balance; }
+
+/* ---------- cách nghĩ khác ---------- */
+.ab-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 44px; }
+.ab-card { padding: 30px 30px 32px; border-radius: 22px; border: 1px solid var(--hair);
+  background: radial-gradient(120% 70% at 50% 0%, var(--glow-top, rgba(169, 195, 223, 0.06)), transparent 62%), linear-gradient(180deg, rgba(var(--fg-rgb), 0.035), rgba(var(--fg-rgb), 0.005)); }
+.ab-tag { display: inline-block; padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--silver); background: rgba(169, 195, 223, 0.1); }
+.ab-card h3 { margin: 18px 0 0; font-size: 21px; font-weight: 600; line-height: 1.3; }
+.ab-card p { margin: 12px 0 0; font-size: 15px; line-height: 1.7; color: var(--mute); }
+.ab-card ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.ab-card li { position: relative; padding-left: 28px; font-size: 15px; line-height: 1.6; color: var(--mute); }
+.ab-card li::before { content: ""; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 5px; background: rgba(46, 158, 107, 0.18);
+  -webkit-mask: none; box-shadow: inset 0 0 0 1px rgba(46, 158, 107, 0.35); }
+.ab-card li::after { content: ""; position: absolute; left: 5px; top: 7px; width: 5px; height: 8px; border: solid var(--ok-fg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ab-motto { margin: 72px 0 0; text-align: center; font-size: clamp(30px, 4.4vw, 56px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; }
+
+/* ---------- với doanh nghiệp / khách hàng ---------- */
+.ab-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.ab-for { padding: 44px 40px 48px 0; }
+.ab-for + .ab-for { padding: 44px 0 48px 40px; border-left: 1px solid var(--hair); }
+.ab-for h3 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.ab-for p { margin: 16px 0 0; font-size: 15.5px; line-height: 1.75; color: var(--mute); }
+.ab-link { display: inline-block; margin-top: 18px; font-weight: 600; font-size: 14px; color: var(--silver) !important; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
+.ab-link:hover { color: var(--paper) !important; }
+
+/* ---------- kết ---------- */
+.ab .cta { margin-top: 40px; }
+.ab .cta > .lp-wrap { display: flex; flex-direction: column; align-items: center; }
+.ab-close { margin: 22px 0 0; }
+.ab-close .h2 { max-width: 22ch; margin: 0 auto; text-wrap: balance; }
+.ab-close footer { margin-top: 18px; font-size: 15px; font-weight: 600; color: var(--silver); }
+.ab-ctas { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 34px; }
+
+@media (max-width: 900px) {
+  .ab-hero { padding-top: 128px; }
+  .ab-hero-in, .ab-split, .ab-cards, .ab-duo { grid-template-columns: 1fr; }
+  .ab-hero-in { gap: 40px; }
+  .ab-coin-face { width: min(260px, 70vw); }
+  .ab-name { grid-template-columns: 1fr; }
+  .ab-plus { justify-self: center; }
+  .ab-scatter { height: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ab-src { position: static; width: auto; rotate: none !important; padding: 12px 14px; }
+  .ab-q { display: none; }
+  .ab-for, .ab-for + .ab-for { padding: 32px 0; border-left: 0; }
+  .ab-for + .ab-for { border-top: 1px solid var(--hair); }
+  .ab-big { margin-top: 56px; }
+}

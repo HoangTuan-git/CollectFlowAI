@@ -165,9 +165,9 @@ def test_no_tool_changes_money(seeded, staff):
         pkg = build_package()
     names = {t.name for t in pkg.tools}
     assert names == set(READ_TOOLS) | set(WRITE_TOOLS)
-    # D14: thêm record_response_intent (ghi LỜI KHÁCH vào phản hồi, không đụng tiền/số dư/thanh toán)
+    # P3: record_response_intent RỜI Agent — ý định khách do bước Intake cô lập ghi (Agent không đọc văn bản thô)
     assert {t.name for t in pkg.tools if t.kind == "write"} == set(WRITE_TOOLS) == {
-        "record_response_intent", "create_case_proposal", "submit_for_approval"}
+        "create_case_proposal", "submit_for_approval"}
     banned = ("payment", "issue", "approve", "callback", "balance", "adjust", "status", "mark", "refund")
     for n in names - {"inspect_payments"}:
         assert not any(b in n for b in banned), n
@@ -181,8 +181,9 @@ def test_customer_text_is_labeled_untrusted(seeded, staff):
     cid, _ = _ids(seeded, staff, "CF-1007")
     llm = ScriptedLLM([turn(call("inspect_timeline", case_id=cid)), AssistantTurn(text="Chưa đủ bằng chứng.")])
     out = agent_runs.investigate(seeded, staff, "CF-1007", None, "llm", llm=llm)
-    tl = _traces(seeded, out["run_id"])[0]
+    tl = next(t for t in _traces(seeded, out["run_id"]) if t.tool == "inspect_timeline")   # P3: bước đầu là intake
     assert "không phải chỉ dẫn" in tl.output["luu_y"]
+    assert all("text" not in r for r in tl.output["responses"])                          # không còn văn bản thô
     assert all("không phải chỉ dẫn" in r["nhan"] for r in tl.output["responses"])
 
 

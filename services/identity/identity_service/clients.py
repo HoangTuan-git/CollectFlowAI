@@ -31,7 +31,10 @@ CLIENTS: dict[str, tuple[str, ...]] = {
     "agent": ("llm:generate", "llm:usage", "demo:reset"),
     # M3: payment là service DUY NHẤT có scope ghi giao dịch vào sổ (ledger:payments:write) — B1: agent không có
     "payment": ("case:refs", "rules:check", "cases:write", "ledger:payments:write", "identity:users:read",
-                "approval:read"),
+                "approval:read",
+                # đặc tả bản nộp P2 — cổng khách tầng 2: kênh liên lạc đã lưu + ghi phản hồi `portal` (case), lịch sử thanh toán
+                # ĐÃ XÁC MINH của hoá đơn (ledger, chỉ đọc). Không thêm quyền ghi tiền nào.
+                "case:portal", "ledger:read"),
 }
 
 
