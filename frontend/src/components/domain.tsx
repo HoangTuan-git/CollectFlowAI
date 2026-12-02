@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import type { AgentResult, Proposal, ToolTrace } from "@/api/types"
 import { ACTION_LABEL, PROPOSAL_STATUS_LABEL, fmtDate, vnd } from "./format"
 import { Badge, statusTone } from "./ui"
+import { GlauxStill } from "./Glaux"
 
 export function RuleResultView({ status, reasons }: { status?: string; reasons?: string[] }) {
   if (!status) return <span className="text-sm text-slate-500">Chưa có kết quả Rule Engine</span>
@@ -84,7 +85,12 @@ export function AgentResultView({ r }: { r: AgentResult }) {
           Agent đề xuất <b>thận trọng hơn</b> Rule Engine: {ACTION_LABEL[dev.from as keyof typeof ACTION_LABEL] ?? dev.from} → {ACTION_LABEL[dev.to as keyof typeof ACTION_LABEL] ?? dev.to}, vì văn bản hồ sơ {dev.docs.join(", ")} mâu thuẫn với dữ liệu hệ thống. Văn bản chỉ là căn cứ để xác minh; số dư và trạng thái thanh toán không đổi.
         </div>
       )}
-      {r.answer && <p className="rounded-md bg-indigo-50 p-3 text-slate-800">{r.answer}</p>}
+      {r.answer && (
+        <div className="rounded-xl bg-indigo-50 p-3 text-slate-800">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-indigo-700"><GlauxStill size={18} />Glaux trả lời</div>
+          <p>{r.answer}</p>
+        </div>
+      )}
       <Section title="Kết luận (finding)">
         <List items={r.finding} />
       </Section>

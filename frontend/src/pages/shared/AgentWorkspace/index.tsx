@@ -3,11 +3,23 @@ import { Link, useSearchParams } from "react-router-dom"
 import { ApiError, api } from "@/api/client"
 import type { AgentRun, CaseSummary, InvestigateOut, Proposal, ThuGiaiTrinh } from "@/api/types"
 import { Alert, Badge, Button, Card, Field, Spinner, inputCls, errText, statusTone, useLoad } from "@/components/ui"
+import Glaux from "@/components/Glaux"
+import CasePicker from "./CasePicker"
+import AgentPanel from "@/components/AgentPanel"
 import { AgentResultView, ModeBadge, ProposalCard, TraceList } from "@/components/domain"
 import { CitationsPanel, GraphView, graphFromTraces } from "@/components/graph"
 import { fmtDate } from "@/components/format"
 
 const AGENT_TIMEOUT_MS = 100_000 // backend cho phép tối đa 90 s
+// hai chế độ điều tra — lời giải thích viết cho người dùng nghiệp vụ, không dùng thuật ngữ kỹ thuật
+const MODES = [
+  { v: "rules" as const, label: "Quy tắc", title: "Kiểm nhanh theo quy tắc",
+    points: ["Đối chiếu hồ sơ với các quy tắc thu hồi đã cài sẵn", "Có kết quả ngay; hỏi lại vẫn ra đúng kết quả đó", "Không dùng AI, không tốn lượt"] },
+  { v: "llm" as const, label: "LLM", title: "Để AI đọc và phân tích",
+    points: ["AI đọc hợp đồng, phụ lục, phản hồi của khách và chính sách để trả lời câu hỏi của bạn", "Chậm hơn: có thể mất tới 90 giây", "Mỗi lần hỏi tốn một lượt gọi AI (Gemini)"] },
+]
+// gợi ý câu hỏi (bấm để điền vào thanh hỏi)
+const SUGGEST = ["Khách này còn nợ bao nhiêu và nên xử lý thế nào?", "Khách báo đã chuyển khoản, có đúng không?", "Hợp đồng có phụ lục gia hạn nào không?", "Có căn cứ để thu phần còn lại không?"]
 
 export default function AgentWorkspace() {
   const [params, setParams] = useSearchParams()
@@ -21,6 +33,8 @@ export default function AgentWorkspace() {
   const [run, setRun] = useState<AgentRun | null>(null)
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const timer = useRef<number | null>(null)
+  const ask = useRef<HTMLTextAreaElement>(null)
+  const [picker, setPicker] = useState(false)
 
   useEffect(() => () => { if (timer.current) window.clearInterval(timer.current) }, [])
   // Đổi hồ sơ thì xoá kết quả cũ để không nhầm với hồ sơ khác.
@@ -50,42 +64,80 @@ export default function AgentWorkspace() {
   }
 
   const res = run?.run.result
+  const picked = cases.data?.find((c) => c.id === caseId) ?? null
+  const pick = (c: CaseSummary) => { setPicker(false); setParams({ case: c.id }); window.setTimeout(() => ask.current?.focus(), 0) }
+  const send = () => { if (running) return; if (!caseId) { setPicker(true); return } void start() }
+  const idle = !running && !run && !error
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">AI Agent Workspace</h1>
-      <Card title="Yêu cầu điều tra">
-        <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Hồ sơ cần điều tra">
-            <select className={inputCls} value={caseId} onChange={(e) => setParams(e.target.value ? { case: e.target.value } : {})} disabled={running}>
-              <option value="">- Chọn hồ sơ -</option>
-              {cases.data?.map((c) => <option key={c.id} value={c.id}>{c.code} - {c.customer_name}</option>)}
-            </select>
-          </Field>
-          <Field label="Chế độ">
-            <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as "rules" | "llm")} disabled={running}>
-              <option value="rules">Quy tắc (không dùng LLM, kết quả cố định)</option>
-              <option value="llm">LLM (Gemini - tốn lượt gọi, chờ lâu hơn)</option>
-            </select>
-          </Field>
-        </div>
-        <div className="mt-3">
-          <Field label="Câu hỏi (tuỳ chọn)">
-            <textarea className={inputCls} rows={2} value={question} onChange={(e) => setQuestion(e.target.value)} disabled={running} placeholder="Ví dụ: Khách này còn nợ bao nhiêu và nên xử lý thế nào?" />
-          </Field>
-        </div>
-        {cases.error && <div className="mt-2"><Alert>{cases.error}</Alert></div>}
-        <div className="mt-3 flex items-center gap-3">
-          <Button onClick={start} disabled={!caseId || running}>{running ? "Agent đang chạy..." : "Bắt đầu điều tra"}</Button>
-          {caseId && <Link className="text-sm text-indigo-700 hover:underline" to={`/cases/${caseId}`}>Xem hồ sơ</Link>}
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Agent chỉ đọc dữ liệu và tạo đề xuất. Agent không thể phát hành thanh toán hay đổi số dư; mọi đề xuất phải qua Rule Engine và phê duyệt.</p>
-      </Card>
+      <h1 className="sr-only">AI Agent Workspace</h1>
 
-      {running && (
-        <Card>
-          <Spinner label={`Agent đang điều tra... ${elapsed} giây (tối đa 90 giây)`} />
-        </Card>
+      {/* lời chào khi chưa chạy: Glaux ĐỘNG ở trạng thái chờ (vẫy / gật / nhún định kỳ — docs/10, chủ dự án 02/12).
+          Lúc chạy, lời chào ẩn đi và Glaux trong AgentPanel tiếp tục nên mỗi lúc chỉ có một Glaux động. */}
+      {idle && (
+        <div className="flex flex-col items-center pt-6 text-center">
+          <Glaux size={72} state="idle" label="Glaux, trợ lý AI của GlauxFlow" />
+          <h2 className="mt-3 text-2xl font-bold tracking-tight">{picked ? `Hỏi Glaux về ${picked.code}` : "Glaux có thể điều tra hồ sơ nào cho bạn?"}</h2>
+          <p className="mt-1 max-w-xl text-sm text-muted">Chọn một hồ sơ, đặt câu hỏi (tuỳ chọn). Glaux đọc hợp đồng, giao dịch, phản hồi của khách và chính sách, rồi đề xuất cách xử lý kèm căn cứ.</p>
+        </div>
       )}
+
+      {/* thanh hỏi */}
+      <form className={`relative z-20 mx-auto w-full max-w-3xl rounded-3xl border border-line bg-surface p-3 shadow-[0_20px_60px_-30px_rgba(0,0,0,.45)] transition focus-within:border-accent/50 ${idle ? "" : "max-w-none"}`}
+        onSubmit={(e) => { e.preventDefault(); send() }}>
+        <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
+          {picked ? (
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent-soft py-1 pl-3 pr-1 text-xs font-semibold text-fg">
+              <span className="text-accent">{picked.code}</span><span className="truncate">{picked.customer_name}</span>
+              <button type="button" onClick={() => setParams({})} disabled={running} aria-label={`Bỏ hồ sơ ${picked.code}`} className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-fg/10 hover:text-fg disabled:opacity-50">×</button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setPicker(true)} disabled={running} className="rounded-full border border-dashed border-accent/70 px-3 py-1 text-xs font-semibold text-accent transition hover:bg-accent-soft disabled:opacity-50">+ Hồ sơ</button>
+          )}
+          {picked && <Link className="text-xs text-muted hover:text-fg hover:underline" to={`/cases/${caseId}`}>Xem hồ sơ</Link>}
+          <div role="radiogroup" aria-label="Chế độ" className="ml-auto inline-flex rounded-full border border-line p-0.5 text-xs">
+            {MODES.map((m) => (
+              <span key={m.v} className="group relative">
+                <button type="button" role="radio" aria-checked={mode === m.v} aria-describedby={`mode-tip-${m.v}`} disabled={running} onClick={() => setMode(m.v)}
+                  className={`rounded-full px-3 py-1 font-semibold transition ${mode === m.v ? "bg-accent text-on-accent" : "text-muted hover:text-fg"}`}>{m.v === "llm" ? "✦ " : ""}{m.label}</button>
+                {/* tooltip tự vẽ (thay title của trình duyệt): tiêu đề + 3 ý ngắn, hiện khi rê chuột hoặc focus bàn phím */}
+                <span id={`mode-tip-${m.v}`} role="tooltip"
+                  className="pointer-events-none invisible absolute right-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl border border-line bg-canvas p-3 text-left text-xs font-normal text-fg opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+                  <b className="block text-[13px]">{m.title}</b>
+                  <ul className="mt-1.5 space-y-1 text-muted">{m.points.map((x) => <li key={x} className="flex gap-1.5"><span className="text-accent">•</span>{x}</li>)}</ul>
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-end gap-2">
+          <textarea ref={ask} rows={1} value={question} disabled={running} maxLength={1000}
+            onChange={(e) => { setQuestion(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
+            placeholder={picked ? "Hỏi gì về hồ sơ này? Để trống để Glaux tự điều tra toàn bộ. (Enter gửi, Shift+Enter xuống dòng)" : "Chọn hồ sơ trước, rồi đặt câu hỏi…"}
+            className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-2 py-2.5 text-sm text-fg outline-none placeholder:text-muted disabled:opacity-60" />
+          <button type="submit" disabled={running} aria-label={running ? "Glaux đang điều tra" : "Bắt đầu điều tra"} title={caseId ? "Bắt đầu điều tra" : "Chọn hồ sơ"}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60">
+            {running
+              ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              : <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>}
+          </button>
+        </div>
+      </form>
+      {idle && (
+        <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-2">
+          {SUGGEST.map((s) => (
+            <button key={s} type="button" onClick={() => { setQuestion(s); if (!caseId) setPicker(true); else ask.current?.focus() }}
+              className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-muted transition hover:border-accent/50 hover:text-fg">{s}</button>
+          ))}
+        </div>
+      )}
+      <p className="mx-auto max-w-3xl text-center text-[11px] text-muted">Agent chỉ đọc dữ liệu và tạo đề xuất. Agent không thể phát hành thanh toán hay đổi số dư; mọi đề xuất phải qua Rule Engine và phê duyệt.</p>
+      {cases.error && <Alert>{cases.error}</Alert>}
+      {picker && <CasePicker cases={cases.data} error={cases.error} onPick={pick} onClose={() => setPicker(false)} />}
+
+      {(running || run || error) && <AgentPanel running={running} elapsed={elapsed} run={run} error={error} />}
+      {running && <p className="text-xs text-muted">Tối đa 90 giây. Glaux đổi biểu cảm để báo agent vẫn đang chạy; các bước cụ thể hiện khi lượt chạy xong.</p>}
       {error && <Alert>{error}</Alert>}
 
       {run && (

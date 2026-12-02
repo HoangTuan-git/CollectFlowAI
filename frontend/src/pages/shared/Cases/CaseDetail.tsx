@@ -24,7 +24,7 @@ export default function CaseDetailPage() {
         <span className="text-slate-400">/</span>
         <h1 className="font-mono text-xl font-bold">{d.case.code}</h1>
         <Badge tone={statusTone(d.case.status)}>{CASE_STATUS_LABEL[d.case.status]}</Badge>
-        <Link to={`/agent?case=${d.case.id}`} className="ml-auto rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">Điều tra bằng AI Agent</Link>
+        <Link to={`/agent?case=${d.case.id}`} className="ml-auto rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent hover:opacity-90">Điều tra bằng AI Agent</Link>
       </div>
       {error && <Alert>{error}</Alert>}
 
@@ -268,7 +268,7 @@ function IntentsEditor({ caseId, r, onDone }: { caseId: string; r: CustomerRespo
         <ul className="pl-4 text-xs text-slate-500">{r.intent_quotes.map((q, i) => <li key={i}>&ldquo;{q.quote}&rdquo; → {INTENT_LABEL[q.intent] ?? q.intent}</li>)}</ul>
       ) : null}
       {editing && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white p-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-surface p-2 text-xs">
           {INTENTS.map((i) => (
             <label key={i} className="flex items-center gap-1">
               <input type="checkbox" checked={sel.includes(i)} onChange={(e) => setSel(e.target.checked ? [...sel, i] : sel.filter((x) => x !== i))} />
