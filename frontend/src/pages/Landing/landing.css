@@ -20,7 +20,7 @@ html:not(.dark) .lp .grad { background-image: linear-gradient(180deg, #18212b 20
 html:not(.dark) .lp .grad-x { background-image: linear-gradient(90deg, #18212b 0%, #18212b 45%, rgba(24, 33, 43, 0.45) 100%); }
 html:not(.dark) .lp .stars { display: none; }
 html:not(.dark) .lp .hero-bg::before { opacity: 0.45; }
-html:not(.dark) .lp .lp-nav { background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.55)); box-shadow: 0 10px 30px -18px rgba(24, 33, 43, 0.35); }
+html:not(.dark) .lp .lp-nav { background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86)); box-shadow: 0 10px 30px -18px rgba(24, 33, 43, 0.35); }
 html:not(.dark) .lp .lp-nav.solid { background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(244, 246, 248, 0.85)); }
 html:not(.dark) .lp :is(.login-pill, .win, .float-card, .scr) { box-shadow: 0 24px 60px -30px rgba(24, 33, 43, 0.35); }
 html:not(.dark) .lp .wordmark .lt::after { background-image: linear-gradient(180deg, #3a5877 15%, rgba(58, 88, 119, 0.45) 85%); }
@@ -51,8 +51,9 @@ html:not(.dark) .lp .wordmark .lt.on { filter: drop-shadow(0 0 10px rgba(58, 88,
    trong hero không thể vẽ đè lên menu nữa — Chrome từng ghép chip "B2B" + chữ hero lên trên menu dù z-index menu = 1000. */
 .lp > main, .lp > footer { position: relative; z-index: 0; }
 .lp-nav { width: max-content; position: fixed; z-index: 1000; will-change: transform; top: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 32px; height: 50px; padding: 4px 4px 4px 18px; border-radius: 999px;
-  background: linear-gradient(180deg, rgba(var(--fg-rgb), 0.12), rgba(var(--fg-rgb), 0.04)); border: 1px solid rgba(var(--fg-rgb), 0.16);
-  backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%);
+  /* nền đủ đục để chữ hero cuộn bên dưới không đọc được kể cả khi trình duyệt không áp backdrop-filter */
+  background: linear-gradient(180deg, rgba(58, 88, 119, 0.42), rgba(var(--panel-rgb), 0.82)); border: 1px solid rgba(var(--fg-rgb), 0.16); box-shadow: 0 12px 36px -18px rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
   transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.4s; white-space: nowrap; }
 .lp-nav.hide { transform: translate(-50%, calc(-100% - 40px)); }
 .lp-nav.solid { background: linear-gradient(180deg, rgba(58, 88, 119, 0.55), rgba(var(--panel-rgb), 0.78)); }

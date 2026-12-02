@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     agent_mode: str = "rules"
     agent_max_steps: int = 12
     as_of_date: date | None = None
+    xac_minh_url: str = "/xac-minh"   # trang công khai kiểm mã xác minh yêu cầu thanh toán (dẫn trong thư giải trình)
 
 
 settings = Settings()

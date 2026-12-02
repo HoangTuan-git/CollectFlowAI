@@ -101,3 +101,14 @@ def test_scope_and_internal_auth(client, staff_h, staff2_h, fakes):
     assert client.get("/api/internal/invoices/inv-12/open-requests", headers=staff_h).status_code == 403
     assert client.get("/api/internal/payment-requests", params={"case_id": "case-12"},
                       headers=_svc("payment:read")).json()[0]["id"] == rid
+
+
+def test_internal_requests_satisfy_case_detail_contract(client, staff_h, fakes):
+    """Hợp đồng với case-service (services/case/case_service/schemas.py PaymentRequestOut — chi tiết hồ sơ): thiếu trường
+    bắt buộc ⇒ case trả 500 cho MỌI hồ sơ có request (lỗi từ M4, test cụm M7 tìm ra; test của case dùng payment giả)."""
+    fakes["approval"].add("p1")
+    _issue(client, staff_h)
+    row = client.get("/api/internal/payment-requests", params={"case_id": "case-12"}, headers=_svc("payment:read")).json()[0]
+    required = {"id", "invoice_id", "proposal_id", "amount", "status", "provider_ref", "issued_by", "created_at"}
+    assert required <= set(row) and all(row[k] is not None for k in required)
+    assert row["verify_code"] and len(row["verify_code"]) == 9           # dạng 4-4 cho nhân viên xem trong hồ sơ

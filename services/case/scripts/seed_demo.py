@@ -12,7 +12,8 @@ from sqlalchemy import delete, select  # noqa: E402
 
 from collectflow_common.projq import emit_projection, mark_rebuild  # noqa: E402
 from case_service import graph, rag_events, remote  # noqa: E402
-from case_service.models import PRODUCER, CustomerResponse, DebtCase, Evidence, Outbox, Pending, User  # noqa: E402
+from case_service.models import (PRODUCER, CustomerResponse, DebtCase, Evidence, Outbox, Pending,  # noqa: E402
+                                 ReceiptCheck, User)
 
 USERS = ["admin@demo.local", "staff@demo.local", "staff2@demo.local"]
 CASES = [
@@ -53,6 +54,7 @@ def delete_demo(db) -> int:
             emit_projection(db, Outbox, PRODUCER, {"label": label, "id": i, "node": None, "src": f"{table}:{i}"})
     for rid in resp:
         rag_events.response_deleted(db, rid)
+    db.execute(delete(ReceiptCheck).where(ReceiptCheck.case_id.in_(ids)))     # K3: biên lai trỏ tới evidence (khoá ngoại)
     db.execute(delete(Evidence).where(Evidence.case_id.in_(ids)))
     db.execute(delete(CustomerResponse).where(CustomerResponse.case_id.in_(ids)))
     db.execute(delete(DebtCase).where(DebtCase.id.in_(ids)))

@@ -5,7 +5,7 @@
 `users` = BẢN SAO chỉ-đọc từ identity (tên người phụ trách, nút Staff). Không khoá ngoại sang service khác."""
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from collectflow_common.ids import new_id
@@ -78,6 +78,35 @@ class Evidence(Base):
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ReceiptCheck(Base):
+    """K3: ảnh biên lai khách gửi + kết quả trích (LLM đọc ảnh hoặc nhân viên nhập tay) + đối chiếu với sổ (bằng code).
+    CHỈ là chứng cứ do khách tự cung cấp — KHÔNG đổi số dư/giao dịch/trạng thái thanh toán (B1/B2). Ảnh lưu trong DB (≤ 4 MB,
+    `deferred`: danh sách không tải ảnh). `matched_payment` = ẢNH CHỤP giao dịch của ledger lúc đối chiếu (để hiển thị/kiểm
+    toán), không phải bản sao sổ — số dư vẫn chỉ hỏi ledger."""
+    __tablename__ = "receipt_checks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("debt_cases.id"), index=True)
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("evidence.id"))
+    filename: Mapped[str] = mapped_column(String(255))
+    mime: Mapped[str] = mapped_column(String(30))
+    size: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    image: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    uploaded_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    verdict: Mapped[str] = mapped_column(String(30), default="CHUA_TRICH_DUOC")
+    source: Mapped[str | None] = mapped_column(String(10), nullable=True)            # llm | manual
+    extracted: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)      # dùng để đối chiếu
+    llm_extracted: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)  # bản mô hình đọc (giữ nguyên)
+    reasons: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    flags: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    matched_payment: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    llm_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    llm_model: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    checked_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 Outbox = make_outbox_model(Base)

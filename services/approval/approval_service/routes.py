@@ -104,7 +104,8 @@ def _approval_dict(a: Approval | None) -> dict | None:
 
 
 def _full(db: Session, p: Proposal) -> dict:
-    return {**ProposalOut.model_validate(p).model_dump(mode="json"), "invoice_id": p.invoice_id, "case_code": p.case_code,
+    return {**ProposalOut.model_validate(p).model_dump(mode="json"), "invoice_id": p.invoice_id, "invoice_no": p.invoice_no,
+            "case_code": p.case_code,
             "approved": _approval_dict(service.approved_by(db, p))}
 
 

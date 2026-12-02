@@ -13,6 +13,7 @@ import Policies from "@/pages/admin/Policies"
 import DataSources from "@/pages/admin/DataSources"
 import AuditLog from "@/pages/admin/AuditLog"
 import Settings from "@/pages/admin/Settings"
+import VerifyPayment from "@/pages/public/VerifyPayment"
 
 // Trang chủ giới thiệu tách gói riêng (Lenis, CSS trang chủ) để trang nghiệp vụ không phải tải.
 const Landing = lazy(() => import("@/pages/Landing"))
@@ -34,6 +35,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* CÔNG KHAI, không đăng nhập: cổng xác minh yêu cầu thanh toán cho khách */}
+      <Route path="/xac-minh" element={<VerifyPayment />} />
+      <Route path="/xac-minh/:code" element={<VerifyPayment />} />
       <Route element={<Shell />}>
         <Route index element={<Dashboard />} />
         <Route path="cases" element={<CaseList />} />

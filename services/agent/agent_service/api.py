@@ -80,6 +80,10 @@ class HttpCase:
     def kg_lite(self, ref: str) -> dict:
         return self._u().get(f"/api/tools/cases/{ref}/kg-lite")
 
+    def receipts(self, ref: str) -> list[dict]:
+        """K5: biên lai khách gửi + kết quả đối chiếu đã lưu (route CHỈ ĐỌC của case; staff khác ⇒ 404 + audit)."""
+        return self._u().get(f"/api/cases/{ref}/receipts")
+
 
 class HttpKgrag:
     def __init__(self):

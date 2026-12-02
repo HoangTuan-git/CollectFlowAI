@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
 from collectflow_common.errors import Conflict, Invalid, NotFound, ServiceError
-from payment_service import events, remote
+from payment_service import events, remote, verify
 from payment_service.models import PaymentRequest
 
 OPEN_STATUSES = ("ISSUED", "PENDING")
@@ -56,7 +56,7 @@ def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
     approved = p.get("approved") or {}
     if not approved.get("approver_id"):
         raise Conflict("Đề xuất chưa có bản ghi phê duyệt.")
-    role, limit = remote.fresh_approver(approved["approver_id"])        # vai trò + hạn mức TƯƠI của người đã duyệt
+    role, limit, approver_name = remote.fresh_approver(approved["approver_id"])   # vai trò + hạn mức TƯƠI của người đã duyệt
     rr = remote.get("core").check_approval(inv, p["type"], p["amount"], role, limit)   # Rule Engine lúc phát hành
     if rr["status"] == "BLOCK":
         events.audit(db, user.id, "issue_blocked", "payment_request", None, after={"proposal_id": p["id"], **rr})
@@ -64,7 +64,9 @@ def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
         raise Conflict("Rule Engine chặn phát hành: " + " ".join(rr["reasons"]))
     req = PaymentRequest(invoice_id=inv, case_id=p["case_id"], owner_id=(case.get("owners") or [None])[0],
                          proposal_id=p["id"], amount=int(p["amount"]), status="ISSUED",
-                         provider_ref=f"MOCK-{uuid.uuid4().hex[:8]}", issued_by=user.id)
+                         provider_ref=f"MOCK-{uuid.uuid4().hex[:8]}", issued_by=user.id,
+                         verify_code=verify.unique_code(db), approver_name_masked=verify.mask_name(approver_name),
+                         invoice_no=p.get("invoice_no"))   # approval chưa trả invoice_no ⇒ null (xem cổng xác minh)
     db.add(req)
     try:
         db.flush()
@@ -118,10 +120,19 @@ def mock_callback(db: Session, user: Principal, provider_ref: str, result: str) 
     if req is None:
         raise NotFound("Không tìm thấy yêu cầu thanh toán với provider_ref này.")
     remote.get("core").resolve_case(user, req.case_id)
+    return apply_result(db, req, result, user.id)
+
+
+def apply_result(db: Session, req: PaymentRequest, result: str, actor_id: str | None, channel: str = "callback") -> dict:
+    """MỘT hiện thực xử lý kết quả MoMo Mock (callback của nhân viên VÀ trang thanh toán mock công khai): máy trạng thái,
+    sự kiện settled/failed cùng giao dịch, ghi sổ ĐỒNG BỘ idempotent theo provider_ref (ledger_ack), báo case. Bên gọi
+    đã kiểm quyền/phạm vi. `channel` chỉ để ghi audit (callback | public_mock_pay)."""
+    if result not in ("SUCCESS", "FAILED", "PENDING"):
+        raise Invalid("result phải là SUCCESS, FAILED hoặc PENDING.")
     target = {"SUCCESS": "SUCCEEDED", "FAILED": "FAILED", "PENDING": "PENDING"}[result]
     if req.status == target or req.status == "SUCCEEDED":
-        events.audit(db, user.id, "callback_duplicate" if req.status == target else "callback_ignored",
-                     "payment_request", req.id, after={"result": result})
+        events.audit(db, actor_id, "callback_duplicate" if req.status == target else "callback_ignored",
+                     "payment_request", req.id, after={"result": result, "kenh": channel})
         db.commit()
         out = None
         if req.status == "SUCCEEDED" and not req.ledger_ack:     # lần trước chưa ghi được sổ ⇒ thử lại (idempotent)
@@ -143,8 +154,8 @@ def mock_callback(db: Session, user: Principal, provider_ref: str, result: str) 
             _move(req, "PENDING")
         _move(req, "SUCCEEDED")
         body = events.settled(db, req, datetime.now(timezone.utc).replace(tzinfo=None).isoformat())
-    events.audit(db, user.id, "callback", "payment_request", req.id, before={"status": before},
-                 after={"status": req.status, "result": result})
+    events.audit(db, actor_id, "callback", "payment_request", req.id, before={"status": before},
+                 after={"status": req.status, "result": result, "kenh": channel})
     events.project(db, req)
     db.commit()
     if result == "SUCCESS":

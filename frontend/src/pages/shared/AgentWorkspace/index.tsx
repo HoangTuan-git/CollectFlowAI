@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { ApiError, api } from "@/api/client"
-import type { AgentRun, CaseSummary, InvestigateOut, Proposal } from "@/api/types"
-import { Alert, Badge, Card, errText, statusTone, useLoad } from "@/components/ui"
+import type { AgentRun, CaseSummary, InvestigateOut, Proposal, ThuGiaiTrinh } from "@/api/types"
+import { Alert, Badge, Button, Card, Field, Spinner, inputCls, errText, statusTone, useLoad } from "@/components/ui"
 import Glaux from "@/components/Glaux"
 import CasePicker from "./CasePicker"
 import { HistoryButton, HistoryDrawer, clearHistory, loadHistory, pushHistory, type HistItem } from "./history"
@@ -175,6 +175,9 @@ export default function AgentWorkspace() {
             <div className="mb-2 text-xs text-slate-500">Lượt chạy {run.run.id.slice(0, 8)} - bắt đầu {fmtDate(run.run.started_at)}{run.run.question ? ` - câu hỏi: "${run.run.question}"` : ""}</div>
             {res ? <AgentResultView r={res} /> : <Alert tone="amber">Lượt chạy không có kết quả (trạng thái {run.run.status}).</Alert>}
           </Card>
+          <Card title="Thư giải trình gửi khách (bản nháp — nhân viên duyệt trước khi gửi)">
+            <ThuGiaiTrinhPanel key={run.run.id} thu={res?.thu_giai_trinh as ThuGiaiTrinh | undefined} />
+          </Card>
           <Card title="Căn cứ đã truy xuất (chính sách và văn bản hồ sơ, kèm đường đi trên đồ thị)">
             <CitationsPanel traces={run.tool_traces} />
           </Card>
@@ -194,6 +197,44 @@ export default function AgentWorkspace() {
             ) : <p className="text-sm text-slate-500">Lượt chạy này không tạo đề xuất.</p>}
           </Card>
         </>
+      )}
+    </div>
+  )
+}
+
+/** Bản nháp thư gửi khách: chỉ Sao chép — KHÔNG có nút gửi (human-in-the-loop). Mọi số trong thư lấy từ dữ liệu tool. */
+function ThuGiaiTrinhPanel({ thu }: { thu?: ThuGiaiTrinh }) {
+  const [copied, setCopied] = useState<"ok" | "err" | null>(null)
+  if (!thu) return <p className="text-sm text-slate-500">Lượt chạy này không có thư giải trình.</p>
+  if (!thu.san_sang) return <Alert tone="amber">{thu.ghi_chu.join(" ") || "Chưa đủ bằng chứng để soạn thư."}</Alert>
+  const text = `${thu.tieu_de}\n\n${thu.noi_dung}`
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied("ok")
+    } catch {
+      setCopied("err")
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <div className="text-sm font-medium text-slate-800">{thu.tieu_de}</div>
+      <pre className="whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 p-3 font-sans text-sm text-slate-800">{thu.noi_dung}</pre>
+      <div className="flex items-center gap-3">
+        <Button variant="secondary" onClick={copy}>Sao chép</Button>
+        {copied === "ok" && <span className="text-xs text-emerald-700">Đã sao chép. Hãy đọc lại trước khi tự gửi cho khách.</span>}
+        {copied === "err" && <span className="text-xs text-rose-700">Trình duyệt không cho sao chép; hãy chọn và sao chép thủ công.</span>}
+      </div>
+      <ul className="list-disc pl-5 text-xs text-slate-500">
+        {thu.ghi_chu.map((g, i) => <li key={i}>{g}</li>)}
+      </ul>
+      {thu.can_cu.length > 0 && (
+        <details className="text-xs text-slate-600">
+          <summary className="cursor-pointer">Căn cứ số liệu trong thư ({thu.can_cu.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {thu.can_cu.map((c, i) => <li key={i}><span className="font-medium">{c.gia_tri}</span> — <code>{c.nguon}</code></li>)}
+          </ul>
+        </details>
       )}
     </div>
   )

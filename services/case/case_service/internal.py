@@ -81,6 +81,7 @@ def resolve(body: ResolveIn, _p: Principal = Depends(require_service_scope("case
         owners = []
     return {"case_id": case.id if case else None, "case_code": case.code if case else None,
             "invoice_id": case.invoice_id if case else None, "case_status": case.status if case else None,
+            "invoice_no": case.invoice_no if case else None,     # cho approval (trang xác minh thanh toán, K1)
             "contract_id": contract["id"] if contract else None, "contract_code": contract["code"] if contract else None,
             "customer_id": customer["id"] if customer else None, "customer_code": customer["code"] if customer else None,
             "owners": owners}

@@ -22,6 +22,7 @@ from agent_service.agent.harness.types import RunContext
 from agent_service.agent.packages.dieu_tra import build_package
 from agent_service.agent.packages.dieu_tra.llm_mode import run_llm
 from agent_service.agent.packages.dieu_tra.rules_mode import run_rules
+from agent_service.agent.packages.dieu_tra.thu_giai_trinh import chua_san_sang
 from agent_service.config import settings
 from agent_service.models import PRODUCER, AgentRun, Outbox, ToolTrace, utcnow
 
@@ -85,7 +86,8 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
                   "recommended_action": {"type": None, "amount": None, "conditions": []},
                   "guardrail_result": {"status": "CHUA_KIEM", "reasons": ["Lượt chạy lỗi nên chưa kiểm."]},
                   "proposal_id": ctx.proposal_ids[-1] if ctx.proposal_ids else None,
-                  "answer": "Lượt chạy agent bị lỗi; chưa đủ bằng chứng để kết luận."}
+                  "answer": "Lượt chạy agent bị lỗi; chưa đủ bằng chứng để kết luận.",
+                  "thu_giai_trinh": chua_san_sang("Lượt chạy lỗi nên chưa soạn thư giải trình.")}
     for t in ctx.traces:
         db.add(ToolTrace(run_id=run.id, step=t["step"], tool=t["tool"], args=t["args"], ok=t["ok"], error=t["error"],
                          output=_cut(t["output"]), ms=t["ms"]))

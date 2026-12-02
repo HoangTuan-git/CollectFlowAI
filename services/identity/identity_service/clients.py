@@ -11,8 +11,9 @@ import os
 CLIENTS: dict[str, tuple[str, ...]] = {
     # D15 M4: monolith tách thành case + ledger + customer (client "monolith" bị gỡ).
     # case: cổng đọc theo phạm vi hồ sơ (B8) — hỏi ledger (số dư/Rule Engine), customer, approval, payment, kg-rag/llm (UC04)
+    # K3: llm:extract = trích dữ liệu từ ẢNH biên lai khách gửi (chỉ đọc ảnh; kết quả là chứng cứ, KHÔNG đổi tiền — B1/B2)
     "case": ("identity:users:read", "ledger:read", "customer:read", "approval:read", "payment:read", "kgrag:read",
-             "llm:usage"),
+             "llm:usage", "llm:extract"),
     # ledger: snapshot hỏi ĐỒNG BỘ case (phản hồi gần nhất) + payment (request đang mở); owners của nút hỏi case
     "ledger": ("case:read", "payment:read", "customer:read", "identity:users:read"),
     # customer: owners của nút Customer/Contract hỏi case; email người phụ trách hỏi identity

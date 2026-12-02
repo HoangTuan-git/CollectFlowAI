@@ -71,6 +71,7 @@ services:
     <<: *svc
     environment:
       DEMO_RESET_ENABLED: "on"
+      PUBLIC_BASE_URL: https://${DOMAIN:?thieu DOMAIN}    # link cổng xác minh /xac-minh/{mã} cho khách
   agent:
     <<: *svc
     mem_limit: 384m                                  # KHÔNG bật DEMO_RESET_ENABLED: điều khiển eval tắt trên bản công khai

@@ -83,3 +83,35 @@ export interface AuditLog { id: string; actor_id: string | null; action: string;
 export interface Dashboard {
   overdue_balance_total: number; open_cases: number; cases_by_status: Record<string, number>; pending_proposals: number; cases_by_recommended: Record<string, number>
 }
+// K2 — thư giải trình số dư gửi khách (bản nháp do code điền từ dữ liệu tool; nhân viên duyệt rồi tự gửi, hệ thống KHÔNG gửi)
+export interface ThuGiaiTrinh {
+  san_sang: boolean; loai: string | null; tieu_de: string; noi_dung: string
+  can_cu: { gia_tri: string; nguon: string }[]; ghi_chu: string[]; tu_dong_gui: false
+}
+
+// ---- Cổng xác minh yêu cầu thanh toán (K1): GET /api/public/verify/{code} — công khai, chỉ đọc.
+export interface PublicVerifyResult {
+  hop_le: boolean; ma: string | null; trang_thai: string | null; so_tien: number | null; so_hoa_don: string | null; han: string | null
+  doanh_nghiep: string; nguoi_duyet: string | null; phat_hanh_luc: string | null; co_the_thanh_toan: boolean; canh_bao: string[]
+}
+/** Payment request kèm mã xác minh cho khách (API nhân viên /payment-requests trả thêm hai trường này). */
+export interface PaymentRequestWithVerify extends PaymentRequest { verify_code: string | null; verify_url: string | null }
+
+// ---- K3 — biên lai khách gửi: trích bằng LLM đọc ảnh (hoặc nhập tay) + đối chiếu với sổ BẰNG CODE. Chỉ là chứng cứ, không đổi số dư.
+export type ReceiptVerdict = "KHOP" | "KHONG_KHOP_NGHI_GIA" | "CHO_XAC_MINH" | "CHUA_TRICH_DUOC"
+export interface ReceiptFields {
+  amount: number | null; txn_ref: string | null; paid_at: string | null; paid_at_text: string | null; amount_in_words: string | null
+  provider: string | null; receiver_name: string | null; receiver_account: string | null; status_text: string | null
+  is_receipt: boolean | null; anomalies: string[]; problems: string[]
+}
+export interface ReceiptCheck {
+  id: string; case_id: string; evidence_id: string; filename: string; mime: string; size: number; sha256: string
+  uploaded_by: string; created_at: string; verdict: ReceiptVerdict; source: "llm" | "manual" | null
+  extracted: ReceiptFields | null; llm_extracted: ReceiptFields | null; reasons: string[] | null; flags: string[] | null
+  matched_payment: { id: string; provider: string; provider_ref: string; amount: number; status: string; verified_at: string | null; created_at: string } | null
+  llm_error: string | null; llm_model: string | null; checked_by: string | null; checked_at: string | null
+}
+export interface ReceiptManualIn { amount: number; txn_ref?: string | null; paid_at?: string | null; provider?: string | null }
+
+// ---- Thanh toán MoMo MOCK công khai (K1): POST /api/public/pay/{code} — chỉ request ISSUED, số tiền lấy từ request.
+export interface PublicMockPayResult { ma: string | null; trang_thai: string; so_tien: number; da_ghi_so: boolean; thong_diep: string }
