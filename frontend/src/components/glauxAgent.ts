@@ -57,16 +57,29 @@ export function resultEvent(r: AgentResult | null | undefined, runStatus: string
   return "insufficient_evidence"
 }
 
-/** Icon trạng thái hồ sơ trong danh sách (§9.4). null = không hiện icon để đỡ rối mắt. */
+/*
+ * Chủ dự án 02/12: trên trang nghiệp vụ Glaux chỉ dùng 3 trạng thái tiêu biểu — CHỜ, LÀM VIỆC, HOÀN THÀNH.
+ * Ý nghĩa chi tiết (chặn, thiếu căn cứ, lỗi…) do dòng chữ trạng thái đảm nhận, không do biểu cảm.
+ */
+export type GlauxMode = "idle" | "working" | "done"
+/** biểu cảm tĩnh tương ứng 3 trạng thái */
+export const MODE_EXPR: Record<GlauxMode, GlauxExpression> = { idle: "idle", working: "focus", done: "success" }
+
+/** Kết thúc một lượt chạy ⇒ hoàn thành (có đề xuất/căn cứ) hoặc quay về chờ (lỗi, bị chặn, thiếu căn cứ: chữ sẽ nói rõ). */
+export function eventMode(ev: AgentEvent): GlauxMode {
+  return ev === "approval_pending" || ev === "limit_exceeded" || ev === "payment_success" || ev === "evidence_found" ? "done" : "idle"
+}
+
+/** Icon trạng thái hồ sơ trong danh sách (§9.4, rút còn 3 trạng thái). null = không hiện icon để đỡ rối mắt. */
 export function caseFace(s: CaseStatus): GlauxExpression | null {
   switch (s) {
-    case "PROPOSED": return "warning"
+    case "PROPOSED":            // chờ duyệt
     case "WAITING_EVIDENCE":
-    case "DISPUTED": return "wow"
-    case "INVESTIGATING": return "focus"
-    case "IN_PAYMENT": return "loading"
+    case "DISPUTED": return MODE_EXPR.idle
+    case "INVESTIGATING":
+    case "IN_PAYMENT": return MODE_EXPR.working
     case "RESOLVED":
-    case "CLOSED": return "success"
+    case "CLOSED": return MODE_EXPR.done
     default: return null
   }
 }

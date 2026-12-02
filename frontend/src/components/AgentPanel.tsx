@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react"
 import type { AgentRun, ToolTrace } from "@/api/types"
 import Glaux from "./Glaux"
-import { EVENT_LINE, resultEvent, traceEvent, type AgentEvent } from "./glauxAgent"
+import { EVENT_LINE, eventMode, resultEvent, traceEvent, type AgentEvent, type GlauxMode } from "./glauxAgent"
 
 const TOOL_LABEL: Record<string, string> = {
   check_rules: "Rule Engine kiểm tra",
@@ -36,7 +36,6 @@ function stepText(t: ToolTrace, ev: AgentEvent): string {
   if (ev === "evidence_found") return `${base}: tìm thấy căn cứ`
   return base
 }
-const RUN_STATES = ["thinking", "retrieval", "rule_check"] as const
 
 interface Props { running: boolean; elapsed: number; run: AgentRun | null; error: string | null }
 
@@ -52,23 +51,25 @@ export default function AgentPanel({ running, elapsed, run, error }: Props) {
     return () => window.clearInterval(id)
   }, [run])
 
-  let state: string = "idle"
+  // 3 trạng thái (chủ dự án 02/12): chờ → làm việc (đang chạy + phát lại các bước) → hoàn thành / về chờ. Chữ nói chi tiết.
+  let mode: GlauxMode = "idle"
   let line = "Glaux sẵn sàng. Chọn một hồ sơ rồi bấm “Bắt đầu điều tra”."
   if (running) {
-    state = RUN_STATES[Math.floor(elapsed / 3) % RUN_STATES.length]
+    mode = "working"
     line = `Glaux đang điều tra… ${elapsed} giây`
   } else if (error) {
-    state = "system_error"; line = EVENT_LINE.system_error
+    line = EVENT_LINE.system_error
   } else if (run) {
     if (shown < traces.length) {
       const t = traces[Math.max(0, shown - 1)]
-      const ev = shown === 0 ? "case_opened" : traceEvent(t)
-      state = ev; line = shown === 0 ? EVENT_LINE.case_opened : EVENT_LINE[ev]
+      mode = "working"
+      line = shown === 0 ? EVENT_LINE.case_opened : EVENT_LINE[traceEvent(t)]
     } else {
       const ev = resultEvent(run.run.result, run.run.status)
-      state = ev; line = EVENT_LINE[ev]
+      mode = eventMode(ev); line = EVENT_LINE[ev]
     }
   }
+  const state = mode === "done" ? "done" : mode === "working" ? "working" : "idle"
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-4" aria-label="Bảng agent">

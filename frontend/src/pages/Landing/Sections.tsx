@@ -3,9 +3,9 @@
 // Chỉ mô tả thứ hệ thống ĐANG làm được; số liệu lấy từ số đo nội bộ (_warroom M11, M23).
 import { useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { GlauxFace } from "@/components/Glaux"
+import { GlauxStill } from "@/components/Glaux"
 import Logo from "@/components/Logo"
-import { scrollToId, useCountUp, useScrollProgress, type MotionMode } from "./motion"
+import { scrollToId, useCountUp, useScrollProgress } from "./motion"
 
 /* ---------- nỗi đau: đội thu hồi đang mất gì ---------- */
 const PAINS = [
@@ -60,7 +60,7 @@ function ScreenPriority() {
 function ScreenInvestigate() {
   return (
     <div className="scr">
-      <div className="scr-h"><span className="who"><GlauxFace expression="star" size={26} /><b>Glaux tóm tắt hồ sơ HS-0187</b></span><span className="tag ok sq-pop" style={d(8)}>Có căn cứ</span></div>
+      <div className="scr-h"><span className="who"><GlauxStill expression="success" size={24} /><b>Glaux tóm tắt hồ sơ HS-0187</b></span><span className="tag ok sq-pop" style={d(8)}>Có căn cứ</span></div>
       <div className="facts">
         <div className="sq" style={d(0)}><small>Còn phải thu</small><b>64.200.000 đ</b></div>
         <div className="sq" style={d(1)}><small>Đã thu (đã đối soát)</small><b>64.200.000 đ</b></div>
@@ -317,14 +317,14 @@ export function Cta() {
 
 /* ---------- footer (Hebbia: cột liên kết + chữ thương hiệu lớn; chữ sáng theo chuột như Foresee) ---------- */
 const WORD = "GlauxFlow"
-export function Footer({ motion, onMotion }: { motion: MotionMode; onMotion: (m: MotionMode) => void }) {
+export function Footer() {
   const [on, setOn] = useState(-1)
   return (
     <footer className="foot">
       <div className="lp-wrap">
         <div className="foot-cols">
           <div className="about">
-            <Logo tone="dark" height={30} />
+            <Logo tone="auto" height={30} />
             <p>Thu hồi công nợ B2B có căn cứ. Trợ lý AI đề xuất, con người duyệt, tiền chỉ đổi khi đã xác nhận.</p>
           </div>
           <div>
@@ -357,14 +357,6 @@ export function Footer({ motion, onMotion }: { motion: MotionMode; onMotion: (m:
         </div>
         <div className="foot-bottom">
           <span>© 2026 GlauxFlow</span>
-          <div className="motion-pick" role="radiogroup" aria-label="Hiệu ứng chuyển động">
-            <span>Chuyển động</span>
-            {(["full", "soft"] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={motion === m} className={motion === m ? "on" : ""} onClick={() => onMotion(m)}>
-                {m === "full" ? "Đầy đủ" : "Nhẹ"}
-              </button>
-            ))}
-          </div>
           <span>Dữ liệu giả lập · Bản demo</span>
         </div>
       </div>

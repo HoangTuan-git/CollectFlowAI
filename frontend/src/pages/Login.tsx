@@ -4,8 +4,9 @@ import { useAuth } from "@/auth/AuthContext"
 import { errText } from "@/components/ui"
 import Glaux, { type GlauxAction } from "@/components/Glaux"
 import Logo from "@/components/Logo"
+import ThemeSwitch from "@/components/ThemeSwitch"
 
-// Trang đăng nhập riêng (khi phiên hết hạn hoặc vào thẳng một đường cần đăng nhập). Luôn tối như trang chủ.
+// Trang đăng nhập riêng (khi phiên hết hạn hoặc vào thẳng một đường cần đăng nhập). Sáng/tối theo ThemeContext.
 // docs/10 §9.5: Glaux 120px, interactive + follow; idle → happy khi đăng nhập thành công.
 export default function Login() {
   const { session, login } = useAuth()
@@ -34,31 +35,32 @@ export default function Login() {
     }
   }
 
-  const input = "w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-sm text-[#F2F2F4] placeholder:text-white/35 outline-none transition focus:border-[#A9C3DF]/60 focus:ring-4 focus:ring-[#A9C3DF]/10"
+  const input = "w-full rounded-xl border border-line bg-fg/[0.04] px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 outline-none transition focus:border-accent/60 focus:ring-4 focus:ring-accent/10"
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#111316] p-4 text-[#F2F2F4]" style={{ colorScheme: "dark" }}>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas p-4 text-fg">
+      <ThemeSwitch className="absolute right-4 top-4 z-10" />
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(45% 40% at 30% 25%, rgba(58,88,119,.5), transparent 70%), radial-gradient(40% 40% at 75% 80%, rgba(169,195,223,.12), transparent 70%)" }} />
-      <form onSubmit={submit} className="relative w-full max-w-md rounded-3xl border border-white/10 bg-[#1B1F25]/80 p-8 shadow-[0_40px_100px_-40px_rgba(0,0,0,.8)] backdrop-blur-xl">
+      <form onSubmit={submit} className="relative w-full max-w-md rounded-3xl border border-line bg-surface/80 p-8 shadow-[0_40px_100px_-40px_rgba(0,0,0,.55)] backdrop-blur-xl">
         <div className="flex flex-col items-center text-center">
-          <Glaux size={120} theme="dark" state={pwFocus && !busy ? "shy" : owl.state} play={owl.play} />
-          <h1 className="mt-3"><Logo tone="dark" height={34} /></h1>
-          <p className="mt-1 text-sm text-white/60">Đăng nhập để quản lý hồ sơ công nợ.</p>
+          <Glaux size={120} state={pwFocus && !busy ? "shy" : owl.state} play={owl.play} />
+          <h1 className="mt-3"><Logo tone="auto" height={34} /></h1>
+          <p className="mt-1 text-sm text-muted">Đăng nhập để quản lý hồ sơ công nợ.</p>
         </div>
-        {err && <div role="alert" className="mt-5 rounded-xl border border-[#D9534F]/40 bg-[#D9534F]/10 px-3 py-2 text-sm text-[#F29B98]">{err}</div>}
+        {err && <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</div>}
         <div className="mt-5 space-y-3">
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-white/70">Email</span>
+            <span className="mb-1 block text-xs font-semibold text-muted">Email</span>
             <input className={input} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@demo.local" />
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-white/70">Mật khẩu</span>
+            <span className="mb-1 block text-xs font-semibold text-muted">Mật khẩu</span>
             <input className={input} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} onFocus={() => setPwFocus(true)} onBlur={() => setPwFocus(false)} />
           </label>
         </div>
-        <button type="submit" disabled={busy} className="mt-6 w-full rounded-full bg-[#F2F2F4] px-4 py-2.5 text-sm font-semibold text-[#111316] transition hover:bg-[#A9C3DF] disabled:cursor-wait disabled:opacity-70">
+        <button type="submit" disabled={busy} className="mt-6 w-full rounded-full bg-fg px-4 py-2.5 text-sm font-semibold text-canvas transition hover:bg-accent hover:text-on-accent disabled:cursor-wait disabled:opacity-70">
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
-        <Link to="/" className="mt-4 block text-center text-xs text-white/50 hover:text-white/80">← Về trang giới thiệu</Link>
+        <Link to="/" className="mt-4 block text-center text-xs text-muted hover:text-fg">← Về trang giới thiệu</Link>
       </form>
     </div>
   )

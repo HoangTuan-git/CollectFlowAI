@@ -2,13 +2,13 @@ import { useRef, useState, type FormEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "@/auth/AuthContext"
 import { errText } from "@/components/ui"
-import { GlauxFace } from "@/components/Glaux"
+import { GlauxStill } from "@/components/Glaux"
 import { scrollToId, useScrollProgress } from "./motion"
 
 // Dữ liệu trong cửa sổ minh hoạ là dữ liệu giả lập (giống bộ demo), chỉ để giới thiệu bố cục màn hình.
 const ROWS = [
-  { face: "warning", code: "HS-0187", who: "Công ty TNHH An Phát", amt: "128.400.000 đ", tag: "Chờ duyệt", tone: "warn" },
-  { face: "wow", code: "HS-0192", who: "CP Minh Long", amt: "56.000.000 đ", tag: "Cần chứng từ", tone: "err" },
+  { face: "idle", code: "HS-0187", who: "Công ty TNHH An Phát", amt: "128.400.000 đ", tag: "Chờ duyệt", tone: "warn" },
+  { face: "idle", code: "HS-0192", who: "CP Minh Long", amt: "56.000.000 đ", tag: "Cần chứng từ", tone: "err" },
   { face: "focus", code: "HS-0201", who: "TNHH Hưng Thịnh", amt: "74.900.000 đ", tag: "Đang điều tra", tone: "blue" },
   { face: "success", code: "HS-0175", who: "CP Sao Việt", amt: "31.200.000 đ", tag: "Đã xử lý", tone: "ok" },
 ] as const
@@ -41,7 +41,7 @@ export default function Hero() {
       <div className="hero-bg"><div className="stars" /></div>
       <div className="lp-wrap hero-in">
         <aside className="float-card fc-1" aria-hidden="true">
-          <header><span><i style={{ background: "#F2A23A" }} />Khách báo đã chuyển khoản</span><em style={{ color: "#F5C27E" }}>CHỜ</em></header>
+          <header><span><i style={{ background: "#F2A23A" }} />Khách báo đã chuyển khoản</span><em style={{ color: "var(--warn-fg)" }}>CHỜ</em></header>
           Chưa thấy tiền về tài khoản ⇒ tạm dừng nhắc nợ, chờ đối soát.
         </aside>
         <aside className="float-card fc-2" aria-hidden="true">
@@ -90,7 +90,7 @@ export default function Hero() {
                 </div>
                 {ROWS.map((r) => (
                   <div className="win-row" key={r.code}>
-                    <GlauxFace expression={r.face} size={22} />
+                    <GlauxStill expression={r.face} size={22} />
                     <span className="code">{r.code}</span>
                     <span>{r.who}</span>
                     <span className="amt">{r.amt}</span>
@@ -100,7 +100,7 @@ export default function Hero() {
               </div>
               <div className="win-agent">
                 <div className="agent-head">
-                  <GlauxFace expression="warning" size={40} />
+                  <GlauxStill expression="idle" size={36} />
                   <div><b>Glaux</b><small>Glaux đã đề xuất, chờ bạn duyệt</small></div>
                 </div>
                 <ul className="steps">

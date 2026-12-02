@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import Logo from "@/components/Logo"
+import ThemeSwitch from "@/components/ThemeSwitch"
 import Hero from "./Hero"
 import { Cta, Faq, Features, Footer, Guarantees, Pains, Roles, Stats } from "./Sections"
 import { scrollToId, useLenis, useMotionMode, useNavHide, useReveal } from "./motion"
@@ -23,12 +24,10 @@ export default function Landing() {
   const motion = useMotionMode()
   useLenis(motion.mode === "full")
   useReveal(root)
-  // trang chủ luôn tối: thanh địa chỉ / thanh cuộn của trình duyệt theo nền tối
+  // sáng/tối theo ThemeContext như toàn hệ thống (color-scheme do index.css đặt theo .dark)
   useEffect(() => {
-    const prev = document.documentElement.style.colorScheme
-    document.documentElement.style.colorScheme = "dark"
     document.title = "GlauxFlow · Thu hồi công nợ B2B có căn cứ"
-    return () => { document.documentElement.style.colorScheme = prev; document.title = "GlauxFlow" }
+    return () => { document.title = "GlauxFlow" }
   }, [])
   const go = (id: string) => { setMenu(false); scrollToId(id) }
 
@@ -37,17 +36,18 @@ export default function Landing() {
       {/* menu luôn ghim trên cùng (không ẩn khi cuộn xuống) */}
       <nav className={`lp-nav ${solid ? "solid" : ""}`} aria-label="Điều hướng trang chủ">
         <button type="button" className="lp-brand" style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0 }} onClick={() => go("top")} aria-label="GlauxFlow, về đầu trang">
-          <Logo tone="dark" height={24} />
+          <Logo tone="auto" height={24} />
         </button>
         <div className="lp-links">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <ThemeSwitch className="lp-theme" />
           <Link to="/login" className="btn-pill btn-light" onClick={() => setMenu(false)}>Đăng nhập</Link>
           <button type="button" className="lp-menu" aria-label={menu ? "Đóng menu" : "Mở menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">{menu ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
           </button>
         </div>
       </nav>
-      {menu && <div className="lp-sheet">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}</div>}
+      {menu && <div className="lp-sheet">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}<div className="lp-sheet-theme"><ThemeSwitch /></div></div>}
 
       <main>
         <Hero />
@@ -59,7 +59,7 @@ export default function Landing() {
         <Faq />
         <Cta />
       </main>
-      <Footer motion={motion.mode} onMotion={motion.choose} />
+      <Footer />
     </div>
   )
 }

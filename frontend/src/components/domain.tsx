@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import type { AgentResult, Proposal, ToolTrace } from "@/api/types"
 import { ACTION_LABEL, PROPOSAL_STATUS_LABEL, fmtDate, vnd } from "./format"
 import { Badge, statusTone } from "./ui"
+import { GlauxStill } from "./Glaux"
 
 export function RuleResultView({ status, reasons }: { status?: string; reasons?: string[] }) {
   if (!status) return <span className="text-sm text-slate-500">Chưa có kết quả Rule Engine</span>
@@ -86,7 +87,7 @@ export function AgentResultView({ r }: { r: AgentResult }) {
       )}
       {r.answer && (
         <div className="rounded-xl bg-indigo-50 p-3 text-slate-800">
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-indigo-700"><img src="/glaux/glaux-idle-face.svg" width={18} height={15} alt="" aria-hidden="true" />Glaux trả lời</div>
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-indigo-700"><GlauxStill size={18} />Glaux trả lời</div>
           <p>{r.answer}</p>
         </div>
       )}

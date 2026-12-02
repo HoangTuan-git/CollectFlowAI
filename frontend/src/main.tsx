@@ -5,6 +5,9 @@ import App from "./App"
 import { AuthProvider } from "./auth/AuthContext"
 import { ThemeProvider } from "./theme/ThemeContext"
 import "./index.css"
+import { installScrollbars } from "./theme/scrollbars"
+
+installScrollbars()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

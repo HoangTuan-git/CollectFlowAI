@@ -3,8 +3,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import Lenis from "lenis"
 
-const MQ = "(prefers-reduced-motion: reduce)"
-const osReduced = () => window.matchMedia(MQ).matches
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 const ease = (t: number) => 1 - Math.pow(1 - t, 3)
 
@@ -15,7 +13,8 @@ let lenisRef: Lenis | null = null
  * - "full": đủ cả (Lenis, trượt lên, nghiêng 3D, thẻ lơ lửng).
  * - "soft": cho máy bật "giảm chuyển động" (Windows tắt Animation effects…): vẫn hiện dần, đếm số, màn hình sản phẩm
  *   "diễn" tại chỗ; bỏ cuộn mượt chiếm bánh xe, nghiêng 3D, rung, chuyển động lặp vô hạn có dịch chuyển.
- * Mặc định theo hệ điều hành; người xem tự chọn ở footer (lưu localStorage, chỉ là tiện ích theo trình duyệt).
+ * Mặc định LUÔN "full" (chủ dự án chốt 02/12, kể cả máy bật giảm chuyển động). Chỉ chuyển "soft" khi được cấu hình:
+ * localStorage `glauxflow.motion` = "soft". Không còn nút chọn ở footer (thuộc phần cài đặt bên trong hệ thống).
  */
 export type MotionMode = "full" | "soft"
 const KEY = "glauxflow.motion"
@@ -25,14 +24,7 @@ const readPref = (): MotionMode | null => {
 
 export function useMotionMode() {
   const [pref, setPref] = useState<MotionMode | null>(readPref)
-  const [os, setOs] = useState(osReduced)
-  useEffect(() => {
-    const mq = window.matchMedia(MQ)
-    const on = () => setOs(mq.matches)
-    mq.addEventListener("change", on)
-    return () => mq.removeEventListener("change", on)
-  }, [])
-  const mode: MotionMode = pref ?? (os ? "soft" : "full")
+  const mode: MotionMode = pref ?? "full"
   // layout effect: gắn trước khung vẽ đầu tiên, máy "soft" không loé bản nghiêng 3D
   useLayoutEffect(() => {
     const html = document.documentElement
@@ -40,7 +32,7 @@ export function useMotionMode() {
     return () => { delete html.dataset.motion }
   }, [mode])
   const choose = (m: MotionMode) => { setPref(m); try { localStorage.setItem(KEY, m) } catch { /* trình duyệt chặn lưu: vẫn đổi trong phiên */ } }
-  return { mode, choose, os }
+  return { mode, choose }
 }
 
 /** Cuộn mượt cho cả trang trong lúc component sống (chỉ ở chế độ "full"). */

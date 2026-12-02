@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
 
 // Chế độ sáng/tối cho các trang nghiệp vụ. Mặc định theo hệ điều hành; người dùng đổi thì nhớ trong trình duyệt.
-// Trang chủ giới thiệu luôn tối (không phụ thuộc giá trị này).
+// Áp cho TOÀN hệ thống: trang chủ, đăng nhập, app (lớp .dark trên <html>). Chọn bằng components/ThemeSwitch.
 export type ThemePref = "system" | "light" | "dark"
 const KEY = "gf-theme"
 
