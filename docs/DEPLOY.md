@@ -37,8 +37,8 @@ PROD=(docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.
 "${PROD[@]}" up -d --build --wait                              # 12 service + gateway + frontend + Caddy + reset
 "${PROD[@]}" exec identity python scripts/seed_demo.py         # 3 tài khoản demo (mật khẩu = DEMO_PASSWORD)
 "${PROD[@]}" run --rm reset python scripts/reset_demo.py       # dữ liệu demo + bộ giả lập ~100 hồ sơ (K7) + dựng đồ thị + đối soát (0 lượt Gemini)
-# (tuỳ chọn, TỐN ≤ 4 lượt Gemini) embed đoạn văn để Graph RAG dùng vector thay vì từ khoá:
-"${PROD[@]}" run --rm reset python scripts/reset_demo.py --embed --toi-da-luot 4
+# (tuỳ chọn, TỐN ≈ 6 lượt Gemini — 12 hồ sơ demo + bộ giả lập) embed đoạn văn để Graph RAG dùng vector thay vì từ khoá:
+"${PROD[@]}" run --rm reset python scripts/reset_demo.py --embed --toi-da-luot 8
 ```
 
 Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` ok · đăng nhập staff ⇒ 65 hồ sơ (12 CF- + 53 HS-
@@ -46,15 +46,49 @@ của bộ giả lập; `--khong-gia-lap` ⇒ 12), staff2 ⇒ 47 · lệnh reset
 "Xem đồ thị" có nút · Agent Workspace chế độ Quy tắc ra đề xuất · `https://<DOMAIN>/api/internal/...` ⇒ 404 · lệnh reset in
 "Đồ thị … KHỚP".
 
+## 3b. Triển khai bằng image GHCR (khuyên dùng — VPS KHÔNG build)
+
+GitHub Actions `.github/workflows/release.yml` build 12 image (11 service + frontend; `reset` dùng chung image agent) và đẩy
+lên `ghcr.io/<owner>/collectflow-<tên>` mỗi khi push `main`, push tag `v*`, hoặc chạy tay (Actions → Release (GHCR) → Run
+workflow). **Không cần secret nào trên GitHub** (đăng nhập GHCR bằng `GITHUB_TOKEN`). Trang tóm tắt của lần chạy in tag bất
+biến `sha-xxxxxxx`.
+
+Máy chủ chỉ cần thư mục `infrastructure/` (3 file compose, `Caddyfile`, `gateway/Caddyfile.dev`, `postgres/`) +
+`scripts/ensure_env_keys.py` — clone repo, hoặc chép qua SSH (repo private không cần deploy key).
+
+```bash
+cp .env.prod.example .env.prod && chmod 600 .env.prod
+# điền DOMAIN, DEMO_PASSWORD, GEMINI_API_KEY, IMAGE_TAG=sha-xxxxxxx; sinh mật khẩu/bí mật còn trống (không in):
+python3 ../scripts/ensure_env_keys.py .env.prod
+# image PRIVATE ⇒ đăng nhập MỘT lần (PAT chỉ quyền read:packages); image public ⇒ bỏ qua
+docker login ghcr.io -u <github-user>
+PROD=(docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml)
+"${PROD[@]}" pull
+"${PROD[@]}" up -d --wait postgres redis
+"${PROD[@]}" --profile init run --rm db-init
+"${PROD[@]}" up -d --wait
+"${PROD[@]}" exec identity python scripts/seed_demo.py
+"${PROD[@]}" run --rm reset python scripts/reset_demo.py                      # ≈ 6–11 phút, 0 lượt Gemini
+"${PROD[@]}" run --rm reset python scripts/reset_demo.py --embed --toi-da-luot 8   # tuỳ chọn, ≈ 6 lượt Gemini
+python3 ../scripts/deploy_check.py --base https://<DOMAIN> --env .env.prod          # danh sách kiểm (chỉ đọc); --ghi để thử cả luồng ghi
+```
+
+**Cập nhật phiên bản:** đổi `IMAGE_TAG` trong `.env.prod` ⇒ `"${PROD[@]}" pull && "${PROD[@]}" up -d --wait` (migration tự
+chạy khi container khởi động). **Quay lui:** đặt lại `IMAGE_TAG` cũ rồi làm như trên (migration không tự hạ — chỉ quay lui
+trong cùng phiên bản DB, hoặc khôi phục bản sao lưu).
+
 ## 4. An toàn cho bản demo công khai
 
 - Bí mật chỉ ở `.env.prod` (gitignore chặn mọi `.env.*` trừ `*.example`); script sinh khoá không in giá trị.
 - Khoá Gemini CHỈ ở llm-gateway; `GEMINI_DAILY_CAP` (mặc định 300 lượt/ngày UTC, đếm cả embed và lượt hỏng).
 - `AGENT_MODE=rules` là mặc định; giám khảo chọn LLM trên giao diện.
 - Agent không có đường nào đổi tiền (không scope ghi tiền/duyệt); thanh toán là MoMo **Mock**.
-- *(T1, đang hiện thực 02/12)* Route công khai không cần đăng nhập DUY NHẤT ngoài đăng nhập: `GET /api/public/verify/{code}`
-  (trang `/xac-minh/<mã>`) — chỉ đọc, giới hạn theo IP, có audit. Sau khi lên, kiểm thêm: mã giả ⇒ trang báo cảnh báo giả mạo;
-  `/api/internal/*` vẫn 404.
+- Route CÔNG KHAI (không đăng nhập) chỉ thuộc payment-service, đều giới hạn số lần theo IP và có audit:
+  `POST /api/public/verify` {code} (tầng 1, mã trong BODY, không trên URL) · `POST /api/public/verify/otp/request|confirm`
+  (tầng 2: OTP gửi tới liên hệ đã lưu; `DEMO_SHOW_OTP=true` ⇒ hiện "mô phỏng SMS") · `GET /api/public/case-detail` (token 15
+  phút sau OTP) · `POST /api/public/pay` (MoMo **Mock**, chỉ yêu cầu ISSUED còn hạn). Trang khách: `/verify#<mã>` (mã sau `#`,
+  không gửi lên máy chủ). DB chỉ lưu HASH mã xác minh/OTP (`VERIFY_SECRET` — bắt buộc trên prod; đổi khoá ⇒ mã cũ hết hiệu lực).
+  Sau khi lên, kiểm thêm: mã giả ⇒ "không tìm thấy — có thể giả mạo"; `/api/internal/*` vẫn 404.
 - Reset demo: route `/internal/admin/reset-demo` cần token dịch vụ scope `demo:reset` (chỉ client agent) **và**
   `DEMO_RESET_ENABLED=on` ở service đích, **và** không đi qua gateway. Điều khiển eval của agent-service TẮT trên prod.
 - Reset xoá thay đổi của người dùng trên dữ liệu demo (hồ sơ CF-, khách KH-, chính sách POL-, tài liệu gắn dữ liệu demo)
@@ -70,7 +104,7 @@ của bộ giả lập; `--khong-gia-lap` ⇒ 12), staff2 ⇒ 47 · lệnh reset
 | Cập nhật mã | `git pull && "${PROD[@]}" up -d --build --wait` (migration chạy khi container khởi động) |
 | Sao lưu Postgres | `"${PROD[@]}" exec postgres pg_dumpall -U postgres > backup.sql` (mọi DB) |
 | Reset ngay | `"${PROD[@]}" run --rm reset python scripts/reset_demo.py` (≈ 1–3 phút với bộ giả lập; `--khong-gia-lap` ⇒ chỉ 12 hồ sơ demo) |
-| Nạp lại bộ giả lập (không reset) | `"${PROD[@]}" run --rm reset python scripts/sim_load.py` — chạy lại không nhân đôi; `--embed --toi-da-luot 4` để embed |
+| Nạp lại bộ giả lập (không reset) | `"${PROD[@]}" run --rm reset python scripts/sim_load.py` — chạy lại không nhân đôi; `--embed --toi-da-luot 8` để embed |
 | Sinh lại `data_sim/` (máy dev) | `python scripts/sim_generate.py` (tất định) ⇒ build lại image agent (`COPY data_sim/`) |
 | Dựng lại đồ thị | admin: `POST /api/admin/graph/rebuild` (không tốn Gemini) — hoặc chạy reset |
 | Đổi mật khẩu demo | sửa `DEMO_PASSWORD` ⇒ `"${PROD[@]}" up -d` ⇒ `exec identity python scripts/seed_demo.py` |
