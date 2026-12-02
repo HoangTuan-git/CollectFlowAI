@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react"
+import { Children, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react"
 import { ApiError } from "@/api/client"
 
 type Tone = "gray" | "green" | "red" | "amber" | "blue" | "violet"
@@ -12,7 +12,8 @@ const TONES: Record<Tone, string> = {
 }
 
 export function Badge({ tone = "gray", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]}`}>{children}</span>
+  // whitespace-nowrap: nhãn trạng thái không bao giờ gãy dòng (vd. "Đang thanh toán" trong cột hẹp)
+  return <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]}`}>{children}</span>
 }
 
 export function statusTone(s: string): Tone {
@@ -166,20 +167,57 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   )
 }
 
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+/**
+ * Bảng dùng chung. Có hơn `pageSize` dòng (mặc định 20) ⇒ tự phân trang ở chân bảng. Mỗi phần tử con trực tiếp = một dòng.
+ * Dữ liệu đổi (lọc/tải lại) làm số trang giảm ⇒ tự lùi về trang cuối còn hợp lệ.
+ */
+export function Table({ head, children, pageSize = 20 }: { head: string[]; children: ReactNode; pageSize?: number }) {
+  const rows = Children.toArray(children)
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const [page, setPage] = useState(1)
+  useEffect(() => { if (page > pages) setPage(pages) }, [page, pages])
+  const cur = Math.min(page, pages)
+  const from = (cur - 1) * pageSize
+  const shown = rows.length > pageSize ? rows.slice(from, from + pageSize) : rows
   return (
-    <div className="overflow-x-auto">
-      <table className="min-w-full text-left text-sm">
-        <thead>
-          <tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500">
-            {head.map((h) => (
-              <th key={h} className="whitespace-nowrap px-3 py-2.5 font-semibold">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">{children}</tbody>
-      </table>
+    <div>
+      <div className="overflow-x-auto">
+        <table className="min-w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500">
+              {head.map((h, i) => (
+                <th key={`${h}-${i}`} className="whitespace-nowrap px-3 py-2.5 font-semibold">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">{shown}</tbody>
+        </table>
+      </div>
+      {rows.length > pageSize && <Pager page={cur} pages={pages} total={rows.length} from={from} size={shown.length} onPage={setPage} />}
     </div>
+  )
+}
+
+function Pager({ page, pages, total, from, size, onPage }: { page: number; pages: number; total: number; from: number; size: number; onPage: (p: number) => void }) {
+  // các nút số: 1 … (page-1) page (page+1) … pages
+  const nums: (number | "…")[] = []
+  for (let p = 1; p <= pages; p++) {
+    if (p === 1 || p === pages || Math.abs(p - page) <= 1) nums.push(p)
+    else if (nums[nums.length - 1] !== "…") nums.push("…")
+  }
+  const btn = "grid h-8 min-w-8 place-items-center rounded-lg px-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
+  return (
+    <nav className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 pt-3 text-xs text-muted" aria-label="Phân trang">
+      <span className="tabular-nums">Hiển thị {from + 1}–{from + size} / {total} dòng</span>
+      <div className="flex items-center gap-1">
+        <button type="button" className={`${btn} hover:bg-slate-100 hover:text-fg`} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Trang trước">‹</button>
+        {nums.map((n, i) => n === "…"
+          ? <span key={`g${i}`} className="px-1">…</span>
+          : <button key={n} type="button" onClick={() => onPage(n)} aria-current={n === page ? "page" : undefined}
+              className={`${btn} tabular-nums ${n === page ? "bg-accent text-on-accent" : "hover:bg-slate-100 hover:text-fg"}`}>{n}</button>)}
+        <button type="button" className={`${btn} hover:bg-slate-100 hover:text-fg`} disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Trang sau">›</button>
+      </div>
+    </nav>
   )
 }
 export const Td = ({ children, className = "" }: { children?: ReactNode; className?: string }) => <td className={`px-3 py-2.5 align-top ${className}`}>{children}</td>

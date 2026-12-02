@@ -2,7 +2,7 @@ import { Link } from "react-router-dom"
 import { api } from "@/api/client"
 import type { ActionType, CaseStatus, CaseSummary, Dashboard as Dash } from "@/api/types"
 import { Alert, Card, useLoad, SkeletonStats, SkeletonCard, SkeletonText } from "@/components/ui"
-import { ACTION_LABEL, CASE_STATUS_LABEL, displayName, vnd } from "@/components/format"
+import { ACTION_LABEL, CASE_STATUS_LABEL, displayName, vnd, tenHienThi } from "@/components/format"
 import { useAuth } from "@/auth/AuthContext"
 import Glaux from "@/components/Glaux"
 import { Columns, CountUp, Donut, HBars, type Datum } from "@/components/charts"
@@ -50,7 +50,7 @@ export default function Dashboard() {
   })
   const byCustomer = new Map<string, Datum>()
   for (const c of open) {
-    const d = byCustomer.get(c.customer_code) ?? { key: c.customer_code, label: c.customer_name, value: 0 }
+    const d = byCustomer.get(c.customer_code) ?? { key: c.customer_code, label: tenHienThi(c.customer_name), value: 0 }
     d.value += c.balance
     byCustomer.set(c.customer_code, d)
   }

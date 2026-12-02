@@ -33,7 +33,8 @@ from collectflow_common.outbox import emit_audit
 
 from agent_service import api, runs
 from agent_service.config import settings
-from agent_service.llm_gateway import BudgetExceeded, DailyCapExceeded, ProviderDailyQuota
+from agent_service import llm_gateway as llm_client
+from agent_service.llm_gateway import AiQuotaExceeded, BudgetExceeded, DailyCapExceeded, ProviderDailyQuota
 from agent_service.models import PRODUCER, AgentBatch, AgentBatchItem, AgentRun, Outbox, utcnow
 
 logger = logging.getLogger(__name__)
@@ -165,6 +166,10 @@ def create_batch(db: Session, user: Principal, *, case_ids: list[str] | None = N
     if n == 0:
         raise NotFound("Không có hồ sơ nào trong phạm vi của bạn để điều tra.")
     if mode == "llm":
+        try:                                                  # hạn mức AI tháng (03/12): hết ⇒ không xếp lô LLM
+            llm_client.check_ai_quota(user.id)
+        except AiQuotaExceeded as e:
+            raise runs.AiQuotaBlocked(str(e)) from None
         hard = settings.agent_batch_max_calls
         if max_calls is None:
             max_calls = min(settings.agent_batch_calls_per_case * n, hard)
@@ -243,6 +248,7 @@ class _Budget:
         self.left, self.max_calls, self.used = left, max_calls, 0
         self.exhausted = False
         self.fatal: str | None = None
+        self.fatal_code = "het_han_muc_ngay"                 # het_han_muc_ai khi hết hạn mức AI THÁNG (03/12)
 
     def wrap(self, inner):
         return _Counted(inner, self)
@@ -259,8 +265,10 @@ class _Counted:
         self.b.used += 1
         try:
             return self.inner.chat(messages, tools, temperature=temperature)
-        except (ProviderDailyQuota, DailyCapExceeded) as exc:
+        except (ProviderDailyQuota, DailyCapExceeded, AiQuotaExceeded) as exc:
             self.b.fatal = str(exc) or "Hết hạn mức lượt gọi mô hình trong ngày."
+            if isinstance(exc, AiQuotaExceeded):
+                self.b.fatal_code = "het_han_muc_ai"
             raise
 
 
@@ -355,6 +363,10 @@ def _run_item(sf, b: AgentBatch, it: AgentBatchItem, token: str) -> tuple[dict |
         return None, budget, "token"
     except NotFound:
         return None, budget, "Hồ sơ không còn trong phạm vi của bạn (đã đổi người phụ trách?)."
+    except runs.AiQuotaBlocked as exc:                   # hết hạn mức AI tháng ⇒ dừng cả lô (không chạy tiếp từng mục)
+        if budget is not None:
+            budget.fatal, budget.fatal_code = exc.detail, "het_han_muc_ai"
+        return None, budget, exc.detail
     except ServiceError as exc:
         return None, budget, f"Lỗi khi điều tra: {exc.detail}"
     except Exception as exc:  # noqa: BLE001 — một hồ sơ hỏng không làm vỡ cả lô
@@ -433,7 +445,7 @@ def process_once(sf, worker_id: str | None = None, max_items: int | None = None)
                 _finish(db, b, "failed", "phien_het_han", MSG_TOKEN)
                 return True
             if budget is not None and budget.fatal:
-                _finish(db, b, "failed", "het_han_muc_ngay", f"Bỏ qua: {budget.fatal}")
+                _finish(db, b, "failed", budget.fatal_code, f"Bỏ qua: {budget.fatal}")
                 return True
             if budget is not None and (budget.exhausted or b.calls_used >= (b.max_calls or 0)):
                 _finish(db, b, "done", "het_tran_luot",

@@ -5,6 +5,13 @@
 // 2) VÙNG CUỘN CON (menu, ngăn kéo, bảng…): thanh mảnh trong suốt, hiện khi đang cuộn (.is-scrolling) hoặc rê chuột vào.
 const timers = new WeakMap<Element, number>()
 const EDGE = 16 // px tính từ mép phải: chuột vào vùng này thì hiện thanh cuộn trang
+type LenisLike = { scrollTo: (y: number, o?: { immediate?: boolean; duration?: number }) => void }
+// trang chủ dùng Lenis (cuộn mượt): cuộn bằng window.scrollTo sẽ bị Lenis kéo ngược ⇒ giật; có Lenis thì đi qua nó
+const scrollPage = (y: number, smooth = false) => {
+  const l = (window as unknown as { __gfLenis?: LenisLike }).__gfLenis
+  if (l) l.scrollTo(y, smooth ? { duration: 0.6 } : { immediate: true })
+  else window.scrollTo({ top: y, behavior: smooth ? "smooth" : "auto" })
+}
 
 export function installScrollbars() {
   const root = document.documentElement
@@ -51,19 +58,28 @@ export function installScrollbars() {
     if (drag) {
       const m = metrics()
       const ratio = m.max / Math.max(1, m.vh - 8 - m.th)
-      window.scrollTo({ top: drag.top + (e.clientY - drag.y) * ratio })
+      scrollPage(Math.min(m.max, Math.max(0, drag.top + (e.clientY - drag.y) * ratio)))
       return
     }
     const n = e.pointerType === "mouse" && e.clientX >= window.innerWidth - EDGE
     if (n !== near) { near = n; bar.classList.toggle("near", n); if (n) show(); else show(600) }
   }, { passive: true })
   thumb.addEventListener("pointerdown", (e) => {
-    e.preventDefault()
+    if (e.button !== 0) return
+    e.preventDefault(); e.stopPropagation()
     drag = { y: e.clientY, top: window.scrollY }
     bar.classList.add("drag", "on")
+    root.classList.add("sb-dragging") // con trỏ "nắm" trên toàn trang + không bôi đen chữ khi kéo lệch khỏi thanh
     thumb.setPointerCapture(e.pointerId)
   })
-  const endDrag = () => { if (!drag) return; drag = null; bar.classList.remove("drag"); show(600) }
+  // bấm vào rãnh (ngoài núm) ⇒ nhảy một trang về phía đó
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target === thumb) return
+    e.preventDefault()
+    const r = thumb.getBoundingClientRect()
+    scrollPage(window.scrollY + (e.clientY < r.top ? -1 : 1) * window.innerHeight * 0.9, true)
+  })
+  const endDrag = () => { if (!drag) return; drag = null; bar.classList.remove("drag"); root.classList.remove("sb-dragging"); show(600) }
   thumb.addEventListener("pointerup", endDrag)
   thumb.addEventListener("pointercancel", endDrag)
   schedule()

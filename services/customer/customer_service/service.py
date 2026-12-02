@@ -101,3 +101,32 @@ def contract_by_code(db: Session, code: str) -> dict:
     if c is None:
         raise NotFound(f"Không tìm thấy hợp đồng '{code}'.")
     return contract_dict(c, db.get(Customer, c.customer_id))
+
+
+# ---------- phân công (03/12): người phụ trách MẶC ĐỊNH của khách — hồ sơ mở mới của khách giao cho người này
+def list_customers(db: Session) -> list[dict]:
+    return [customer_dict(c) for c in db.scalars(select(Customer).order_by(Customer.code))]
+
+
+def set_assignee(db: Session, user: Principal, customer_id: str, staff_id: str | None) -> dict:
+    """Đổi người phụ trách mặc định (thay cho việc nạp lại CSV). Người nhận phải còn hoạt động, vai trò nghiệp vụ.
+    KHÔNG tự chuyển hồ sơ đang mở — giao diện gọi riêng case-service (POST /admin/cases/reassign) nếu admin chọn."""
+    c = db.get(Customer, customer_id)
+    if c is None:
+        raise NotFound("Không tìm thấy khách hàng.")
+    if staff_id:
+        try:
+            u = remote.get("identity").user(staff_id)
+        except NotFound:
+            raise Invalid("Không tìm thấy nhân viên.") from None
+        if not u.get("active", True):
+            raise Invalid("Nhân viên này đang bị khoá.")
+        if u.get("role") not in ("finance_staff", "admin"):
+            raise Invalid("Chỉ giao cho nhân viên tài chính hoặc quản trị viên.")
+    before = c.assigned_staff_id
+    c.assigned_staff_id = staff_id or None
+    mark(db, Pending, "customers", [c.id])          # chiếu lại nút khách lên đồ thị (cùng giao dịch)
+    events.audit(db, user.id, "set_assignee", "customer", c.id, before={"assigned_staff_id": before},
+                 after={"assigned_staff_id": c.assigned_staff_id})
+    db.commit()
+    return customer_dict(c)

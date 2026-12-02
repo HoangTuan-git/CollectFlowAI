@@ -50,10 +50,14 @@ function useTip() {
 
 function SrTable({ caption, rows, fmt }: { caption: string; rows: Datum[]; fmt: (v: number) => string }) {
   return (
-    <table className="sr-only">
-      <caption>{caption}</caption>
-      <tbody>{rows.map((r) => <tr key={r.key}><th scope="row">{r.label}</th><td>{fmt(r.value)}</td></tr>)}</tbody>
-    </table>
+    // sr-only đặt ở DIV bọc, KHÔNG đặt trên <table>: bảng bỏ qua height 1px/overflow hidden nên vẫn cao đủ các dòng,
+    // thò xuống dưới và kéo dài vùng cuộn của trang (lỗi 03/12: Tổng quan cuộn thừa ~200 px dưới đáy).
+    <div className="sr-only">
+      <table>
+        <caption>{caption}</caption>
+        <tbody>{rows.map((r) => <tr key={r.key}><th scope="row">{r.label}</th><td>{fmt(r.value)}</td></tr>)}</tbody>
+      </table>
+    </div>
   )
 }
 

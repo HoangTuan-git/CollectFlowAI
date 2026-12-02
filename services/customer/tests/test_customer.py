@@ -77,3 +77,24 @@ def test_graph_export_requires_scope(client, admin_h):
     assert client.get("/api/internal/graph/export", headers=svc("customer:read")).status_code == 403
     ex = client.get("/api/internal/graph/export", headers=svc("customer:graph")).json()
     assert {p["label"] for p in ex["projections"]} == {"Customer"}
+
+
+# ---------- phân công (03/12): người phụ trách mặc định của khách, chỉ admin
+def test_admin_lists_and_sets_customer_assignee(client, admin_h, staff_h, db):
+    _imp(client, admin_h, "customers", "code,name,contact_ref,assigned_staff_email\nKH-P1,Khách P1,a@example.invalid,\n")
+    cus = db.scalar(select(Customer).where(Customer.code == "KH-P1"))
+    lst = client.get("/api/admin/customers", headers=admin_h)
+    assert lst.status_code == 200 and any(c["code"] == "KH-P1" and c["assigned_staff_id"] is None for c in lst.json())
+    assert client.get("/api/admin/customers", headers=staff_h).status_code == 403
+    r = client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": STAFF})
+    assert r.status_code == 200 and r.json()["assigned_staff_id"] == STAFF
+    db.expire_all()
+    assert db.get(Customer, cus.id).assigned_staff_id == STAFF
+    assert db.scalar(select(Pending).where(Pending.entity_id == cus.id)) is not None          # chiếu lại đồ thị
+    audits = [o.envelope["data"] for o in db.scalars(select(Outbox).where(Outbox.type == "audit.recorded"))]
+    assert any(a["action"] == "set_assignee" and a["after"]["assigned_staff_id"] == STAFF for a in audits)
+    # người nhận bị khoá / không tồn tại / staff tự đổi ⇒ chặn
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": "u-khoa"}).status_code == 422
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": "u-ma"}).status_code == 422
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=staff_h, json={"staff_id": STAFF}).status_code == 403
+    assert client.patch("/api/admin/customers/khong-co/assignee", headers=admin_h, json={"staff_id": STAFF}).status_code == 404

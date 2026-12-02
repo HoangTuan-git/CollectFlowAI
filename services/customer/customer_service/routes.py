@@ -23,6 +23,21 @@ async def import_csv(entity: str, file: UploadFile = File(...), user: Principal 
     return service.import_csv(db, user, entity, await file.read())
 
 
+@router.get("/admin/customers", tags=["admin"])
+def list_customers(_u: Principal = Depends(admin_only), db: Session = Depends(get_db)):
+    return service.list_customers(db)
+
+
+class AssigneeIn(BaseModel):
+    staff_id: str | None = None
+
+
+@router.patch("/admin/customers/{customer_id}/assignee", tags=["admin"])
+def set_assignee(customer_id: str, body: AssigneeIn, user: Principal = Depends(admin_only), db: Session = Depends(get_db)):
+    """Phân công: người phụ trách mặc định của khách (thay nạp lại CSV)."""
+    return service.set_assignee(db, user, customer_id, body.staff_id)
+
+
 class LookupIn(BaseModel):
     customer_ids: list[str] = []
     contract_ids: list[str] = []

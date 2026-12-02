@@ -341,3 +341,38 @@ def test_internal_portal_context_and_response(client, db):
     assert db.get(DebtCase, case.id).status == case.status                   # trạng thái hồ sơ không đổi
     assert client.post(f"/api/internal/cases/{case.id}/portal-response", headers=_svc("cases:write"),
                        json={"text": "x"}).status_code == 403
+
+
+# ---------- phân công (03/12): admin chuyển người phụ trách hồ sơ
+def test_admin_reassigns_cases_scope_moves(client, db, admin_h, staff_h, staff2_h):
+    from case_service.models import DebtCase, Outbox, User
+    staff2 = db.scalar(select(User).where(User.email == "staff2@demo.local"))
+    staff = db.scalar(select(User).where(User.email == "staff@demo.local"))
+    c = db.scalar(select(DebtCase).where(DebtCase.code == "CF-1001"))
+    assert c.owner_id == staff.id
+    assert client.get(f"/api/cases/{c.id}", headers=staff2_h).status_code == 404       # trước: staff2 không thấy
+    # staff không được chuyển
+    assert client.post("/api/admin/cases/reassign", headers=staff_h,
+                       json={"case_ids": [c.id], "owner_id": staff2.id}).status_code == 403
+    r = client.post("/api/admin/cases/reassign", headers=admin_h,
+                    json={"case_ids": [c.id, c.id], "owner_id": staff2.id, "reason": "Cân tải"})
+    assert r.status_code == 200, r.text
+    assert r.json()["moved"] == ["CF-1001"] and r.json()["owner_name"] == staff2.full_name
+    assert client.get(f"/api/cases/{c.id}", headers=staff2_h).status_code == 200       # sau: staff2 thấy
+    assert client.get(f"/api/cases/{c.id}", headers=staff_h).status_code == 404        # người cũ hết thấy
+    db.expire_all()
+    envs = [o.envelope for o in db.scalars(select(Outbox))]
+    assert any(e["type"] == "case.scope_changed" and e["data"]["case_id"] == c.id for e in envs)   # ledger/customer/đồ thị
+    assert any(e["type"] == "audit.recorded" and e["data"]["action"] == "reassign"
+               and e["data"]["after"]["owner_id"] == staff2.id and e["data"]["after"]["ly_do"] == "Cân tải" for e in envs)
+    again = client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [c.id], "owner_id": staff2.id})
+    assert again.json()["moved"] == [] and again.json()["unchanged"] == 1                # đã là người đó ⇒ không đổi
+    # chặn: người nhận không tồn tại / bị khoá; danh sách rỗng; hồ sơ không có
+    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [c.id], "owner_id": "khong-co"}).status_code == 422
+    staff.active = False
+    db.commit()
+    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [c.id], "owner_id": staff.id}).status_code == 422
+    staff.active = True
+    db.commit()
+    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [], "owner_id": staff.id}).status_code == 422
+    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": ["x"], "owner_id": staff.id}).status_code == 422

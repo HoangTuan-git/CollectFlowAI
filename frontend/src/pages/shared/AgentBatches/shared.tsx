@@ -13,6 +13,7 @@ export const STOP_REASON_LABEL: Record<string, string> = {
   het_tran_luot: "Dừng vì chạm trần lượt gọi mô hình của lô",
   phien_het_han: "Dừng vì phiên đăng nhập của người tạo lô đã hết hạn",
   het_han_muc_ngay: "Dừng vì hết hạn mức lượt gọi mô hình trong ngày",
+  het_han_muc_ai: "Dừng vì hết hạn mức AI của tháng (chế độ Quy tắc vẫn dùng được)",
 }
 type Tone = "gray" | "green" | "red" | "amber" | "blue" | "violet"
 const TONE: Record<string, Tone> = {

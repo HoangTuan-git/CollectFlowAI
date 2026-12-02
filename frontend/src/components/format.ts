@@ -98,3 +98,10 @@ export const RETRIEVAL_MODE_LABEL: Record<string, string> = {
 export function displayName(full?: string | null): string {
   return (full ?? "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim()
 }
+
+/** Tên khách / người để HIỂN THỊ: bỏ đúng nhãn "(giả lập)" và "(demo)" mà bộ dữ liệu gắn vào tên (chủ dự án 03/12:
+ *  chân trang đã cảnh báo "Dữ liệu trong hệ thống chỉ là giả lập", gắn nhãn ở từng dòng làm hệ thống trông giả).
+ *  CHỈ bỏ hai nhãn này — ngoặc khác là một phần của tên thật (vd "(Việt Nam)"). Dữ liệu gốc KHÔNG đổi. */
+export function tenHienThi(name?: string | null): string {
+  return (name ?? "").replace(/\s*\((giả lập|demo)\)/gi, "").replace(/\s+/g, " ").trim()
+}

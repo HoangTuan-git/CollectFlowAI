@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import type { CaseSummary } from "@/api/types"
-import { CASE_STATUS_LABEL, vnd } from "@/components/format"
+import { CASE_STATUS_LABEL, vnd, tenHienThi } from "@/components/format"
 import { Skeleton } from "@/components/ui"
 
 // Hộp thoại chọn hồ sơ cho thanh hỏi của Agent (cách chọn học từ ContextChips của NexisHire: chip "+ Hồ sơ" mở hộp thoại
@@ -62,7 +62,7 @@ export default function CasePicker({ cases, error, onPick, onClose }: { cases: C
                       className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${i === hi ? "bg-accent-soft" : ""}`}>
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-fg/[0.06] text-[10px] font-bold text-accent">{c.code.replace(/^\D+-?/, "")}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-fg">{c.customer_name}</span>
+                        <span className="block truncate text-sm font-semibold text-fg">{tenHienThi(c.customer_name)}</span>
                         <span className="block truncate text-xs text-muted">{c.code} · {c.invoice_no} · {CASE_STATUS_LABEL[c.status] ?? c.status}</span>
                       </span>
                       <span className="shrink-0 text-right">

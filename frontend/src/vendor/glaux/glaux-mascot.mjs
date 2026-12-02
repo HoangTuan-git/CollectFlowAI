@@ -158,7 +158,7 @@
     var st = document.createElement('style');
     st.textContent = '.glx-wrap{position:relative;line-height:0}.glx-wrap>svg{width:100%;height:auto;display:block;overflow:visible;-webkit-tap-highlight-color:transparent}' +
       '.glx-wrap .glx-fx>g{transition:opacity .28s ease}' +
-      '.glx-say{position:absolute;left:50%;top:0;transform:translate(-50%,-70%) scale(.92);opacity:0;transition:opacity .2s,transform .25s cubic-bezier(.34,1.56,.64,1);background:#fff;color:#18212B;font:700 15px/1.4 Nunito,system-ui,sans-serif;padding:10px 16px;border-radius:18px;box-shadow:0 8px 24px rgba(17,19,22,.2);max-width:84%;width:max-content;pointer-events:none;text-align:center;z-index:2}' +
+      '.glx-say{position:absolute;left:50%;top:0;transform:translate(-50%,-70%) scale(.92);opacity:0;transition:opacity .2s,transform .25s cubic-bezier(.34,1.56,.64,1);background:#fff;color:#18212B;font:700 15px/1.4 Nunito,system-ui,sans-serif;padding:10px 16px;border-radius:18px;box-shadow:0 8px 24px rgba(17,19,22,.2);max-width:max(84%,220px);width:max-content;pointer-events:none;text-align:center;z-index:2;text-wrap:balance}' +
       '.glx-say.on{opacity:1;transform:translate(-50%,-70%) scale(1)}' +
       '.glx-say::after{content:"";position:absolute;left:50%;bottom:-7px;width:14px;height:14px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:3px}';
     document.head.appendChild(st);
@@ -197,6 +197,7 @@
     this.n.ant.setAttribute('display', this.o.antenna ? 'inline' : 'none');
     this._theme();
     this._apply(this.o.expression, true);
+    if (this.o.follow) bindPointer(); // GlauxFlow 03/12: nhìn theo chuột không cần bật bấm (interactive)
     if (this.o.interactive) {
       bindPointer();
       this._onClick = function () { self.play('squish'); if (self.o.onPoke) self.o.onPoke(self); };
@@ -340,7 +341,9 @@
     /* Ánh nhìn theo chuột */
     var lx = 0, ly = 0, m = this.lookMode;
     if (Array.isArray(m)) { lx = m[0]; ly = m[1]; }
-    else if (m === 'follow' && this.o.follow && this.o.interactive && PTR) {
+    /* GlauxFlow 03/12: mắt nhìn theo chuột chỉ cần `follow` (bỏ điều kiện `interactive`) ⇒ có Glaux nhìn theo con trỏ
+       mà KHÔNG bật bấm-nhảy-chào (interactive). Chuột ở đâu trên trang mắt cũng nhìn về đó. */
+    else if (m === 'follow' && this.o.follow && PTR) {
       var r = this.svg.getBoundingClientRect();
       if (r.width) { lx = Math.max(-1, Math.min(1, (PTR[0] - (r.left + r.width / 2)) / (r.width * 0.9))); ly = Math.max(-1, Math.min(1, (PTR[1] - (r.top + r.height * 0.44)) / (r.height * 0.9))); }
     } else if (m === 'follow' && !still) { lx = Math.sin(t * 0.37) * 0.35; ly = Math.sin(t * 0.23) * 0.15; }
@@ -442,6 +445,7 @@
     this.o[name] = value;
     if (name === 'antenna') this.n.ant.setAttribute('display', value ? 'inline' : 'none');
     if (name === 'theme') this._theme();
+    if (name === 'follow' && value) bindPointer();
     return this;
   };
   Mascot.prototype.destroy = function () {

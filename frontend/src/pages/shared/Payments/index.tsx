@@ -43,7 +43,7 @@ function OneTimeCode({ r, caseCode, onClose }: { r: PaymentRequestWithVerify; ca
     <section className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-amber-950" aria-live="polite">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-bold">Mã xác minh cho khách {caseCode ? `(${caseCode})` : ""} — CHỈ HIỆN MỘT LẦN</h2>
+          <h2 className="text-sm font-bold">Mã xác minh cho khách {caseCode ? `(${caseCode})` : ""} <span className="whitespace-nowrap">— CHỈ HIỆN MỘT LẦN</span></h2>
           <p className="mt-0.5 text-xs">Hệ thống chỉ lưu dạng băm, không xem lại được. Hãy chép vào thư giải trình gửi khách trước khi đóng.</p>
         </div>
         <Button variant="secondary" onClick={onClose}>Tôi đã chép, đóng</Button>

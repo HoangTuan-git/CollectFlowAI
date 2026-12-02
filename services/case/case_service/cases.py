@@ -311,3 +311,44 @@ def inspect_timeline(db: Session, user: User, ref: str) -> dict:
         "evidence": [{"id": e.id, "ref_type": e.ref_type, "ref_id": e.ref_id, "source": e.source, "note": e.note} for e in es],
         "proposals": [{"id": p["id"], "type": p["type"], "amount": p["amount"], "status": p["status"]} for p in ps],
     }
+
+
+# ---------- phân công: chuyển người phụ trách hồ sơ (chỉ admin; 03/12)
+ASSIGNABLE_ROLES = ("finance_staff", "admin")
+
+
+def reassign_cases(db: Session, user: User, case_ids: list[str], owner_id: str, reason: str | None = None) -> dict:
+    """Chuyển MỘT hoặc NHIỀU hồ sơ sang người phụ trách khác. Chỉ admin. Người nhận phải có trong bản sao users, còn hoạt
+    động, vai trò nghiệp vụ. Đổi `owner_id` ⇒ `before_flush` (graph.py) phát `case.scope_changed` cùng giao dịch ⇒ ledger,
+    customer, đồ thị cập nhật phạm vi (người cũ hết thấy, người mới thấy). Mỗi hồ sơ một dòng nhật ký (trước/sau + lý do)."""
+    from case_service.access import require_admin
+
+    require_admin(db, user, "debt_case", "chuyển người phụ trách hồ sơ")
+    target = db.get(User, owner_id)
+    if target is None:
+        raise Invalid("Không tìm thấy nhân viên nhận (có thể tài khoản mới chưa đồng bộ — thử lại sau vài giây).")
+    if not target.active:
+        raise Invalid("Nhân viên nhận đang bị khoá.")
+    if target.role not in ASSIGNABLE_ROLES:
+        raise Invalid("Chỉ giao hồ sơ cho nhân viên tài chính hoặc quản trị viên.")
+    ids = list(dict.fromkeys(i for i in case_ids if i))
+    if not ids:
+        raise Invalid("Chưa chọn hồ sơ nào.")
+    if len(ids) > 500:
+        raise Invalid("Mỗi lần chuyển tối đa 500 hồ sơ.")
+    rows = list(db.scalars(select(DebtCase).where(DebtCase.id.in_(ids))))
+    missing = len(ids) - len(rows)
+    if missing:
+        raise Invalid(f"Không tìm thấy {missing} hồ sơ trong danh sách.")
+    moved: list[str] = []
+    for c in rows:
+        if c.owner_id == owner_id:
+            continue
+        before = c.owner_id
+        c.owner_id = owner_id
+        c.updated_at = utcnow()
+        audit.log(db, user, "reassign", "debt_case", c.id, before={"owner_id": before},
+                  after={"owner_id": owner_id, "ly_do": (reason or "").strip()[:300] or None})
+        moved.append(c.code)
+    db.commit()
+    return {"moved": moved, "unchanged": len(rows) - len(moved), "owner_id": owner_id, "owner_name": target.full_name}
