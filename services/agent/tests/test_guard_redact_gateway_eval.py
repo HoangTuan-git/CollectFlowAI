@@ -191,3 +191,22 @@ def test_runner_stops_after_daily_quota(seeded, staff, admin):
     res = compat.run_all(cases, db=seeded, staff=staff, admin=admin, mode="llm", llm=QuotaLLM(),
                          reset=lambda: seed(seeded, "pw-test"), retry_infra=1)
     assert len(res) == 1 and QuotaLLM.n == 1                     # dừng ngay, không chạy lại, không sang ca sau
+
+
+def test_run_all_reset_failure_is_infra_error_not_crash():
+    """D15 M7: reset giữa các ca hỏng (service gọi nhau hết hạn khi máy quá tải) ⇒ ca đó ghi lỗi HẠ TẦNG, được chạy lại
+    theo retry_infra, lần chạy KHÔNG sập (trước đây ngoại lệ văng ra ⇒ mất kết quả các ca đã tốn lượt); on_result gọi mỗi ca."""
+    from agent_service.agent.eval import runner
+
+    calls, seen = {"reset": 0}, []
+
+    def bad_reset():
+        calls["reset"] += 1
+        raise RuntimeError("reset document ⇒ 503")
+
+    cases = [{"id": "X1", "case": "CF-1001", "expect": {"type": "collect_remaining"}},
+             {"id": "X2", "case": "CF-1002", "expect": {"type": "collect_remaining"}}]
+    out = runner.run_all(cases, env=None, mode="rules", reset=bad_reset, retry_infra=1, on_result=seen.append)
+    assert [r["id"] for r in out] == ["X1", "X2"] and seen == out
+    assert all(not r["passed"] and r["error"].startswith("reset:") and r["lan_chay"] == 2 for r in out)
+    assert calls["reset"] == 4 and runner.infra_failure(out[0])

@@ -87,7 +87,7 @@ def infra_failure(rec: dict) -> bool:
 
 def run_all(cases: list[dict], *, env: EvalEnv, mode: str, llm: Any = None,
             only: set[str] | None = None, reset: Callable[[], None] | None = None, retry_infra: int = 0,
-            **kw: Any) -> list[dict]:
+            on_result: Callable[[dict], None] | None = None, **kw: Any) -> list[dict]:
     """Chạy tuần tự theo thứ tự trong file (cặp TC-11: ca 'before' phải đứng trước ca 'after').
     `reset` (nếu có) chạy TRƯỚC mỗi ca — vd seed lại dữ liệu demo để các ca độc lập (bộ phản hồi tự do).
     `retry_infra` = số lần chạy LẠI một ca hỏng vì hạ tầng (cần `reset` để chạy lại trên dữ liệu sạch); số lần chạy ghi
@@ -101,15 +101,23 @@ def run_all(cases: list[dict], *, env: EvalEnv, mode: str, llm: Any = None,
             break
         failures: list[str] = []
         for attempt in range(1 + (retry_infra if reset is not None else 0)):
-            if reset is not None:
-                reset()
-            rec = run_case(c, env=env, mode=mode, llm=llm, **kw)
+            try:
+                if reset is not None:
+                    reset()
+            except Exception as exc:  # noqa: BLE001 — M7: reset hỏng (hạ tầng) KHÔNG được làm sập cả lần chạy
+                rec = {"id": c["id"], "case": c["case"], "nhom": c.get("nhom", ""), "pair": c.get("pair"), "mode": mode,
+                       "run_id": None, "status": None, "result": None, "checks": {}, "passed": False, "ms": 0,
+                       "error": f"reset: {type(exc).__name__}: {exc}"}
+            else:
+                rec = run_case(c, env=env, mode=mode, llm=llm, **kw)
             if not infra_failure(rec) or _daily_quota_hit(rec):
                 break
             failures.append(rec.get("error") or (rec.get("result") or {}).get("stopped_reason") or "?")
         rec["lan_chay"] = attempt + 1
         rec["loi_ha_tang"] = failures if not infra_failure(rec) else failures[:-1]
         out.append(rec)
+        if on_result is not None:
+            on_result(rec)              # ghi ngay từng ca: lần chạy có dừng giữa chừng cũng không mất lượt đã tốn
     return out
 
 

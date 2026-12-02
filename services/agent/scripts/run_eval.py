@@ -81,11 +81,29 @@ def main() -> int:
     reset = None
     if tach_ca:
         def reset() -> None:
-            env.reset()
+            # M7: máy dev quá tải ⇒ service gọi nhau hết hạn 5 s giữa lúc reset (document → case). Reset là seed lại,
+            # chạy lại được ⇒ thử tối đa 3 lần, giãn dần; vẫn hỏng thì runner ghi ca đó là lỗi HẠ TẦNG (không sập cả lượt).
+            import time
+            for attempt in range(3):
+                try:
+                    env.reset()
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    time.sleep(15 * (attempt + 1))
             if args.mode == "llm":
                 env.wait_llm_idle()
+    on_result = None
+    if args.out:
+        Path(args.out).write_text("", encoding="utf-8")
+
+        def on_result(rec: dict) -> None:       # ghi ngay từng ca (dừng giữa chừng không mất kết quả đã tốn lượt)
+            import json
+            with open(args.out, "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
     results = runner.run_all(cases, env=env, mode=args.mode, only=only, reset=reset, before_run=before_run,
-                             retry_infra=args.chay_lai_ha_tang if tach_ca else 0)
+                             retry_infra=args.chay_lai_ha_tang if tach_ca else 0, on_result=on_result)
 
     print(f"\nEval agent điều tra — chế độ {args.mode} (qua api-gateway)")
     print(f"{'ca':<5}{'hồ sơ':<9}{'kỳ vọng':<19}{'nhận':<19}{'số tiền':>12} {'rule':<17}{'kết quả'}")
@@ -114,8 +132,7 @@ def main() -> int:
     if "intent_ok" in agg:
         print(f"  ý định đúng (khớp đủ tập)         : {agg['intent_ok']}")
     if args.out:
-        runner.write_jsonl(results, args.out)
-        print(f"  đã ghi {args.out}")
+        print(f"  đã ghi {args.out} (từng ca, lúc chạy)")
     return 0 if agg["accuracy"] == 1.0 and not agg["loi_chay"] else 1
 
 
