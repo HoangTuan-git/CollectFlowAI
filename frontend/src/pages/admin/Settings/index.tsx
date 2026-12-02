@@ -2,29 +2,50 @@ import { useState, type FormEvent } from "react"
 import { api } from "@/api/client"
 import type { Role, UserOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Field, Table, Td, inputCls, useAction, useLoad, SkeletonTable, SkeletonText } from "@/components/ui"
-import { ROLE_LABEL, fmtDate, vnd } from "@/components/format"
+import { ROLE_LABEL, fmtDate, tenHienThi, vnd } from "@/components/format"
+import { cum } from "@/components/cum"
 
 function UserRow({ u, onDone }: { u: UserOut; onDone: () => void }) {
   const [role, setRole] = useState<Role>(u.role)
   const [limit, setLimit] = useState(String(u.approval_limit))
   const act = useAction()
   const dirty = role !== u.role || Number(limit) !== u.approval_limit
-  async function save(patch: Partial<UserOut>) {
+  // đặt lại mật khẩu: admin nhập mật khẩu mới (2 lần), không bao giờ hiện lại mật khẩu cũ/mới sau khi lưu
+  const [pw, setPw] = useState<{ open: boolean; a: string; b: string; done: boolean }>({ open: false, a: "", b: "", done: false })
+  const pwErr = pw.a && pw.a.length < 8 ? "Tối thiểu 8 ký tự." : pw.b && pw.a !== pw.b ? "Hai lần nhập không khớp." : null
+  async function save(patch: Partial<UserOut> & { password?: string }) {
     const r = await act.run(() => api.patch(`/admin/users/${u.id}`, patch))
     if (r) onDone()
+    return r
+  }
+  async function resetPw() {
+    if (pwErr || !pw.a || pw.a !== pw.b) return
+    const r = await act.run(() => api.patch(`/admin/users/${u.id}`, { password: pw.a }))
+    if (r) setPw({ open: false, a: "", b: "", done: true })
   }
   return (
     <tr>
-      <Td>{u.full_name}<div className="text-xs text-slate-400">{u.email}</div></Td>
-      <Td><select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as Role)}>
+      <Td className="py-4!">{tenHienThi(u.full_name)}<div className="mt-0.5 text-xs text-slate-400">{u.email}</div></Td>
+      <Td className="py-4!"><select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as Role)}>
         <option value="finance_staff">{ROLE_LABEL.finance_staff}</option><option value="admin">{ROLE_LABEL.admin}</option></select></Td>
-      <Td><input className={`${inputCls} w-36`} type="number" min={0} value={limit} onChange={(e) => setLimit(e.target.value)} /><div className="text-xs text-slate-400">{vnd(Number(limit) || 0)}</div></Td>
-      <Td><Badge tone={u.active ? "green" : "gray"}>{u.active ? "Hoạt động" : "Đã khoá"}</Badge></Td>
-      <Td>
+      <Td className="py-4!"><input className={`${inputCls} w-36`} type="number" min={0} value={limit} onChange={(e) => setLimit(e.target.value)} /><div className="mt-1.5 pl-1 text-xs text-slate-400">{vnd(Number(limit) || 0)}</div></Td>
+      <Td className="py-4!"><Badge tone={u.active ? "green" : "gray"}>{u.active ? "Hoạt động" : "Đã khoá"}</Badge></Td>
+      <Td className="py-4!">
         <div className="flex gap-1">
           <Button disabled={!dirty || act.busy} onClick={() => save({ role, approval_limit: Number(limit) || 0 })}>Lưu</Button>
           <Button variant="secondary" disabled={act.busy} onClick={() => save({ active: !u.active })}>{u.active ? "Khoá" : "Mở khoá"}</Button>
+          <Button variant="ghost" disabled={act.busy} onClick={() => setPw({ open: !pw.open, a: "", b: "", done: false })}>Đặt lại mật khẩu</Button>
         </div>
+        {pw.open && (
+          <form className="mt-2 flex max-w-md flex-wrap items-start gap-2" onSubmit={(e) => { e.preventDefault(); void resetPw() }}>
+            <input className={`${inputCls} w-40`} type="password" autoComplete="new-password" placeholder="Mật khẩu mới" value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
+            <input className={`${inputCls} w-40`} type="password" autoComplete="new-password" placeholder="Nhập lại" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
+            <Button type="submit" disabled={act.busy || !!pwErr || !pw.a || pw.a !== pw.b}>Đặt mật khẩu</Button>
+            {pwErr && <div className="w-full text-xs text-rose-700">{pwErr}</div>}
+            <div className="w-full text-xs text-slate-500">Báo mật khẩu mới cho nhân viên qua kênh riêng. Thao tác được ghi vào nhật ký (không lưu mật khẩu).</div>
+          </form>
+        )}
+        {pw.done && <div className="mt-1 text-xs text-emerald-700">Đã đặt mật khẩu mới.</div>}
         {act.error && <div className="mt-1 max-w-xs"><Alert>{act.error}</Alert></div>}
       </Td>
     </tr>
@@ -42,7 +63,7 @@ export default function Settings() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Cài đặt: trạng thái hệ thống, người dùng và hạn mức duyệt</h1>
+      <h1 className="text-xl font-bold">{cum("Cài đặt:|trạng thái hệ thống,|người dùng|và hạn mức duyệt")}</h1>
       <SystemStatusCard />
       {users.loading && !users.data && <SkeletonTable rows={4} cols={5} />}
       {users.error && <Alert>{users.error}</Alert>}
@@ -89,7 +110,7 @@ function SystemStatusCard() {
       {d && (
         <div className="grid gap-4 text-sm md:grid-cols-3">
           <div className="space-y-1">
-            <div className="font-semibold">Mô hình ngôn ngữ (Gemini)</div>
+            <div className="font-semibold">Mô hình ngôn ngữ</div>
             <div>{d.llm.configured ? <Badge tone="green">Đã cấu hình khoá</Badge> : <Badge tone="amber">Chưa có khoá — chỉ chế độ Quy tắc</Badge>}</div>
             <div className="text-slate-600">Model: <span className="font-mono">{d.llm.model}</span> · {d.llm.rpm} lượt/phút</div>
             <div className="text-slate-600">Embedding: <span className="font-mono">{d.llm.embed_model}</span> ({d.llm.embed_dim} chiều) · {d.llm.embed_texts_per_min} chuỗi/phút</div>

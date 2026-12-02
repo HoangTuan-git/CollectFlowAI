@@ -33,6 +33,12 @@
 		reverse_proxy identity:8000
 	}
 
+	# ---- Hạn mức AI theo tháng (03/12): CHỈ 2 nhóm route JWT người dùng của llm-gateway (/api/v1/* vẫn bị chặn ở trên) ----
+	@aiquota path /api/admin/ai-quota /api/admin/ai-quota/* /api/ai-quota/*
+	handle @aiquota {
+		reverse_proxy llm-gateway:8000
+	}
+
 	# ---- M2: document-service (chính sách, tài liệu) + kg-rag (đồ thị hồ sơ) ----
 	@document path /api/documents /api/documents/* /api/admin/policies /api/admin/policies/* /api/admin/policy-versions/* /api/policies/search
 	handle @document {
@@ -80,7 +86,7 @@
 	}
 
 	# ---- M4: nhập CSV theo service sở hữu dữ liệu: khách/hợp đồng → customer; hoá đơn/giao dịch/thoả thuận → ledger ----
-	@customer path /api/admin/imports/customers /api/admin/imports/contracts
+	@customer path /api/admin/imports/customers /api/admin/imports/contracts /api/admin/customers /api/admin/customers/*
 	handle @customer {
 		reverse_proxy customer:8000
 	}

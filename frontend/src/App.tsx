@@ -13,6 +13,7 @@ import Policies from "@/pages/admin/Policies"
 import DataSources from "@/pages/admin/DataSources"
 import AuditLog from "@/pages/admin/AuditLog"
 import Settings from "@/pages/admin/Settings"
+import Assignments from "@/pages/admin/Assignments"
 import VerifyPayment, { LegacyVerifyRedirect } from "@/pages/public/VerifyPayment"
 
 // Trang chủ giới thiệu tách gói riêng (Lenis, CSS trang chủ) để trang nghiệp vụ không phải tải.
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="admin/policies" element={<RequireAdmin><Policies /></RequireAdmin>} />
         <Route path="admin/data-sources" element={<RequireAdmin><DataSources /></RequireAdmin>} />
         <Route path="admin/audit" element={<RequireAdmin><AuditLog /></RequireAdmin>} />
+        <Route path="admin/assignments" element={<RequireAdmin><Assignments /></RequireAdmin>} />
         <Route path="admin/settings" element={<RequireAdmin><Settings /></RequireAdmin>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

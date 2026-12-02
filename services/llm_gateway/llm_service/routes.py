@@ -1,5 +1,5 @@
 """API llm-gateway-service (chỉ token DỊCH VỤ). Lỗi có `code` để bên gọi dựng lại đúng ngoại lệ:
-budget | daily_cap | provider_daily_quota (429) · not_configured (503) · provider_error (502)
+budget | daily_cap | provider_daily_quota | user_quota | company_quota (429) · not_configured (503) · provider_error (502)
 · invalid_input (422, chưa tốn lượt) · invalid_output (502, mô hình trả sai schema — lượt đã tốn)."""
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import JwtVerifier, Principal
-from collectflow_common.errors import Forbidden, Unauthorized
-from llm_service import gateway
+from collectflow_common.errors import Forbidden, Invalid, Unauthorized
+from llm_service import gateway, quota
 from llm_service.config import settings
 from llm_service.db import get_db
 from llm_service.models import LlmTaskLog
@@ -50,6 +50,7 @@ class GenerateIn(BaseModel):
     temperature: float = 0.0
     run_id: str | None = None
     max_calls: int | None = None
+    user_id: str | None = None      # lượt gọi THAY MẶT nhân viên nào (hạn mức AI theo tháng); None = hệ thống
 
 
 class ExtractIn(BaseModel):
@@ -60,6 +61,7 @@ class ExtractIn(BaseModel):
     response_schema: dict[str, Any]
     run_id: str | None = None
     max_calls: int | None = None
+    user_id: str | None = None
 
 
 class EmbedIn(BaseModel):
@@ -67,6 +69,7 @@ class EmbedIn(BaseModel):
     kind: Literal["document", "query"] = "document"
     run_id: str | None = None
     max_calls: int | None = None
+    user_id: str | None = None
 
 
 def _err(status: int, code: str, detail: str, used: int) -> JSONResponse:
@@ -84,6 +87,8 @@ def _run(fn):
         return _err(429, "provider_daily_quota", str(e), gateway.calls_used())
     except gateway.DailyCapExceeded as e:
         return _err(429, "daily_cap", str(e), gateway.calls_used())
+    except quota.QuotaExceeded as e:
+        return _err(429, e.code, str(e), gateway.calls_used())
     except gateway.BudgetExceeded as e:
         return _err(429, "budget", str(e), gateway.calls_used())
     except ValueError as e:
@@ -102,6 +107,7 @@ router = APIRouter(prefix="/v1", tags=["llm"])
 def generate(body: GenerateIn, _p: Principal = Depends(need("llm:generate")), db: Session = Depends(get_db)):
     gateway.set_call_budget(body.max_calls)
     gateway.caller_var.set(_p.id.removeprefix("svc:"))   # đặt TRONG endpoint (contextvar không truyền từ dependency)
+    quota.user_var.set(body.user_id)
 
     def call():
         out = gateway.generate(db, body.run_id, body.messages, body.tools, temperature=body.temperature)
@@ -113,6 +119,7 @@ def generate(body: GenerateIn, _p: Principal = Depends(need("llm:generate")), db
 def embed(body: EmbedIn, _p: Principal = Depends(need("llm:embed")), db: Session = Depends(get_db)):
     gateway.set_call_budget(body.max_calls)
     gateway.caller_var.set(_p.id.removeprefix("svc:"))   # đặt TRONG endpoint (contextvar không truyền từ dependency)
+    quota.user_var.set(body.user_id)
 
     def call():
         vecs = gateway.embed(db, body.texts, body.kind, run_id=body.run_id)
@@ -126,11 +133,23 @@ def extract(body: ExtractIn, _p: Principal = Depends(need("llm:extract")), db: S
     đồng bộ không chặn vòng sự kiện). Cùng trần ngày/ngân sách/nhịp/log với generate. KHÔNG che PII được cho ảnh."""
     gateway.set_call_budget(body.max_calls)
     gateway.caller_var.set(_p.id.removeprefix("svc:"))
+    quota.user_var.set(body.user_id)
 
     def call():
         out = gateway.extract(db, body.image_b64, body.mime, body.prompt, body.response_schema, run_id=body.run_id)
         return {**out, "model": settings.gemini_model, "calls_used": gateway.calls_used()}
     return _run(call)
+
+
+@router.get("/quota/check")
+def quota_check(user_id: str | None = None, _p: Principal = Depends(need("llm:usage")), db: Session = Depends(get_db)):
+    """Bên gọi kiểm TRƯỚC khi mở một lượt chạy LLM thay mặt `user_id` (không tốn lượt). blocked = None | user_quota | company_quota."""
+    try:
+        quota.check(db, user_id)
+        blocked, detail = None, None
+    except quota.QuotaExceeded as e:
+        blocked, detail = e.code, str(e)
+    return {**(quota.me(db, user_id) if user_id else {}), "blocked": blocked, "detail": detail}
 
 
 @router.get("/usage/today")
@@ -152,3 +171,51 @@ def usage_today(_p: Principal = Depends(need("llm:usage")), db: Session = Depend
 def wait_idle(_p: Principal = Depends(need("llm:generate"))):
     """Eval: chờ quỹ nhịp đầy lại trước mỗi ca (như nhân viên bấm điều tra từng hồ sơ)."""
     return {"waited_s": gateway._limiter.wait_idle()}
+
+
+# ---------- HẠN MỨC AI theo tháng (03/12): API cho NGƯỜI DÙNG (JWT người dùng, không phải token dịch vụ) qua api-gateway
+user_router = APIRouter(tags=["ai-quota"])
+
+
+def need_user(admin: bool = False):
+    def dep(p: Principal = Depends(current)) -> Principal:
+        if p.is_service:
+            raise Forbidden("API này dành cho người dùng.")
+        if admin and p.role != "admin":
+            raise Forbidden("Chỉ quản trị viên được quản lý hạn mức AI.")
+        return p
+    return dep
+
+
+class TotalIn(BaseModel):
+    monthly_total: int
+
+
+class AllocIn(BaseModel):
+    monthly_quota: int
+
+
+@user_router.get("/admin/ai-quota")
+def quota_summary(_p: Principal = Depends(need_user(admin=True)), db: Session = Depends(get_db)):
+    return quota.summary(db)
+
+
+@user_router.put("/admin/ai-quota")
+def quota_set_total(body: TotalIn, p: Principal = Depends(need_user(admin=True)), db: Session = Depends(get_db)):
+    try:
+        return quota.set_total(db, p.id, body.monthly_total)
+    except ValueError as e:
+        raise Invalid(str(e)) from None
+
+
+@user_router.put("/admin/ai-quota/users/{user_id}")
+def quota_set_user(user_id: str, body: AllocIn, p: Principal = Depends(need_user(admin=True)), db: Session = Depends(get_db)):
+    try:
+        return quota.set_allocation(db, p.id, user_id, body.monthly_quota)
+    except ValueError as e:
+        raise Invalid(str(e)) from None
+
+
+@user_router.get("/ai-quota/me")
+def quota_me(p: Principal = Depends(need_user()), db: Session = Depends(get_db)):
+    return quota.me(db, p.id)

@@ -41,10 +41,11 @@ export function useLenis(enabled = true) {
     if (!enabled) return
     const lenis = new Lenis({ lerp: 0.085, smoothWheel: true, wheelMultiplier: 0.9, touchMultiplier: 1.4 })
     lenisRef = lenis
+    ;(window as unknown as { __gfLenis?: Lenis }).__gfLenis = lenis // thanh cuộn nổi (theme/scrollbars.ts) kéo qua Lenis, không giành nhau
     let id = 0
     const raf = (t: number) => { lenis.raf(t); id = requestAnimationFrame(raf) }
     id = requestAnimationFrame(raf)
-    return () => { cancelAnimationFrame(id); lenis.destroy(); lenisRef = null }
+    return () => { cancelAnimationFrame(id); lenis.destroy(); lenisRef = null; delete (window as unknown as { __gfLenis?: Lenis }).__gfLenis }
   }, [enabled])
 }
 

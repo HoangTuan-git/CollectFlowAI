@@ -46,6 +46,9 @@ class HttpIdentity:
     def users_by_email(self, emails: list[str]) -> list[dict]:
         return self.h.as_service().get("/api/internal/users", params={"emails": ",".join(emails)})
 
+    def user(self, user_id: str) -> dict:
+        return self.h.as_service().get(f"/api/internal/users/{user_id}")
+
 
 _impl: dict[str, Any] = {}
 _FACTORY = {"case": HttpCase, "identity": HttpIdentity}

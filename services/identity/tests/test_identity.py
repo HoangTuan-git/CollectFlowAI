@@ -30,7 +30,7 @@ def test_wrong_password_401_and_audited(client, db):
 def test_staff_cannot_manage_users_and_denial_is_audited(client, db):
     h = login(client, "staff@demo.local")
     assert client.get("/api/admin/users", headers=h).status_code == 403
-    assert client.post("/api/admin/users", headers=h, json={"email": "x@y", "password": "123456", "full_name": "X",
+    assert client.post("/api/admin/users", headers=h, json={"email": "x@y", "password": "12345678", "full_name": "X",
                                                             "role": "admin"}).status_code == 403
     rows = [r.envelope["data"] for r in db.scalars(select(Outbox).where(Outbox.type == "audit.recorded"))]
     assert sum(1 for d in rows if d["action"] == "forbidden") == 2
@@ -38,14 +38,14 @@ def test_staff_cannot_manage_users_and_denial_is_audited(client, db):
 
 def test_admin_crud_emits_user_events_without_password(client, db):
     h = login(client, "admin@demo.local")
-    u = client.post("/api/admin/users", headers=h, json={"email": "[TEST]-a@demo.local", "password": "123456",
+    u = client.post("/api/admin/users", headers=h, json={"email": "[TEST]-a@demo.local", "password": "12345678",
                                                          "full_name": "[TEST] A", "role": "finance_staff",
                                                          "approval_limit": 1000}).json()
     assert client.patch(f"/api/admin/users/{u['id']}", headers=h, json={"approval_limit": 2000}).json()["approval_limit"] == 2000
     ev = [r.envelope for r in db.scalars(select(Outbox).where(Outbox.type == "user.upserted", Outbox.aggregate_id == u["id"]))]
     assert ev and ev[-1]["data"]["approval_limit"] == 2000
     assert all("password_hash" not in e["data"] for e in ev)
-    assert client.post("/api/admin/users", headers=h, json={"email": "[test]-a@demo.local", "password": "123456",
+    assert client.post("/api/admin/users", headers=h, json={"email": "[test]-a@demo.local", "password": "12345678",
                                                             "full_name": "X", "role": "admin"}).status_code == 409
     assert client.patch(f"/api/admin/users/{u['id']}", headers=h, json={"approval_limit": -1}).status_code == 422
 
@@ -86,3 +86,19 @@ def test_seed_upsert_keeps_existing_id(db):
     service.upsert_seed_user(db, "id-khac", "staff@demo.local", "pw2-xyz", "NV", "finance_staff", 1)
     db.commit()
     assert db.scalar(select(User).where(User.email == "staff@demo.local")).id == old
+
+
+def test_admin_resets_password_min_length(client, db):
+    """03/12: nút "Đặt lại mật khẩu" ở trang Cài đặt — mật khẩu tối thiểu 8 ký tự (cả lúc tạo), mật khẩu cũ hết dùng,
+    nhật ký ghi có đổi mật khẩu nhưng KHÔNG lưu mật khẩu."""
+    h = login(client, "admin@demo.local")
+    sid = det_id("user", "staff2@demo.local")
+    assert client.patch(f"/api/admin/users/{sid}", headers=h, json={"password": "ngan"}).status_code == 422
+    assert client.post("/api/admin/users", headers=h, json={"email": "[TEST]-b@demo.local", "password": "1234567",
+                                                            "full_name": "[TEST] B", "role": "finance_staff"}).status_code == 422
+    assert client.patch(f"/api/admin/users/{sid}", headers=h, json={"password": "MatKhauMoi-2026"}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": "staff2@demo.local", "password": PW}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "staff2@demo.local", "password": "MatKhauMoi-2026"}).status_code == 200
+    rows = [r.envelope["data"] for r in db.scalars(select(Outbox).where(Outbox.type == "audit.recorded"))]
+    upd = [d for d in rows if d["action"] == "update" and d["entity_id"] == sid]
+    assert upd and upd[-1]["after"]["password_changed"] is True and "MatKhauMoi" not in str(rows)

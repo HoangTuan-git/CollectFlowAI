@@ -62,6 +62,8 @@ _LLM_REASON = {
     "not_configured": "Chưa cấu hình mô hình đọc ảnh (GEMINI_API_KEY ở llm-gateway).",
     "daily_cap": "Đã hết trần lượt gọi mô hình của hôm nay.",
     "provider_daily_quota": "Khoá Gemini đã hết hạn mức trong ngày của nhà cung cấp.",
+    "user_quota": "Bạn đã hết hạn mức AI của tháng — nhập tay số liệu biên lai hoặc nhờ quản trị cấp thêm.",
+    "company_quota": "Doanh nghiệp đã hết hạn mức AI của tháng — nhập tay số liệu biên lai.",
     "budget": "Hết ngân sách lượt gọi cho yêu cầu này.",
     "invalid_output": "Mô hình trả dữ liệu sai định dạng (không đúng schema).",
     "invalid_input": "llm-gateway từ chối ảnh.",
@@ -120,7 +122,7 @@ def upload(db: Session, user: User, ref: str, filename: str | None, data: bytes)
     audit.log(db, user, "upload_receipt", "debt_case", c.id,
               after={"receipt_id": rid, "evidence_id": ev.id, "size": len(data), "mime": mime, "sha256": rc.sha256})
     db.commit()                                           # chốt ảnh TRƯỚC khi gọi HTTP (không gọi HTTP trong giao dịch ghi)
-    raw, err, model = _extract(data, mime)
+    raw, err, model = _extract(data, mime, user.id)
     ex = rm.normalize(raw) if raw is not None else None
     payments, led_err = _payments(c)
     return _save(db, user, c, rc, ex, payments, source="llm" if ex is not None else None,
@@ -128,10 +130,11 @@ def upload(db: Session, user: User, ref: str, filename: str | None, data: bytes)
                  ledger_error=led_err, action="receipt_checked")
 
 
-def _extract(data: bytes, mime: str) -> tuple[dict | None, str | None, str | None]:
+def _extract(data: bytes, mime: str, user_id: str | None = None) -> tuple[dict | None, str | None, str | None]:
     """→ (đầu ra mô hình | None, lý do lỗi | None, model). Không ném lỗi: mọi lỗi ⇒ CHUA_TRICH_DUOC."""
     body = {"image_b64": base64.b64encode(data).decode("ascii"), "mime": mime, "prompt": PROMPT,
-            "response_schema": SCHEMA, "max_calls": MAX_CALLS}
+            "response_schema": SCHEMA, "max_calls": MAX_CALLS,
+            "user_id": user_id}                                  # trừ hạn mức AI tháng của người tải ảnh
     try:
         out = remote.get("llm").extract(body)
     except ServiceError as e:

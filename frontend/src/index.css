@@ -136,6 +136,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 h1, h2 { font-weight: 700; }
+/* Chống "rớt chữ" toàn hệ thống: tiêu đề chia dòng đều, đoạn văn không để 1 âm tiết trơ trọi ở dòng cuối.
+   Tiêu đề lớn còn cần đánh dấu cụm nghĩa bằng cum() (components/cum.ts) — balance không biết nghĩa. */
+h1, h2, h3, h4 { text-wrap: balance; }
+p, li, dd, td { text-wrap: pretty; }
 h3, th, button, label > span:first-child { font-weight: 600; }
 
 /* Lenis (cuộn mượt ở trang chủ) */
@@ -151,23 +155,47 @@ html.lenis, html.lenis body { height: auto; }
 /* ---------- Khung app kính mờ (AppLayout bọc .app-glass) ----------
    Nền: mảng sáng loang cố định (.app-aura). Mọi lớp bg-surface trong khung trở thành kính: nền trong + blur.
    Chỉ đổi biến --gf-surface trong phạm vi .app-glass ⇒ trang chủ/đăng nhập không bị ảnh hưởng. */
-.app-glass { --gf-surface: rgba(255, 255, 255, 0.62); --glass-edge: rgba(255, 255, 255, 0.7); }
-.dark .app-glass, .app-glass.dark { --gf-surface: rgba(27, 31, 37, 0.55); --glass-edge: rgba(255, 255, 255, 0.07); }
-.app-glass .bg-surface { -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); box-shadow: inset 0 1px 0 var(--glass-edge); }
+.app-glass { --gf-surface: rgba(255, 255, 255, 0.34); --glass-edge: rgba(255, 255, 255, 0.85); --glass-rim: rgba(255, 255, 255, 0.75);
+  --glass-sheen: rgba(255, 255, 255, 0.55); --glass-drop: rgba(24, 33, 43, 0.16); }
+.dark .app-glass, .app-glass.dark { --gf-surface: rgba(27, 31, 37, 0.46); --glass-edge: rgba(255, 255, 255, 0.1); --glass-rim: rgba(255, 255, 255, 0.09);
+  --glass-sheen: rgba(255, 255, 255, 0.06); --glass-drop: rgba(0, 0, 0, 0.45); }
+.app-glass .bg-surface { -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); box-shadow: inset 0 1px 0 var(--glass-edge); }
+/* QUAN TRỌNG: Tailwind tính sẵn --color-surface ở :root (= màu đặc của --gf-surface tại đó) ⇒ đổi --gf-surface trong khung
+   KHÔNG làm thẻ trong suốt. Phải đặt lại --color-surface ngay trong .app-glass (lỗi có từ đầu, phát hiện 03/12: thẻ rgb(255,255,255)). */
+.app-glass, .dark .app-glass { --color-surface: var(--gf-surface); }
+/* thẻ lớn + menu dọc: vệt sáng chéo trên mặt kính, viền sáng (thay viền xám đặc), bóng mềm phía dưới */
+.app-glass :is(section, aside, nav).bg-surface, .app-glass .side-rail {
+  border-color: var(--glass-rim) !important;
+  background-image: linear-gradient(135deg, var(--glass-sheen) 0%, transparent 38%, transparent 70%, rgba(255, 255, 255, 0.04) 100%);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 18px 40px -24px var(--glass-drop);
+}
+/* Nền phía sau kính: mảng màu loang cố định — kính chỉ "thấy được" khi phía sau có màu để làm mờ */
 .app-aura { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-.app-aura i { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.55; }
-.app-aura i:nth-child(1) { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: radial-gradient(circle, rgba(58, 88, 119, 0.55), transparent 65%); }
-.app-aura i:nth-child(2) { width: 38vw; height: 38vw; right: -8vw; top: 20vh; background: radial-gradient(circle, rgba(169, 195, 223, 0.28), transparent 65%); }
-.app-aura i:nth-child(3) { width: 40vw; height: 40vw; left: 30vw; bottom: -20vw; background: radial-gradient(circle, rgba(58, 88, 119, 0.4), transparent 65%); }
-:root:not(.dark) .app-aura i { opacity: 0.35; }
+.app-aura i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.6; }
+.app-aura i:nth-child(1) { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: radial-gradient(circle, rgba(58, 88, 119, 0.6), transparent 65%); }
+.app-aura i:nth-child(2) { width: 38vw; height: 38vw; right: -8vw; top: 20vh; background: radial-gradient(circle, rgba(169, 195, 223, 0.38), transparent 65%); }
+.app-aura i:nth-child(3) { width: 40vw; height: 40vw; left: 30vw; bottom: -20vw; background: radial-gradient(circle, rgba(58, 88, 119, 0.45), transparent 65%); }
+/* chế độ sáng: nền trắng bạc ⇒ cần màu loang rõ hơn (xanh đá + xanh bạc) mới lộ kính */
+:root:not(.dark) .app-aura i { opacity: 1; filter: blur(60px); }
+:root:not(.dark) .app-aura i:nth-child(1) { width: 52vw; height: 52vw; background: radial-gradient(circle, rgba(58, 88, 119, 0.45), transparent 66%); }
+:root:not(.dark) .app-aura i:nth-child(2) { width: 48vw; height: 48vw; top: 8vh; background: radial-gradient(circle, rgba(120, 168, 222, 0.85), transparent 66%); }
+/* mảng thứ ba đặt giữa vùng nội dung để thẻ ở giữa trang cũng có màu phía sau */
+:root:not(.dark) .app-aura i:nth-child(3) { width: 56vw; height: 56vw; left: 22vw; top: 30vh; bottom: auto; background: radial-gradient(circle, rgba(96, 140, 196, 0.55), transparent 66%); }
 
-/* Menu dọc nổi: thu gọn chỉ icon, rê chuột / focus bàn phím thì mở đủ chữ (đè lên nội dung, không đẩy layout) */
+/* Menu dọc nổi: thu gọn chỉ icon, rê chuột / Tab bàn phím thì mở đủ chữ và ĐẨY nội dung sang phải (chủ dự án 03/12:
+   menu mở KHÔNG được che phần khác). Mở theo :focus-visible (bàn phím), KHÔNG theo :focus-within — bấm chuột vào mục
+   menu làm link giữ focus ⇒ menu kẹt ở trạng thái mở sau khi rời chuột.
+   Lề trái main: 12 (cách mép) + rộng menu + 20 khe = 100 px khi thu, 288 px khi mở. */
 .side-rail { width: 68px; transition: width 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.28s; }
-.side-rail:hover, .side-rail:focus-within { width: 256px; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.55); }
+.side-rail:hover, .side-rail:has(:focus-visible) { width: 256px; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.55); }
 .side-rail .rail-label { opacity: 0; transition: opacity 0.18s; white-space: nowrap; }
-.side-rail:hover .rail-label, .side-rail:focus-within .rail-label { opacity: 1; transition-delay: 0.08s; }
+.side-rail:hover .rail-label, .side-rail:has(:focus-visible) .rail-label { opacity: 1; transition-delay: 0.08s; }
 .side-rail .side-mark, .side-rail .rail-line { transition: opacity 0.18s; }
-.side-rail:hover .side-mark, .side-rail:focus-within .side-mark, .side-rail:hover .rail-line, .side-rail:focus-within .rail-line { opacity: 0; }
+.side-rail:hover .side-mark, .side-rail:has(:focus-visible) .side-mark, .side-rail:hover .rail-line, .side-rail:has(:focus-visible) .rail-line { opacity: 0; }
+@media (min-width: 1024px) {
+  .app-glass > main { transition: padding-left 0.28s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .app-glass:has(> .side-rail:hover) > main, .app-glass:has(> .side-rail :focus-visible) > main { padding-left: 288px; }
+}
 
 /* Công tắc sáng/tối ẩn dụ (components/ThemeSwitch.tsx): 3 nấc mặt trời · mặt trăng · theo máy, núm trượt.
    Nằm trong @layer components ⇒ lớp tiện ích Tailwind (absolute, right-4…) đặt từ ngoài vẫn thắng. */
@@ -189,29 +217,37 @@ html.lenis, html.lenis body { height: auto; }
    TRANG: ẩn hẳn thanh gốc (không chiếm dải bên phải) + thanh NỔI #page-sb đè lên nội dung, hiện khi cuộn / chuột sát mép phải.
    VÙNG CUỘN CON: thanh mảnh trong suốt, hiện khi .is-scrolling hoặc :hover. Chuẩn scrollbar-color (Chrome/Edge/Firefox);
    ::-webkit-scrollbar cho Safari. */
-:root { --sb-thumb: rgba(24, 33, 43, 0.3); --sb-thumb-hi: rgba(24, 33, 43, 0.5); }
-.dark { --sb-thumb: rgba(242, 242, 244, 0.26); --sb-thumb-hi: rgba(242, 242, 244, 0.45); }
+:root { --sb-thumb: rgba(24, 33, 43, 0.3); --sb-thumb-hi: rgba(24, 33, 43, 0.5); --sb-thumb-faint: rgba(24, 33, 43, 0.1); }
+.dark { --sb-thumb: rgba(242, 242, 244, 0.26); --sb-thumb-hi: rgba(242, 242, 244, 0.45); --sb-thumb-faint: rgba(242, 242, 244, 0.09); }
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; width: 0; height: 0; }
 :where(body *) { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-:where(body *).is-scrolling, :where(body *):hover { scrollbar-color: var(--sb-thumb) transparent; }
+/* vùng cuộn con (dropdown, menu, ngăn kéo, bảng…): rê chuột ⇒ chỉ thoáng hiện (gần như trong suốt); đang cuộn ⇒ rõ hơn */
+:where(body *):hover { scrollbar-color: var(--sb-thumb-faint) transparent; }
+:where(body *).is-scrolling { scrollbar-color: var(--sb-thumb) transparent; }
 :where(body *)::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
 :where(body *)::-webkit-scrollbar-track, :where(body *)::-webkit-scrollbar-corner { background: transparent; }
 :where(body *)::-webkit-scrollbar-thumb { border-radius: 99px; background: transparent; border: 2px solid transparent; background-clip: padding-box; }
-.is-scrolling::-webkit-scrollbar-thumb, :where(body *):hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
+:where(body *):hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb-faint); }
+.is-scrolling::-webkit-scrollbar-thumb { background-color: var(--sb-thumb) !important; }
 /* không bao giờ vẽ nút mũi tên ở hai đầu (Chrome cũ / Windows hiện kiểu cổ điển) */
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 /* .no-sb: vùng cuộn hẹp (menu dọc) ⇒ ẩn hẳn thanh cuộn, vẫn cuộn bằng bánh xe/vuốt; mép trên/dưới mờ dần báo còn nội dung */
-.no-sb { scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); }
+/* padding trên/dưới = đúng bề dày vùng mờ ⇒ mục ĐẦU và CUỐI không nằm trong vùng mờ khi chưa cuộn (lỗi 03/12: "Tổng quan" như bị cắt) */
+.no-sb { padding-top: 10px; padding-bottom: 14px; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); }
 .no-sb::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-#page-sb { position: fixed; top: 4px; right: 2px; bottom: 4px; width: 12px; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+#page-sb { position: fixed; top: 4px; right: 0; bottom: 4px; width: 16px; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 #page-sb.on { opacity: 1; }
 #page-sb.none { display: none; }
-#page-sb > div { position: absolute; top: 0; right: 2px; width: 6px; border-radius: 99px; background: var(--sb-thumb); transition: width 0.15s, background 0.15s; }
-#page-sb.near, #page-sb.drag { pointer-events: auto; }
-#page-sb.near > div, #page-sb.drag > div { width: 9px; background: var(--sb-thumb-hi); cursor: grab; }
-#page-sb.drag > div { cursor: grabbing; }
+/* núm: nhìn mảnh 6→9 px nhưng vùng bấm rộng 16 px (::before) cho dễ trúng */
+#page-sb > div { position: absolute; top: 0; right: 3px; width: 6px; border-radius: 99px; background: var(--sb-thumb); transition: width 0.15s, background 0.15s, right 0.15s; touch-action: none; }
+#page-sb > div::before { content: ""; position: absolute; inset: -4px -3px -4px -7px; }
+#page-sb.near, #page-sb.drag { pointer-events: auto; cursor: default; }
+#page-sb.near > div, #page-sb.drag > div { width: 9px; right: 3px; background: var(--sb-thumb-hi); cursor: default; }
+#page-sb.drag > div { cursor: default; background: var(--gf-accent); }
+/* con trỏ mũi tên thường như thanh cuộn gốc (chủ dự án chọn 03/12) — giữ cả khi kéo lệch khỏi thanh */
+html.sb-dragging, html.sb-dragging * { cursor: default !important; user-select: none !important; -webkit-user-select: none !important; }
 
 /* Màu phân loại cho biểu đồ (components/charts.tsx) — thứ tự CỐ ĐỊNH, đã chạy validate_palette của skill dataviz:
    sáng (nền #fff) đạt, cảnh báo tương phản ⇒ luôn có chú giải kèm số; tối (nền #1b1f25) đạt hết. */
@@ -229,17 +265,64 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
 @keyframes skelSweep { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
 
-/* Thanh dọc trên màn hình THẤP (laptop 13", cửa sổ thu nhỏ): thu khoảng cách để logo + 9 mục + tài khoản vừa khít, không phải cuộn.
-   ~ cao 600 px: logo 48 + mục 9×32 + nhóm 24 + chân 118 ≈ 480 px. */
-@media (max-height: 760px) {
-  .side-rail .rail-brand { height: 52px; }
-  .side-rail nav a, .side-rail .rail-foot > button { padding-top: 6px; padding-bottom: 6px; }
-  .side-rail .rail-sec { margin-top: 8px; margin-bottom: 4px; }
+/* Thanh dọc: các mục giữ khoảng cách bình thường (38 px) và CHỈ co lại khi thật sự thiếu chỗ (tối thiểu 30 px) —
+   co giãn theo chỗ có thật, không theo mốc chiều cao màn hình (mốc cũ nén cả khi còn thừa chỗ ⇒ hở một khoảng lớn). */
+.side-rail nav { display: flex; flex-direction: column; }
+.side-rail nav > * + * { margin-top: 2px; }
+.side-rail nav > div { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.side-rail nav a { flex: 0 1 38px; min-height: 30px; padding-top: 0; padding-bottom: 0; }
+.side-rail .rail-sec { flex: 0 1 26px; min-height: 12px; height: auto; margin: 0 8px; }
+/* chỉ màn hình rất thấp mới gọn thêm logo + phần tài khoản */
+@media (max-height: 600px) {
+  .side-rail .rail-brand { height: 50px; }
+  .side-rail .rail-foot > button { padding-top: 6px; padding-bottom: 6px; }
   .side-rail .rail-theme { height: 34px; }
   .side-rail .rail-me { padding-top: 3px; padding-bottom: 3px; }
 }
-@media (max-height: 620px) {
-  .side-rail .rail-brand { height: 46px; }
-  .side-rail nav a, .side-rail .rail-foot > button { padding-top: 5px; padding-bottom: 5px; }
-  .side-rail .rail-sec { margin-top: 4px; margin-bottom: 2px; }
-}
+
+/* ---------- Dropdown + chọn ngày dạng kính (components/GlassPickers.tsx) ----------
+   Ô đóng: bỏ mũi tên/biểu tượng lịch gốc, vẽ biểu tượng riêng. Popover: kính mờ, viền sáng, bóng mềm; theo token sáng/tối. */
+select:not([multiple]):not([size]) { appearance: none; -webkit-appearance: none; padding-right: 2.25rem !important; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a94a2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 16px; }
+input[type="date"] { cursor: pointer; padding-right: 2.25rem !important; color-scheme: light dark;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a94a2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15' rx='2.5'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 16px; }
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; width: 0; padding: 0; margin: 0; pointer-events: none; }
+@media (pointer: coarse) { input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; width: 2rem; pointer-events: auto; } }
+
+.glass-pop { position: fixed; z-index: 2147482000; max-height: 300px; overflow-y: auto; padding: 6px; border-radius: 16px;
+  background: color-mix(in srgb, var(--gf-surface) 72%, transparent); color: var(--gf-fg);
+  border: 1px solid color-mix(in srgb, var(--gf-fg) 12%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 24px 60px -24px rgba(0, 0, 0, 0.45);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.25), transparent 40%);
+  animation: gpIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: top; }
+.dark .glass-pop { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px -20px rgba(0, 0, 0, 0.7); background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06), transparent 40%); }
+.glass-pop.up { transform-origin: bottom; }
+@keyframes gpIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.glass-opt { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.glass-opt.hi { background: color-mix(in srgb, var(--gf-accent) 16%, transparent); }
+.glass-opt.on { font-weight: 600; color: var(--gf-accent); }
+.glass-opt:disabled { opacity: 0.4; cursor: not-allowed; }
+.glass-cal { padding: 10px; max-height: none; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 8px; font-size: 14px; }
+.cal-head button, .cal-foot button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 9px; padding: 4px 10px; }
+.cal-head button { font-size: 18px; line-height: 1; }
+.cal-head button:hover, .cal-foot button:hover:not(:disabled) { background: color-mix(in srgb, var(--gf-fg) 8%, transparent); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-wd { text-align: center; font-size: 11px; font-weight: 600; color: var(--gf-muted); padding: 4px 0; }
+.cal-day { height: 34px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cal-day:hover:not(:disabled) { background: color-mix(in srgb, var(--gf-accent) 16%, transparent); }
+.cal-day.today { box-shadow: inset 0 0 0 1px var(--gf-accent); }
+.cal-day.on { background: var(--gf-accent); color: var(--gf-on-accent); font-weight: 600; }
+.cal-day:disabled { opacity: 0.3; cursor: not-allowed; }
+.cal-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--gf-fg) 10%, transparent); font-size: 13px; color: var(--gf-accent); }
+.cal-foot button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Menu dọc (thanh dọc máy tính + ngăn kéo điện thoại, cả quản trị lẫn nhân viên): ô sáng khi rê chuột / đang chọn
+   chỉ bo góc NHẸ 6px (chủ dự án 03/12: bỏ bo 12px, giữ bo nhẹ xíu). Ghi đè rounded-xl của AppLayout bằng CSS để không phải sửa file đó. */
+.app-glass nav[aria-label="Điều hướng chính"] a,
+.side-rail .rail-foot > button, .side-rail .rail-foot > div,
+.app-glass aside .border-t > .flex > button { border-radius: 6px !important; }

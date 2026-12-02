@@ -209,11 +209,18 @@ def check_daily_cap(db: Session) -> None:
         raise DailyCapExceeded(f"Bản demo đã dùng hết {cap} lượt gọi mô hình của hôm nay; dùng chế độ Quy tắc hoặc thử lại ngày mai.")
 
 
+def _quota_check(db: Session) -> None:
+    """Hạn mức AI theo tháng (quota.py): tổng doanh nghiệp + phần của nhân viên đang được gọi thay mặt."""
+    from llm_service import quota
+    quota.check(db, quota.user_var.get())
+
+
 def log_llm_call(db: Session, *, run_id: str | None, model: str, tokens_in: int = 0, tokens_out: int = 0,
                  latency_ms: float = 0, status: str = "success", error: str | None = None) -> None:
     """Ghi 1 dòng `llm_task_logs`. Nuốt mọi lỗi."""
     try:
-        db.add(LlmTaskLog(run_id=run_id, caller=caller_var.get(), model=model, tokens_in=int(tokens_in or 0), tokens_out=int(tokens_out or 0),
+        from llm_service.quota import user_var
+        db.add(LlmTaskLog(run_id=run_id, caller=caller_var.get(), user_id=user_var.get(), model=model, tokens_in=int(tokens_in or 0), tokens_out=int(tokens_out or 0),
                           latency_ms=int(latency_ms or 0), status=status, error=(error or None) and error[:500]))
         db.commit()
     except Exception as exc:  # noqa: BLE001
@@ -329,6 +336,7 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
 
     model = settings.gemini_model
     check_daily_cap(db)
+    _quota_check(db)
     started = time.perf_counter()
     try:
         cli = _get_client(client)
@@ -392,6 +400,7 @@ def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str 
     from google.genai import types as gtypes
 
     check_daily_cap(db)
+    _quota_check(db)
     model, dim = settings.gemini_embed_model, int(settings.gemini_embed_dim)
     cfg = gtypes.EmbedContentConfig(task_type=_EMBED_TASK[kind], output_dimensionality=dim)
     out: list[list[float]] = []
@@ -577,6 +586,7 @@ def extract(db: Session, image_b64: str, mime: str, prompt: str, schema: dict, *
 
     model = settings.gemini_model
     check_daily_cap(db)
+    _quota_check(db)
     started = time.perf_counter()
     try:
         cli = _get_client(client)

@@ -54,11 +54,11 @@ class FakeLlm:
             raise Unavailable("Không kết nối được llm-gateway: ConnectError.")
         return self.handler(path, body)
 
-    def get(self, path):
-        self.calls.append((path, {}))
+    def get(self, path, params=None, **kw):
+        self.calls.append((path, dict(params or {})))
         if self.handler is None:
             raise Unavailable("Không kết nối được llm-gateway: ConnectError.")
-        return self.handler(path, {})
+        return self.handler(path, dict(params or {}))
 
 
 class FakeKgrag:

@@ -171,7 +171,8 @@ def test_upload_khop_with_evidence_audit_and_no_money_change(client, staff_h, db
     assert (ev.ref_type, ev.ref_id) == ("receipt", b["id"])
     assert audit_count(db, "upload_receipt") == 1 and audit_count(db, "receipt_checked") == 1
     body = llm.calls[0]
-    assert set(body) == {"image_b64", "mime", "prompt", "response_schema", "max_calls"}
+    assert set(body) == {"image_b64", "mime", "prompt", "response_schema", "max_calls", "user_id"}
+    assert body["user_id"]                                    # trừ hạn mức AI tháng của người tải ảnh
     assert body["prompt"] == receipts.PROMPT and body["response_schema"] == receipts.SCHEMA and body["max_calls"] == 3
     # danh sách + chi tiết hồ sơ (timeline có chứng cứ) + ảnh
     lst = client.get("/api/cases/CF-1001/receipts", headers=staff_h).json()
@@ -224,11 +225,12 @@ def test_prompt_injection_in_image_cannot_force_khop(client, staff_h, llm):
 
 
 @pytest.mark.parametrize("code,word", [("not_configured", "Chưa cấu hình"), ("daily_cap", "hết trần"),
+                                       ("user_quota", "hết hạn mức AI"), ("company_quota", "hết hạn mức AI"),
                                        ("invalid_output", "sai định dạng"), (None, "llm-gateway")])
 def test_llm_unavailable_gives_chua_trich_duoc_then_manual_entry(client, staff_h, db, llm, code, word):
     if code:
         err = ServiceError("x")
-        err.status_code, err.payload = (503 if code == "not_configured" else 429 if code == "daily_cap" else 502), {"code": code}
+        err.status_code, err.payload = (503 if code == "not_configured" else 429 if code in ("daily_cap", "user_quota", "company_quota") else 502), {"code": code}
     else:
         err = Unavailable("Không kết nối được llm-gateway: ConnectError.")
     llm.error = err

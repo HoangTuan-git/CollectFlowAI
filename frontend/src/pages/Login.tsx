@@ -38,12 +38,16 @@ export default function Login() {
   const input = "w-full rounded-xl border border-line bg-fg/[0.04] px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 outline-none transition focus:border-accent/60 focus:ring-4 focus:ring-accent/10"
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-canvas p-4 text-fg">
+      {/* góc trên: trái = về trang chủ, phải = công tắc sáng/tối (cùng dạng viên) */}
+      <Link to="/" className="absolute left-4 top-4 z-10 inline-flex h-[30px] items-center gap-1.5 rounded-full border border-line bg-fg/[0.05] px-3.5 text-xs font-semibold text-muted transition hover:border-accent/50 hover:text-fg">
+        <span aria-hidden="true">←</span>Về trang chủ
+      </Link>
       <ThemeSwitch className="absolute right-4 top-4 z-10" />
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(45% 40% at 30% 25%, rgba(58,88,119,.5), transparent 70%), radial-gradient(40% 40% at 75% 80%, rgba(169,195,223,.12), transparent 70%)" }} />
       <form onSubmit={submit} className="relative w-full max-w-md rounded-3xl border border-line bg-surface/80 p-8 shadow-[0_40px_100px_-40px_rgba(0,0,0,.55)] backdrop-blur-xl">
         <div className="flex flex-col items-center text-center">
           <Glaux size={120} state={pwFocus && !busy ? "shy" : owl.state} play={owl.play} />
-          <h1 className="mt-3"><Logo tone="auto" height={34} /></h1>
+          <h1 className="mt-3"><Link to="/" aria-label="GlauxFlow, về trang chủ"><Logo tone="auto" height={34} /></Link></h1>
           <p className="mt-1 text-sm text-muted">Đăng nhập để quản lý hồ sơ công nợ.</p>
         </div>
         {err && <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</div>}
@@ -60,7 +64,6 @@ export default function Login() {
         <button type="submit" disabled={busy} className="mt-6 w-full rounded-full bg-fg px-4 py-2.5 text-sm font-semibold text-canvas transition hover:bg-accent hover:text-on-accent disabled:cursor-wait disabled:opacity-70">
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
-        <Link to="/" className="mt-4 block text-center text-xs text-muted hover:text-fg">← Về trang giới thiệu</Link>
       </form>
     </div>
   )

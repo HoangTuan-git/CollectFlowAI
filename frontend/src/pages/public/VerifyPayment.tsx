@@ -9,6 +9,7 @@ import { mockPayPublic, verifyPaymentCode } from "@/api/client"
 import type { PublicMockPayResult, PublicVerifyResult } from "@/api/types"
 import { errText, inputCls } from "@/components/ui"
 import PortalDetail from "./PortalDetail"
+import ThemeSwitch from "@/components/ThemeSwitch"
 import { REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
 
 const STATUS_TEXT: Record<string, string> = {
@@ -31,6 +32,13 @@ export function tidy(raw: string): string {
   }
   return `CF-${s.slice(0, 5)}${s.length > 5 ? `-${s.slice(5)}` : ""}`
 }
+// Địa chỉ hiện trên nhãn tin cậy: máy chạy thử (localhost/127.0.0.1/::1) ⇒ tên miền GIẢ LẬP cho dễ hiểu;
+// mọi nơi khác ⇒ đúng host thật (không bao giờ hiện tên cố định trên bản thật).
+const DEMO_DOMAIN = (import.meta.env.VITE_DEMO_DOMAIN as string | undefined) || "xacminh.glauxflow.vn"
+function pageHost(): string {
+  const h = window.location.hostname
+  return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".localhost") ? DEMO_DOMAIN : window.location.host
+}
 const codeLen = (c: string) => c.replace(/^CF-?/, "").replace(/-/g, "").length
 
 function codeFromLocation(hash: string, search: string): string {
@@ -41,9 +49,9 @@ function codeFromLocation(hash: string, search: string): string {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-black/5 py-1.5 text-sm last:border-0">
-      <span className="text-slate-600">{label}</span>
-      <span className="text-right font-medium text-slate-900">{children}</span>
+    <div className="flex justify-between gap-4 border-b border-line py-2 text-sm last:border-0">
+      <span className="text-muted">{label}</span>
+      <span className="text-right font-semibold text-fg">{children}</span>
     </div>
   )
 }
@@ -67,26 +75,26 @@ function MockPay({ r, code, onDone }: { r: PublicVerifyResult; code: string; onD
   if (!confirm) {
     return (
       <button type="button" onClick={() => setConfirm(true)}
-        className="mt-3 w-full rounded-lg bg-[#a50064] px-3 py-2.5 text-sm font-semibold text-white hover:opacity-90">
+        className="mt-3 w-full rounded-full bg-[#a50064] px-3 py-2.5 text-sm font-semibold text-white shadow-[0_10px_30px_-12px_rgba(165,0,100,.7)] transition hover:opacity-90">
         Thanh toán qua MoMo
       </button>
     )
   }
   return (
-    <div className="mt-3 space-y-2 rounded-lg border border-pink-200 bg-white p-3 text-slate-800">
+    <div className="mt-3 space-y-2 rounded-2xl border border-line bg-fg/[0.04] p-3 text-fg">
       <div className="text-sm">Xác nhận thanh toán <b>{vnd(r.so_tien)}</b> cho {r.doanh_nghiep}?</div>
-      <p className="text-xs text-slate-500">Đây là cổng MoMo <b>MÔ PHỎNG</b> của bản demo — không có tiền thật. Sản phẩm thật sẽ chuyển sang trang của cổng thanh toán.</p>
-      {err && <div role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800">{err}</div>}
+      <p className="text-xs text-muted">Đây là cổng MoMo <b>MÔ PHỎNG</b> của bản demo — không có tiền thật. Sản phẩm thật sẽ chuyển sang trang của cổng thanh toán.</p>
+      {err && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">{err}</div>}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => pay("success")}
-          className="flex-1 rounded-lg bg-[#a50064] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
+          className="flex-1 rounded-full bg-[#a50064] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50">
           {busy ? "Đang xử lý..." : `Xác nhận trả ${vnd(r.so_tien)}`}
         </button>
         <button type="button" disabled={busy} onClick={() => setConfirm(false)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">Huỷ</button>
+          className="rounded-full border border-line px-4 py-2 text-sm text-fg transition hover:bg-fg/[0.06] disabled:opacity-50">Huỷ</button>
       </div>
       <button type="button" disabled={busy} onClick={() => pay("fail")}
-        className="text-xs text-slate-500 underline hover:text-slate-700 disabled:opacity-50">
+        className="text-xs text-muted underline hover:text-fg disabled:opacity-50">
         Mô phỏng thất bại (chỉ để demo)
       </button>
     </div>
@@ -94,15 +102,16 @@ function MockPay({ r, code, onDone }: { r: PublicVerifyResult; code: string; onD
 }
 
 const TONE = {
-  VALID: { box: "border-green-300 bg-green-50 text-green-900", title: "✓ Yêu cầu thanh toán HỢP LỆ" },
-  ALREADY_PAID: { box: "border-amber-300 bg-amber-50 text-amber-900", title: "Yêu cầu này ĐÃ ĐƯỢC THANH TOÁN" },
-  EXPIRED: { box: "border-amber-300 bg-amber-50 text-amber-900", title: "Yêu cầu này KHÔNG CÒN HIỆU LỰC" },
+  // màu theo token (emerald/amber/rose đã ánh xạ sáng/tối trong index.css) ⇒ đọc rõ ở cả hai chế độ
+  VALID: { box: "border-emerald-200 bg-emerald-50 text-emerald-800", title: "✓ Yêu cầu thanh toán HỢP LỆ" },
+  ALREADY_PAID: { box: "border-amber-200 bg-amber-50 text-amber-800", title: "Yêu cầu này ĐÃ ĐƯỢC THANH TOÁN" },
+  EXPIRED: { box: "border-amber-200 bg-amber-50 text-amber-800", title: "Yêu cầu này KHÔNG CÒN HIỆU LỰC" },
 } as const
 
 function Result({ r, code, onPaid, extra }: { r: PublicVerifyResult; code: string; onPaid: (m: PublicMockPayResult) => void; extra?: ReactNode }) {
   if (r.ket_qua === "NOT_FOUND") {
     return (
-      <div role="alert" className="rounded-xl border-2 border-red-300 bg-red-50 p-4 text-red-900">
+      <div role="alert" className="rounded-2xl border-2 border-rose-200 bg-rose-50 p-4 text-rose-800">
         <div className="text-lg font-bold">⚠ KHÔNG TÌM THẤY — CẢNH BÁO LỪA ĐẢO</div>
         {r.canh_bao.map((w) => <p key={w} className="mt-2 text-sm">{w}</p>)}
       </div>
@@ -110,10 +119,10 @@ function Result({ r, code, onPaid, extra }: { r: PublicVerifyResult; code: strin
   }
   const tone = TONE[r.ket_qua]
   return (
-    <div role="status" className={`rounded-xl border-2 p-4 ${tone.box}`}>
+    <div role="status" className={`rounded-2xl border-2 p-4 ${tone.box}`}>
       <div className="text-lg font-bold">{tone.title}</div>
       {r.canh_bao.map((w) => <p key={w} className="mt-2 text-sm font-semibold">{w}</p>)}
-      <div className="mt-3 rounded-lg bg-white/70 px-3 py-1">
+      <div className="mt-3 rounded-xl border border-line bg-surface px-3 py-1">
         <Row label="Doanh nghiệp">{r.doanh_nghiep}</Row>
         {r.so_hoa_don && <Row label="Số hoá đơn">{r.so_hoa_don}</Row>}
         <Row label={r.ket_qua === "VALID" ? "Số tiền còn phải trả" : "Số tiền"}>{vnd(r.so_tien)}</Row>
@@ -124,7 +133,7 @@ function Result({ r, code, onPaid, extra }: { r: PublicVerifyResult; code: strin
       </div>
       {r.ket_qua === "VALID" && (
         <div className="mt-3 text-sm">
-          <p>Đối chiếu <b>số tiền</b> trong tin nhắn với số tiền ở trên. Khác nhau ⇒ đừng chuyển tiền.</p>
+          <p className="text-fg">Đối chiếu <b>số tiền</b> trong tin nhắn với số tiền ở trên. Khác nhau ⇒ đừng chuyển tiền.</p>
           {r.co_the_thanh_toan && <MockPay r={r} code={code} onDone={onPaid} />}
           {extra}
         </div>
@@ -176,42 +185,56 @@ export default function VerifyPayment() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <div role="note" className="sticky top-0 z-10 border-b border-amber-300 bg-amber-100 px-4 py-2.5 text-center text-sm font-semibold text-amber-950">
-        Hãy tự mở trang này bằng địa chỉ chính thức của doanh nghiệp. Không bấm link xác minh trong tin nhắn lạ.
+    <div className="relative min-h-screen overflow-hidden bg-canvas text-fg">
+      {/* quầng màu loang phía sau thẻ kính (giống trang đăng nhập) */}
+      <div aria-hidden className="pointer-events-none fixed inset-0" style={{ background: "radial-gradient(45% 40% at 25% 20%, rgba(58,88,119,.45), transparent 70%), radial-gradient(40% 40% at 80% 85%, rgba(169,195,223,.16), transparent 70%)" }} />
+      <div role="note" className="sticky top-0 z-20 border-b border-amber-200 bg-amber-50/90 px-4 py-2.5 text-center text-sm font-semibold text-amber-800 backdrop-blur">
+        <span aria-hidden="true">⚠ </span>Hãy tự mở trang này bằng địa chỉ chính thức của doanh nghiệp. Không bấm link xác minh trong tin nhắn lạ.
       </div>
-      <div className="flex items-start justify-center p-4 sm:pt-12">
-        <div className="w-full max-w-md space-y-4 rounded-xl bg-white p-6 text-slate-900 shadow-md">
-          <div>
-            <h1 className="text-xl font-bold">Xác minh yêu cầu thanh toán</h1>
-            <p className="text-sm text-slate-600">
-              Nhận được tin nhắn đòi tiền? Nhập <b>mã xác minh</b> in trong tin nhắn để biết yêu cầu là thật hay giả mạo.
+      <ThemeSwitch className="absolute right-4 top-14 z-10" />
+      <main className="relative flex items-start justify-center px-4 pb-12 pt-16 sm:pt-20">
+        <div className="w-full max-w-lg space-y-5 rounded-3xl border border-line bg-surface/80 p-7 shadow-[0_40px_100px_-40px_rgba(0,0,0,.55)] backdrop-blur-xl">
+          <div className="text-center">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-accent-soft text-accent" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
+            </span>
+            <h1 className="mt-3 text-2xl font-bold tracking-tight">Xác minh yêu cầu thanh toán</h1>
+            <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted text-balance">
+              Nhận được tin nhắn đòi tiền? Nhập <b className="text-fg">mã xác minh</b> in trong tin nhắn để biết yêu cầu là thật hay giả mạo.
             </p>
-            <p className="mt-1 text-xs text-slate-500">Địa chỉ trang này: <span className="font-mono">{window.location.host}</span> — hãy chắc đây đúng là địa chỉ doanh nghiệp công bố.</p>
+            {/* tín hiệu tin cậy = TÊN MIỀN (đặc tả: không dùng mascot/hình thương hiệu ở trang này).
+                Bản thật luôn hiện ĐÚNG địa chỉ trình duyệt đang mở (trang giả không giả được); chạy thử trên máy thì hiện
+                tên miền giả lập (VITE_DEMO_DOMAIN) thay vì "localhost" cho dễ hiểu — chủ dự án 03/12. */}
+            <div className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-fg/[0.04] py-1 pl-2.5 pr-3 text-xs">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-emerald-700"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+              <span className="text-muted">Địa chỉ trang:</span><span className="truncate font-mono font-semibold text-fg">{pageHost()}</span>
+            </div>
+            <p className="mt-1.5 text-xs text-muted">Chỉ tin trang có đúng địa chỉ này.</p>
           </div>
-          <form onSubmit={submit} className="flex gap-2">
+          <form onSubmit={submit} className="space-y-2.5">
             <label htmlFor="verify-code" className="sr-only">Mã xác minh</label>
-            <input id="verify-code" className={`${inputCls} font-mono text-base tracking-wider uppercase`} placeholder="CF-XXXXX-XXXXX"
+            <input id="verify-code" className={`${inputCls} h-12 rounded-full! text-center font-mono text-lg tracking-[0.14em] uppercase`} placeholder="CF-XXXXX-XXXXX"
               autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" maxLength={14}
               value={input} onChange={(e) => setInput(tidy(e.target.value))} />
             <button type="submit" disabled={busy}
-              className="shrink-0 rounded-md bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
-              {busy ? "Đang kiểm tra..." : "Kiểm tra"}
+              className="h-12 w-full rounded-full bg-fg px-5 text-sm font-semibold text-canvas transition hover:bg-accent hover:text-on-accent disabled:cursor-wait disabled:opacity-60">
+              {busy ? "Đang kiểm tra…" : "Kiểm tra"}
             </button>
           </form>
-          {err && <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{err}</div>}
+          {err && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{err}</div>}
           {paid && (
-            <div role="status" className={`rounded-md border p-3 text-sm ${paid.trang_thai === "SUCCEEDED" ? "border-green-200 bg-green-50 text-green-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+            <div role="status" className={`rounded-xl border p-3 text-sm ${paid.trang_thai === "SUCCEEDED" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
               {paid.thong_diep}
             </div>
           )}
           {res && <Result r={res} code={code} onPaid={onPaid} extra={<PortalDetail key={code} code={code} />} />}
-          <p className="text-xs text-slate-500">
-            Doanh nghiệp không bao giờ yêu cầu bạn chuyển tiền vào tài khoản cá nhân. Khi nghi ngờ, liên hệ doanh nghiệp qua kênh chính thức.
-            (Hệ thống demo — dữ liệu giả lập.)
-          </p>
+          <ul className="space-y-1.5 border-t border-line pt-4 text-xs text-muted">
+            <li className="flex gap-2"><span aria-hidden="true" className="text-emerald-700">✓</span>Doanh nghiệp không bao giờ yêu cầu bạn chuyển tiền vào tài khoản cá nhân.</li>
+            <li className="flex gap-2"><span aria-hidden="true" className="text-emerald-700">✓</span>Khi nghi ngờ, liên hệ doanh nghiệp qua kênh chính thức.</li>
+            <li className="flex gap-2"><span aria-hidden="true">·</span>Hệ thống demo, dữ liệu giả lập.</li>
+          </ul>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

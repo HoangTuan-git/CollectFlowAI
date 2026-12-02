@@ -210,3 +210,36 @@ def test_run_all_reset_failure_is_infra_error_not_crash():
     assert [r["id"] for r in out] == ["X1", "X2"] and seen == out
     assert all(not r["passed"] and r["error"].startswith("reset:") and r["lan_chay"] == 2 for r in out)
     assert calls["reset"] == 4 and runner.infra_failure(out[0])
+
+
+# ---------- hạn mức AI theo tháng (03/12)
+def test_client_maps_ai_quota_codes_and_sends_user_id(gw):
+    for code in ("user_quota", "company_quota"):
+        def h(path, body, code=code):
+            raise _coded(429, code)
+        gw.handler = h
+        with pytest.raises(llm_gateway.AiQuotaExceeded) as e:
+            llm_gateway.generate(None, None, [], [])
+        assert e.value.code == code and isinstance(e.value, llm_gateway.BudgetExceeded)
+    gw.handler = lambda path, body: {"text": "ok", "tool_calls": [], "blocked": None, "calls_used": 1}
+    tok = llm_gateway.user_var.set("u-9")
+    try:
+        llm_gateway.generate(None, None, [], [])
+    finally:
+        llm_gateway.user_var.reset(tok)
+    assert gw.calls[-1][1]["user_id"] == "u-9"
+    llm_gateway.generate(None, None, [], [])
+    assert gw.calls[-1][1]["user_id"] is None                       # ngoài lượt chạy ⇒ lượt hệ thống
+
+
+def test_llm_run_blocked_before_start_when_quota_exhausted(client, staff_h, gw):
+    """Hết hạn mức ⇒ 429, KHÔNG tạo run, KHÔNG gọi generate; chế độ Quy tắc vẫn chạy."""
+    def h(path, body):
+        if path == "/api/v1/quota/check":
+            return {"blocked": "user_quota", "detail": "Bạn đã dùng hết 5 lượt AI được chia trong tháng này."}
+        raise AssertionError(f"không được gọi {path}")
+    gw.handler = h
+    r = client.post("/api/cases/CF-1001/investigate", headers=staff_h, json={"mode": "llm"})
+    assert r.status_code == 429 and "hết 5 lượt" in r.json()["detail"]
+    assert [p for p, _ in gw.calls] == ["/api/v1/quota/check"] and gw.calls[0][1]["user_id"]
+    assert client.post("/api/cases/CF-1001/investigate", headers=staff_h, json={"mode": "rules"}).status_code == 200

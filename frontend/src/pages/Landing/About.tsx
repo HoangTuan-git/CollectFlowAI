@@ -5,11 +5,13 @@
 // - "khách kiểm tra yêu cầu là thật" = cổng công khai /verify (mã xác minh in trong tin nhắn).
 // - KHÔNG có tính năng tự phát hiện khách chuyển nhầm vào tài khoản giả ⇒ viết là khách TỰ kiểm tra được trước khi chuyển.
 // - "Glaux Shield" là tên gọi lớp an toàn trong câu chuyện, không phải một module riêng trong code.
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react"
 import { Link } from "react-router-dom"
-import Logo from "@/components/Logo"
+import Logo, { LogoMark } from "@/components/Logo"
+import { cum } from "@/components/cum"
+import ScrollWords from "./ScrollWords"
 import ThemeSwitch from "@/components/ThemeSwitch"
-import { GlauxStill } from "@/components/Glaux"
+import Glaux, { GlauxStill } from "@/components/Glaux"
 import { Footer } from "./Sections"
 import { scrollToId, spotlight, useLenis, useMotionMode, useNavHide, useReveal } from "./motion"
 import "./landing.css"
@@ -36,10 +38,113 @@ const MISTAKES = [
   "Khách bị kẻ gian giả danh doanh nghiệp lừa chuyển tiền vào một tài khoản lạ.",
 ]
 
+// Glaux trên trang chỉ tương tác bằng CON TRỎ (chủ dự án chốt 03/12): mắt nhìn theo chuột, đồng xu nghiêng theo chuột.
+// Không có bấm-đổi-biểu-cảm / bong bóng thoại. Mỗi màn hình chỉ MỘT Glaux động (docs/10 §9.6).
+
+/** Đồng bạc Athens: Glaux động nhìn theo con trỏ; mặt xu nghiêng 3D + vệt sáng theo vị trí chuột. */
+function CoinGlaux() {
+  const face = useRef<HTMLDivElement>(null)
+  const tilt = (e: RPointerEvent<HTMLDivElement>) => {
+    const el = face.current
+    if (!el || e.pointerType !== "mouse") return
+    const r = el.getBoundingClientRect()
+    const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5
+    el.style.setProperty("--rx", `${(-y * 14).toFixed(2)}deg`)
+    el.style.setProperty("--ry", `${(x * 14).toFixed(2)}deg`)
+    el.style.setProperty("--gx", `${((x + 0.5) * 100).toFixed(1)}%`)
+    el.style.setProperty("--gy", `${((y + 0.5) * 100).toFixed(1)}%`)
+  }
+  const reset = () => { const el = face.current; if (el) { el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg") } }
+  return (
+    <figure className="ab-coin rv" aria-label="Đồng bạc Athens có hình con cú">
+      <div ref={face} className="ab-coin-face ab-coin-live" onPointerMove={tilt} onPointerLeave={reset}>
+        <span className="ab-coin-ring" aria-hidden="true" />
+        <span className="ab-coin-glare" aria-hidden="true" />
+        <Glaux size={150} state="idle" follow interactive={false} label="Glaux" />
+        <b aria-hidden="true">ΑΘΕ</b>
+      </div>
+      <figcaption>Cú trên mặt đồng bạc Athens: tiền đi cùng trí tuệ.</figcaption>
+    </figure>
+  )
+}
+
+/** Glaux cuối trang: nhìn theo con trỏ. Chỉ thành Glaux ĐỘNG khi lọt vào màn hình, còn lại là ảnh tĩnh
+ *  ⇒ không lúc nào có hai Glaux động trên cùng một màn hình (đồng xu ở đầu trang, khối này ở cuối trang). */
+function CloseGlaux() {
+  const box = useRef<HTMLDivElement>(null)
+  const [live, setLive] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const io = new IntersectionObserver(([en]) => setLive(en.isIntersecting), { rootMargin: "80px 0px" })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div ref={box} className="ab-close-glaux rv">
+      {/* 120px như trang đăng nhập: ở 72px mắt chỉ dịch ~0,5px nên nhìn theo chuột gần như không thấy */}
+      {live ? <Glaux size={120} state="idle" follow interactive={false} label="Glaux" /> : <GlauxStill expression="idle" size={120} />}
+    </div>
+  )
+}
+
+// Vị trí khi "gom": lưới 2×2 ngay ngắn, chừa khe giữa cho nút; tâm thẻ dùng để vẽ đường nối về giữa (toạ độ %).
+const GATHER = [{ x: "0%", y: "7%" }, { x: "56%", y: "7%" }, { x: "0%", y: "69%" }, { x: "56%", y: "69%" }]
+const LINK_FROM = [[22, 18], [78, 18], [22, 80], [78, 80]]
+
+/** "Không ai nhìn thấy toàn cảnh": 4 nguồn dữ liệu nằm rải rác trong tối.
+ *  Rê chuột ⇒ một quầng sáng đi theo, thẻ nào gần quầng sáng thì rõ lên (cú nhìn trong bóng tối).
+ *  Bấm nút giữa ⇒ 4 thẻ dồn về lưới ngay ngắn, có đường nối về giữa = GlauxFlow gom về một hồ sơ; bấm lại ⇒ tản ra. */
+function ScatterSources() {
+  const box = useRef<HTMLDivElement>(null)
+  const cards = useRef<(HTMLDivElement | null)[]>([])
+  const [whole, setWhole] = useState(false)
+  const light = (e: RPointerEvent<HTMLDivElement>) => {
+    const el = box.current
+    if (!el || e.pointerType !== "mouse") return
+    const r = el.getBoundingClientRect()
+    el.style.setProperty("--lx", `${e.clientX - r.left}px`)
+    el.style.setProperty("--ly", `${e.clientY - r.top}px`)
+    el.classList.add("lit")
+    for (const c of cards.current) {
+      if (!c) continue
+      const b = c.getBoundingClientRect()
+      const d = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2))
+      c.style.setProperty("--lit", Math.max(0, Math.min(1, 1.35 - d / 190)).toFixed(2))
+    }
+  }
+  const dark = () => {
+    box.current?.classList.remove("lit")
+    for (const c of cards.current) c?.style.setProperty("--lit", "0")
+  }
+  return (
+    // .rv nằm ở lớp bọc RIÊNG: useReveal thêm lớp "hiện" bằng classList, nếu đặt chung với className động thì
+    // React ghi đè className khi bấm ⇒ mất lớp "hiện" ⇒ cả khối biến mất (lỗi đã gặp 03/12).
+    <div className="rv">
+    <div ref={box} className={`ab-scatter${whole ? " whole" : ""}`} onPointerMove={light} onPointerLeave={dark}>
+      <svg className="ab-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {LINK_FROM.map(([x, y], i) => <line key={i} x1={x} y1={y} x2={50} y2={50} pathLength={1} style={{ transitionDelay: whole ? `${0.35 + i * 0.08}s` : "0s" }} />)}
+      </svg>
+      {SOURCES.map((s, i) => (
+        <div key={s.t} ref={(n) => { cards.current[i] = n }} className="ab-src" aria-hidden="true"
+          style={whole ? { left: GATHER[i].x, top: GATHER[i].y, rotate: "0deg", transitionDelay: `${i * 0.05}s` } : { left: s.x, top: s.y, rotate: `${s.r}deg` }}>
+          <b>{s.t}</b><small>{s.d}</small>
+        </div>
+      ))}
+      <button type="button" className="ab-q" aria-pressed={whole} onClick={() => setWhole((w) => !w)}
+        aria-label={whole ? "Tản các nguồn dữ liệu ra lại" : "Gom bốn nguồn dữ liệu về một hồ sơ"}>
+        <span className="ab-q-dot" aria-hidden="true">{whole ? <LogoMark size={26} /> : "?"}</span>
+        <span className="ab-q-t">{whole ? "Gom về một hồ sơ" : "Nhìn toàn cảnh"}</span>
+      </button>
+    </div>
+    </div>
+  )
+}
+
 export default function About() {
   const root = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState(false)
-  const { solid } = useNavHide()
+  const { hide, solid, bind } = useNavHide(menu) // tự ẩn khi cuộn xuống, cuộn lên hiện ~1,8 s (giống trang chủ)
   const motion = useMotionMode()
   useLenis(motion.mode === "full")
   useReveal(root)
@@ -52,7 +157,7 @@ export default function About() {
 
   return (
     <div className="lp ab" ref={root}>
-      <nav className={`lp-nav ${solid ? "solid" : ""}`} aria-label="Điều hướng trang Về GlauxFlow">
+      <nav className={`lp-nav ${hide ? "hide" : ""} ${solid ? "solid" : ""}`} aria-label="Điều hướng trang Về GlauxFlow" {...bind}>
         <Link to="/" className="lp-brand" aria-label="GlauxFlow, về trang chủ"><Logo tone="auto" height={24} /></Link>
         <div className="lp-links">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -72,18 +177,11 @@ export default function About() {
           <div className="lp-wrap ab-hero-in">
             <div>
               <div className="eyebrow rv">Về GlauxFlow</div>
-              <h1 className="rv"><span className="grad">Tiền chỉ an toàn trong tay người </span><span className="hl">nhìn rõ</span><span className="grad"> nó.</span></h1>
+              <h1 className="rv"><span className="grad">{cum("Tiền chỉ an toàn|trong tay người")} </span><span className="hl">{cum("nhìn rõ")}</span><span className="grad">{" nó."}</span></h1>
               <p className="ab-lead rv">GlauxFlow ra đời từ niềm tin rằng mỗi đồng tiền đều cần được nhìn thấu trước khi được đòi.</p>
-              <p className="ab-slogan rv"><i aria-hidden="true" />Minh bạch từng giao dịch.</p>
+              <p className="ab-slogan rv"><i aria-hidden="true" />{cum("Minh bạch|từng giao dịch.")}</p>
             </div>
-            <figure className="ab-coin rv" aria-label="Đồng bạc Athens có hình con cú">
-              <div className="ab-coin-face">
-                <span className="ab-coin-ring" aria-hidden="true" />
-                <GlauxStill expression="idle" size={150} />
-                <b aria-hidden="true">ΑΘΕ</b>
-              </div>
-              <figcaption>Cú trên mặt đồng bạc Athens: tiền đi cùng trí tuệ.</figcaption>
-            </figure>
+            <CoinGlaux />
           </div>
         </header>
 
@@ -112,19 +210,19 @@ export default function About() {
           <div className="lp-wrap ab-split">
             <div>
               <div className="eyebrow rv">Vấn đề chúng tôi thấy</div>
-              <h2 className="h2 rv"><span className="grad-x">Công nợ của doanh nghiệp hôm nay vẫn được xử lý trong bóng tối.</span></h2>
+              {/* 3 cụm nghĩa = 3 dòng trên máy tính; màn hẹp chỉ xuống dòng TRONG cụm tại chỗ hợp nghĩa (cum) */}
+              <h2 className="h2 ab-lines rv">
+                <span className="grad-x">{cum("Công nợ|của doanh nghiệp")}</span>
+                <span className="grad-x">{cum("hôm nay|vẫn được xử lý")}</span>
+                <span className="grad-x">{cum("trong bóng tối.")}</span>
+              </h2>
               <p className="ab-p rv">Hợp đồng nằm một nơi, hoá đơn một nơi, giao dịch một nơi, tin nhắn của khách lại ở một nơi khác. Không ai nhìn thấy toàn cảnh. Vì vậy:</p>
               <ul className="ab-list">{MISTAKES.map((m) => <li key={m} className="rv">{m}</li>)}</ul>
             </div>
-            <div className="ab-scatter rv" aria-hidden="true">
-              {SOURCES.map((s) => (
-                <div key={s.t} className="ab-src" style={{ left: s.x, top: s.y, rotate: `${s.r}deg` }}><b>{s.t}</b><small>{s.d}</small></div>
-              ))}
-              <span className="ab-q">?</span>
-            </div>
+            <ScatterSources />
           </div>
           <div className="lp-wrap">
-            <p className="ab-big rv">Đó không phải là thiếu dữ liệu.<br /><span className="hl">Đó là thiếu một đôi mắt nhìn được trong bóng tối.</span></p>
+            <ScrollWords className="ab-big" lines={[{ text: cum("Đó không phải|là thiếu dữ liệu.") }, { text: cum("Đó là thiếu|một đôi mắt|nhìn được|trong bóng tối."), cls: "hl" }]} />
           </div>
         </section>
 
@@ -132,17 +230,17 @@ export default function About() {
         <section className="sec" id="cach-lam">
           <div className="lp-wrap">
             <div className="eyebrow rv">Cách GlauxFlow nghĩ khác</div>
-            <h2 className="h2 rv" style={{ maxWidth: "20ch" }}><span className="grad-x">Không phải cỗ máy đòi nợ. Là con cú của phòng tài chính.</span></h2>
+            <h2 className="h2 rv"><span className="grad-x">{cum("Không phải|cỗ máy đòi nợ.")}<br />{cum("Là con cú|của phòng tài chính.")}</span></h2>
             <div className="ab-cards">
               <article className="ab-card spot rv" onPointerMove={spotlight}>
                 <span className="ab-tag">Trợ lý AI điều tra</span>
-                <h3>Nhìn toàn bộ hồ sơ trước khi đề xuất</h3>
+                <h3>{cum("Nhìn toàn bộ hồ sơ|trước khi đề xuất")}</h3>
                 <p>Trước khi bất kỳ yêu cầu thanh toán nào được gửi đi, trợ lý AI của GlauxFlow nhìn vào toàn bộ hồ sơ: giao dịch nào đã thành công, giao dịch nào còn đang chờ, điều khoản nào đang có hiệu lực, khách hàng đã phản hồi gì.</p>
                 <p>Nó không tin lời khẳng định, nó tin bằng chứng. Mỗi đề xuất đều kèm căn cứ, để người có thẩm quyền thấy rõ vì sao nên thu, thu bao nhiêu, hoặc vì sao chưa nên thu.</p>
               </article>
               <article className="ab-card spot rv" onPointerMove={spotlight}>
                 <span className="ab-tag">Glaux Shield</span>
-                <h3>Canh chừng những gì ẩn trong bóng tối</h3>
+                <h3>{cum("Canh chừng|những gì ẩn|trong bóng tối")}</h3>
                 <ul>
                   <li>Đối chiếu từng biên lai khách gửi lên với giao dịch thật. Ảnh chuyển khoản không bao giờ được tính là đã thu.</li>
                   <li>Cho khách tự kiểm tra một yêu cầu thanh toán là thật hay giả mạo trước khi chuyển tiền.</li>
@@ -150,7 +248,7 @@ export default function About() {
                 </ul>
               </article>
             </div>
-            <p className="ab-motto rv"><span className="grad">Con cú nhìn thấy.</span> <span className="hl">Con người quyết định.</span></p>
+            <p className="ab-motto rv"><span className="grad">{cum("Con cú|nhìn thấy.")}</span> <span className="hl">{cum("Con người|quyết định.")}</span></p>
           </div>
         </section>
 
@@ -159,12 +257,12 @@ export default function About() {
           <div className="lp-wrap ab-duo">
             <article className="ab-for rv">
               <div className="eyebrow">Với doanh nghiệp</div>
-              <h3>Thấy sự thật đằng sau từng khoản</h3>
+              <h3>{cum("Thấy sự thật|đằng sau từng khoản")}</h3>
               <p>Không chỉ một danh sách công nợ quá hạn: khoản nào cần thu ngay, khoản nào đang chờ xác minh, khoản nào đang tranh chấp và cần rà soát. Nhân viên tài chính không còn phải lục lại từng sao kê, từng phụ lục; họ nhận một hồ sơ đã được soi rõ và chỉ còn việc quyết định.</p>
             </article>
             <article className="ab-for rv">
               <div className="eyebrow">Với khách hàng</div>
-              <h3>Không còn bị đòi nhầm</h3>
+              <h3>{cum("Không còn|bị đòi nhầm")}</h3>
               <p>Không còn những lần bị nhắc một khoản đã trả. Mỗi yêu cầu thanh toán đều có căn cứ đứng sau, kèm mã xác minh để khách tự kiểm tra là thật do doanh nghiệp phát hành. Khi có kẻ giả danh, khách có cách nhận ra trước khi tiền đi sai chỗ.</p>
               <Link to="/verify" className="ab-link">Xác minh một yêu cầu thanh toán →</Link>
             </article>
@@ -174,14 +272,14 @@ export default function About() {
         {/* ---------- kết ---------- */}
         <section className="cta">
           <div className="lp-wrap">
-            <GlauxStill expression="idle" size={64} className="rv" />
+            <CloseGlaux />
             <blockquote className="ab-close rv">
               {/* div, không p: `.cta p` của trang chủ ép cỡ chữ 16px */}
-              <div className="h2"><span className="grad">“Tiền chỉ an toàn trong tay người nhìn rõ nó.”</span></div>
+              <div className="h2"><span className="grad">{cum("“Tiền chỉ an toàn|trong tay người|nhìn rõ nó.”")}</span></div>
               <footer>GlauxFlow · Minh bạch từng giao dịch.</footer>
             </blockquote>
             <div className="ab-ctas rv">
-              <Link to="/login" className="btn-pill btn-light">Dùng thử bản demo ↗</Link>
+              <Link to="/login" className="btn-pill btn-light cta-go">Trải nghiệm ngay<i aria-hidden="true">↗</i></Link>
               <Link to="/" className="btn-pill btn-ghost">Về trang chủ</Link>
             </div>
           </div>

@@ -33,6 +33,15 @@ class FakeIdentity:
         known = {"staff@demo.local": STAFF}
         return [{"id": known[e], "email": e} for e in emails if e in known]
 
+    def user(self, user_id):
+        from collectflow_common.errors import NotFound
+        users = {STAFF: {"id": STAFF, "role": "finance_staff", "active": True},
+                 "u-khoa": {"id": "u-khoa", "role": "finance_staff", "active": False},
+                 "u-admin": {"id": "u-admin", "role": "admin", "active": True}}
+        if user_id not in users:
+            raise NotFound("Không tìm thấy người dùng.")
+        return users[user_id]
+
 
 @pytest.fixture()
 def fakes():
