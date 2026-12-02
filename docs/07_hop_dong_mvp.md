@@ -439,3 +439,64 @@ Ca kiểm: TC-13, TC-14, TC-15 (`docs/05` §1.1). Kịch bản trình diễn: `d
   nhận). Request phát hành trước đó giữ `null`. (3) Lần tra bị 429 không ghi audit. (4) Demo seed: request MOCK-DEMO1009
   có mã cố định `CFDM-K9QX`. (5) Dev: request qua nginx frontend không mang X-Forwarded-For ⇒ mọi người dùng dev chung một
   bộ đếm giới hạn; prod: Caddy ngoài ghi IP khách, gateway tin proxy nội bộ (`trusted_proxies private_ranges`).
+
+
+## 10. Điều tra hàng loạt (K11, 03/12) — chủ dự án duyệt
+
+Nhân viên chọn nhiều hồ sơ (hoặc "tất cả hồ sơ CỦA TÔI ở NEW/INVESTIGATING") ⇒ bấm một lần ⇒ agent-service xếp hàng chạy
+NỀN, có trang theo dõi tiến độ (`/agent/batches`, `/agent/batches/:id`). Code: `services/agent/agent_service/batches.py`.
+
+### 10.1 Bất biến
+- **Một hiện thực:** mỗi hồ sơ chạy bằng ĐÚNG `runs.investigate()` của `POST /cases/{id}/investigate` ⇒ quyền, guard, chốt
+  số, audit `investigate`, `agent_runs` + `tool_traces`, đề xuất y nguyên ("lô chạy như route thật"). Thêm duy nhất một
+  tham số `wrap_llm` (bọc bộ chuyển LLM để đếm/chặn theo trần lượt của lô).
+- **Tiền (B1):** lô chỉ đọc + `create_case_proposal` + `submit_for_approval` (điều tra thường đã tự gửi duyệt khi Rule Engine
+  không BLOCK — §4.2/prompt bước cuối; lô KHÔNG khác ⇒ không có tuỳ chọn `chi_de_xuat`). Không duyệt, không phát hành
+  payment request, không đổi số dư. `batches.py` không gọi approval/payment/ledger trực tiếp (test kiểm mã nguồn).
+- **Quyền (B8):** lúc tạo lô, TỪNG hồ sơ được kiểm qua case-service (`GET /api/tools/cases/{ref}`) bằng JWT người tạo; staff
+  không phải chủ ⇒ mục `rejected` "Không tìm thấy hồ sơ hoặc hồ sơ ngoài phạm vi của bạn." (chỉ giữ chuỗi người đó gửi,
+  không lộ gì thêm; case-service audit lần bị từ chối như route thường). Không hồ sơ nào trong phạm vi ⇒ 404, không tạo lô.
+- **JWT lúc chạy nền (phương án a):** lưu JWT GỐC của request tạo lô vào `agent_batches.user_token` (DB riêng của agent);
+  worker đặt nó vào `user_token_var` cho từng hồ sơ ⇒ tool gọi service khác đúng bằng danh tính + phạm vi người tạo.
+  KHÔNG thêm scope dịch vụ nào cho agent đọc hồ sơ thay người dùng. JWT bị xoá (NULL) khi lô xong/huỷ/dừng.
+  Trước mỗi hồ sơ, worker kiểm chữ ký + hạn; còn < `AGENT_BATCH_TOKEN_MARGIN_S` (120 s) ⇒ lô `failed`,
+  `stop_reason=phien_het_han`, mục còn lại `skipped` "Phiên đăng nhập của người tạo lô đã hết hạn…". Lúc tạo lô, nếu thời
+  gian ước tính (rules ≈ 5 s, llm ≈ 45 s/hồ sơ) vượt hạn JWT còn lại ⇒ trả `canh_bao`.
+  Hạn JWT: `JWT_EXPIRES_MIN` = 480 (dev) / 240 (prod). Lô tối đa 50 hồ sơ llm ≈ 40 phút ⇒ chỉ vượt khi người dùng tạo lô
+  lúc phiên sắp hết (đăng nhập lại rồi tạo lô cho phần còn lại). Rủi ro chấp nhận: JWT nằm ở DB agent tối đa bằng hạn của nó.
+
+### 10.2 API (qua api-gateway; Caddyfile.dev định tuyến `/api/agent-batches[/*]` → agent — prod dùng chung file này)
+| Method | Path | Ghi chú |
+|---|---|---|
+| POST | /agent-batches | `{case_ids?: [id\|mã] \| chon?: "cua_toi_moi", mode: rules\|llm, max_calls?}` ⇒ **202** + lô (kèm `items`, có thể `canh_bao`, `bo_lai`). Gửi đúng MỘT trong `case_ids`/`chon`. |
+| GET | /agent-batches | lô của tôi (admin: mọi lô), mới nhất trước, không kèm `items` |
+| GET | /agent-batches/{id} | tiến độ + từng mục `{ord, case_ref, case_id, case_code, status, run_id, error, summary{action, amount, proposal_id, guardrail, answer}}`; người khác ⇒ 404 |
+| POST | /agent-batches/{id}/cancel | chủ lô hoặc admin; lô đã kết thúc ⇒ 409. Mục đang chạy chạy nốt; mục `queued` ⇒ `cancelled` |
+
+Trạng thái lô: `queued | running | done | cancelled | failed`; `stop_reason`: `het_tran_luot`, `phien_het_han`,
+`het_han_muc_ngay`. Trạng thái mục: `queued | running | done | failed | skipped | rejected | cancelled`.
+Đếm: `done_count`, `failed_count` (failed + rejected), `skipped_count` (skipped + cancelled), `finished_count`.
+
+### 10.3 Giới hạn
+- ≤ `AGENT_BATCH_MAX_ITEMS` = 50 hồ sơ/lô (`case_ids` dài hơn ⇒ 422; `cua_toi_moi` lấy 50 hồ sơ đầu theo mã, `bo_lai` = số còn lại).
+  Trùng mã/id ⇒ gộp.
+- Mỗi người ≤ 1 lô `queued|running` ⇒ 409.
+- Chế độ `llm` BẮT BUỘC có trần: `max_calls` mặc định `7 × số hồ sơ`, tối đa `AGENT_BATCH_MAX_CALLS` = 350 (ngoài 1–350 ⇒
+  422); `rules` gửi `max_calls` ⇒ 422. Đếm = số lượt `chat` (generate) agent gửi llm-gateway; embed do kg-rag tự gọi KHÔNG
+  tính. Chạm trần giữa một hồ sơ ⇒ lượt đó dừng "hết trần lượt gọi mô hình" (mục `failed`), lô `done` + `het_tran_luot`,
+  mục còn lại `skipped`. llm-gateway báo hết hạn mức ngày ⇒ lô `failed` + `het_han_muc_ngay`. Trần ngày + nhịp 15 RPM của
+  llm-gateway vẫn áp như mọi lượt khác.
+
+### 10.4 Worker, khoá, khởi động lại
+- `BatchWorker` (luồng nền trong agent-service, bật bởi `AGENT_BATCH_WORKER=true`) chạy TUẦN TỰ từng hồ sơ của một lô.
+- **Khoá thuê lô:** `UPDATE agent_batches SET worker=:me, lease_until=now+600s WHERE … AND (worker IS NULL OR lease_until < now)`
+  (Postgres chọn ứng viên kèm `FOR UPDATE SKIP LOCKED`), gia hạn trước mỗi hồ sơ ⇒ nhiều replica không chạy chung một lô.
+- **Nhận mục:** `UPDATE agent_batch_items SET status='running' WHERE id=:id AND status='queued'` — rowcount 0 ⇒ bỏ ⇒ một mục
+  không bao giờ chạy hai lần.
+- **Khởi động lại:** worker id = `AGENT_BATCH_WORKER_ID` hoặc hostname (container khởi động lại giữ hostname) ⇒ lúc start nhả
+  ngay lô còn đứng tên mình; replica khác chết ⇒ nhận sau khi hết hạn thuê. Mục còn `running` khi nhận lại lô ⇒ `failed`
+  "Bị gián đoạn… Không tự chạy lại (lượt dở có thể đã tạo đề xuất)", gắn `run_id` của lượt dở (nếu có) và đánh lượt đó `failed`.
+- **Sự kiện:** tạo lô (`agent_batch_create`), huỷ (`agent_batch_cancel`), kết thúc (`agent_batch_finish`) ⇒ `audit.recorded`
+  qua outbox CÙNG giao dịch; mỗi hồ sơ vẫn có `audit.recorded` `investigate` + `graph.upsert` AgentRun như route.
+- Bảng: `agent_batches`, `agent_batch_items` (migration `ag_0002`), không khoá ngoại sang service khác.
+- Kiểm: `services/agent/tests/test_batches.py` (15 ca, LLM giả + bộ ba thật trong tiến trình), cụm: `tests_cluster/test_batches.py`.

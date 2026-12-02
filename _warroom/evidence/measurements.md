@@ -6,6 +6,16 @@
 
 ---
 
+## M36 — Đo tài nguyên để chọn VPS: cụm prod thử (lớp `docker-compose.prod.yml`, 18 container, đủ tính năng T1–T3 + bộ giả lập 112 hồ sơ, DOMAIN=localhost, Docker 4 CPU / 5,8 GB) · RAM đỉnh TOÀN CỤM **1,9 GB** (không container nào chạm giới hạn, 0 OOM, 0 khởi động lại) · CPU NGHỈ đã ~1,3–2,3 nhân (vòng lặp outbox/inbox của 11 service) · 1 người: danh sách hồ sơ 1,8 s, điều tra Quy tắc 0,9 s · 20 người đồng thời: 0 lỗi nhưng thông lượng trần ~1,9 req/s, danh sách/dashboard 15–30 s (CPU bão hoà) · đĩa: image ~3,5 GB + volume ~0,9 GB (2026-12-02, S02) (0 lượt Gemini) 🟡 `HT`
+
+**Cách đo:** lấy mẫu `docker stats` mỗi ~3 s theo giai đoạn (scratchpad `sample_stats.sh`); tải giả `load_rules.py` qua https://localhost (Caddy): mỗi người lặp đăng nhập → danh sách hồ sơ → chi tiết → đồ thị → điều tra chế độ Quy tắc → dashboard.
+**RAM đỉnh từng container (MiB / giới hạn):** neo4j 713/1200 · postgres 215/1024 · kg-rag 143 · identity 130 · case 106 · ledger 97 · agent/document/payment ~91 · các service khác 74–88 · caddy/gateway/redis/frontend < 20. Tổng giới hạn ≈ 6,4 GB nhưng dùng thật ≈ 1,9 GB.
+**CPU tổng cụm (trên 400%):** nghỉ ngay sau khởi động TB 230%; nghỉ sau reset 132%; reset + nạp bộ giả lập TB 268% (đỉnh 383%), 367 s; tải 10 và 20 người TB ~270% (đỉnh 382%). Nghỉ: mỗi service Python 8–20% do vòng lặp nền (hướng giảm: giãn chu kỳ poll / XREAD chặn — CHƯA làm).
+**Độ trễ (trung vị · p95):** 1 người — đăng nhập 0,82 s · danh sách 1,78 s · dashboard 1,85 s · chi tiết 0,20 s · đồ thị 0,15 s · điều tra Quy tắc 0,92 s. 3 người — danh sách 2,8 · 4,1 s; dashboard 3,5 · 6,2 s; điều tra 1,7 · 2,3 s. 10 người — danh sách 9,8 · 13,3 s; điều tra 4,1 · 5,6 s. 20 người — danh sách 16,6 · 25,9 s; dashboard 14,8 · 28,6 s; điều tra 13,0 · 25,3 s (max 40 s). Lỗi: 0/612 request. Chế độ LLM không đo (phụ thuộc Gemini, xem M34).
+**Đĩa:** image riêng ≈ 1,7 GB (13 image Python, lớp nền dùng chung, mỗi service ~110 MB thư viện) + neo4j 0,93 + postgres 0,64 + redis/caddy/frontend 0,2 ⇒ ≈ 3,5 GB; volume neo4j 546 MB, postgres 358 MB; build trên VPS cần thêm bộ đệm vài GB.
+**Khuyến nghị VPS:** **4 vCPU / 8 GB RAM / 40 GB SSD** (thoải mái: RAM dùng 1,9 GB + build pip/npm + hệ điều hành; CPU nghỉ đã ~1,5 nhân ⇒ KHÔNG nên 2 vCPU). Tối thiểu chạy được: 4 vCPU / 4 GB + 2 GB swap / 30 GB (build có thể chậm). Đủ cho vài giám khảo cùng lúc (≤ 3 người: thao tác ≤ 4 s); 10+ người đồng thời sẽ chậm rõ.
+**Lệnh tái lập:** DEPLOY.md §3 với DOMAIN=localhost; `bash sample_stats.sh …` song song `python load_rules.py .env.prod <N> 3`.
+
 ## M35 — Bộ dữ liệu GIẢ LẬP (K7) ~100 hồ sơ HS- cho demo: sinh tất định (`scripts/sim_generate.py`, hạt giống 20261130) + nạp qua đúng route người dùng (`scripts/sim_load.py`) · Rule Engine 100/100 khớp kỳ vọng (collect 51 · request_evidence 17 · wait 12 · stop 12 · escalate 8) · reset cả cụm (xoá + nạp lại) 2 lần trên cụm test KHỚP 1200 nút/1174 cạnh · nạp vào cụm dev KHỚP 963/1136 · cụm test 34/34 (2026-12-02, S02) (0 lượt Gemini) 🟢 `NV`
 
 **Dữ liệu:** 60 khách KH-S (doanh nghiệp "(giả lập)", email @example.com), 70 hợp đồng HD-S, 132 hoá đơn INV-S (100 quá hạn mở hồ sơ, 8 đã trả đủ, 22 chưa đến hạn, 2 bỏ qua có lý do), 145 giao dịch, 18 thoả thuận, 63 phản hồi khách (4 có lệnh nhúng), 41 tài liệu (2 email có lệnh nhúng); hồ sơ: staff 53/54, staff2 46 (trước: 0). 12 hồ sơ CF- không đổi.

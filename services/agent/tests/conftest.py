@@ -27,10 +27,11 @@ def seeded():
     CORE.fresh()
     AgentBase.metadata.drop_all(agent_engine)
     AgentBase.metadata.create_all(agent_engine)
-    api.set_impl("case", api.HttpCase(transport=TestClient(fakes.core.case_app)._transport))
+    from tests.serial import serialize   # K10: core trong tiến trình không an toàn đa luồng (xem tests/serial.py)
+    api.set_impl("case", serialize(api.HttpCase(transport=TestClient(fakes.core.case_app)._transport)))
     for name, obj in (("kgrag", fakes.KGRAG), ("document", fakes.DOCUMENT), ("approval", fakes.APPROVAL),
                       ("llm", fakes.LLM)):
-        api.set_impl(name, obj)
+        api.set_impl(name, serialize(obj))
     api.auth.verifier = cauth.JwtVerifier(public_keys={fakes.KID: fakes.PUB})
     meta.set_meta(None)
     yield CORE.case_db

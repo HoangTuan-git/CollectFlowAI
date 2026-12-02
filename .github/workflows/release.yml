@@ -1,0 +1,108 @@
+# Release — build 12 image của CollectFlow AI và đẩy lên GitHub Container Registry (ghcr.io). KHÔNG cần secrets:
+# đăng nhập GHCR bằng GITHUB_TOKEN tự cấp (permissions: packages: write). Máy chủ chỉ `docker compose pull` + `up -d`
+# (infrastructure/docker-compose.ghcr.yml) — không build trên VPS.
+#
+# Tag mỗi image: `sha-<7 ký tự commit>` (bất biến — dùng để triển khai/quay lui), `latest` (nhánh main), tên nhánh, và
+# `vX.Y.Z` khi push tag. Image: ghcr.io/<owner>/collectflow-<tên>  (owner viết thường).
+# ⛔ Không có khoá Gemini/mật khẩu nào trong image: mọi bí mật chỉ ở `.env.prod` trên máy chủ.
+name: Release (GHCR)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref_note:
+        description: "Ghi chú (tuỳ chọn) — chạy tay để build image từ nhánh đang chọn"
+        required: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false      # không huỷ giữa chừng một lần đẩy image
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Image ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: identity,    context: ., dockerfile: services/identity/Dockerfile }
+          - { name: llm-gateway, context: ., dockerfile: services/llm_gateway/Dockerfile }
+          - { name: customer,    context: ., dockerfile: services/customer/Dockerfile }
+          - { name: ledger,      context: ., dockerfile: services/ledger/Dockerfile }
+          - { name: case,        context: ., dockerfile: services/case/Dockerfile }
+          - { name: document,    context: ., dockerfile: services/document/Dockerfile }
+          - { name: kg-rag,      context: ., dockerfile: services/kg_rag/Dockerfile }
+          - { name: approval,    context: ., dockerfile: services/approval/Dockerfile }
+          - { name: payment,     context: ., dockerfile: services/payment/Dockerfile }
+          - { name: agent,       context: ., dockerfile: services/agent/Dockerfile }       # dùng cho cả service `reset`
+          - { name: report,      context: ., dockerfile: services/report/Dockerfile }
+          - { name: frontend,    context: frontend, dockerfile: frontend/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tên image (owner viết thường)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/collectflow-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag + nhãn
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.img.outputs.name }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.title=collectflow-${{ matrix.name }}
+
+      - name: Build + đẩy
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          provenance: false
+
+  summary:
+    name: Tóm tắt phiên bản
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - name: In tag để triển khai
+        run: |
+          SHA_TAG="sha-${GITHUB_SHA::7}"
+          {
+            echo "### Image đã đẩy lên GHCR"
+            echo ""
+            echo "Tag bất biến của lần này: \`$SHA_TAG\`"
+            echo ""
+            echo "Trên máy chủ (thư mục infrastructure/): đặt \`IMAGE_TAG=$SHA_TAG\` trong \`.env.prod\` rồi"
+            echo '```'
+            echo 'docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml pull'
+            echo 'docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml up -d --wait'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,62 @@
+# Lớp IMAGE TỪ GHCR — đặt SAU docker-compose.prod.yml. Máy chủ KHÔNG build: kéo image do workflow
+# `.github/workflows/release.yml` đẩy lên ghcr.io.
+#   PROD=(docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml)
+#   "${PROD[@]}" pull && "${PROD[@]}" up -d --wait     # pull_policy: missing ⇒ luôn `pull` trước khi up để nhận bản mới
+# .env.prod: IMAGE_REGISTRY (mặc định ghcr.io/hoangtuan-git) · IMAGE_TAG (khuyên dùng tag bất biến `sha-xxxxxxx` của lần
+# release; `latest` = bản mới nhất của main). Quay lui = đổi IMAGE_TAG về sha cũ rồi pull + up.
+# Image private ⇒ đăng nhập MỘT lần trên máy chủ: `docker login ghcr.io` (PAT chỉ quyền read:packages).
+# Ghi `build: !reset null` TRỰC TIẾP ở từng service: `!reset` không có tác dụng khi đi qua anchor/merge `<<`.
+
+services:
+  identity:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-identity:${IMAGE_TAG:-latest}
+  llm-gateway:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-llm-gateway:${IMAGE_TAG:-latest}
+  customer:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-customer:${IMAGE_TAG:-latest}
+  ledger:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-ledger:${IMAGE_TAG:-latest}
+  case:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-case:${IMAGE_TAG:-latest}
+  document:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-document:${IMAGE_TAG:-latest}
+  kg-rag:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-kg-rag:${IMAGE_TAG:-latest}
+  approval:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-approval:${IMAGE_TAG:-latest}
+  payment:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-payment:${IMAGE_TAG:-latest}
+  agent:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-agent:${IMAGE_TAG:-latest}
+  report:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-report:${IMAGE_TAG:-latest}
+  reset:                                   # cùng image agent (scripts/reset_demo.py, sim_load.py, data_sim/)
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-agent:${IMAGE_TAG:-latest}
+  frontend:
+    build: !reset null
+    pull_policy: missing
+    image: ${IMAGE_REGISTRY:-ghcr.io/hoangtuan-git}/collectflow-frontend:${IMAGE_TAG:-latest}

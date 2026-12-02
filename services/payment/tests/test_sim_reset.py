@@ -24,7 +24,9 @@ def test_reset_removes_sim_payment_requests_and_emits_graph_delete(db):
     assert res["sim_deleted"] == 2
     rows = {r.id: r for r in db.scalars(select(PaymentRequest))}
     assert not (sim_ids & set(rows)) and {r.id for r in keep} <= set(rows)
-    assert any(r.verify_code == DEMO_VERIFY_CODE and r.provider_ref == "MOCK-DEMO1009" for r in rows.values())
+    # P1: DB chỉ lưu hash ⇒ so mã qua biểu thức hybrid (truy vấn), không đọc mã rõ từ bản ghi
+    assert db.scalar(select(PaymentRequest.id).where(PaymentRequest.verify_code == DEMO_VERIFY_CODE,
+                                                     PaymentRequest.provider_ref == "MOCK-DEMO1009")) is not None
     deletes = {o.aggregate_id for o in db.scalars(select(Outbox).where(Outbox.type == "graph.delete"))}
     assert sim_ids <= deletes and not ({r.id for r in keep} & deletes)
     assert delete_sim(db) == 0

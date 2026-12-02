@@ -26,6 +26,10 @@ def main() -> int:
     with src.connect() as c:
         cols = {r[0] for r in c.execute(text(
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'"))} if src.dialect.name == "postgresql" else None
+        if cols is not None and not cols:
+            # cụm dựng TRẮNG (vd CI): DB monolith có (script init tạo) nhưng rỗng ⇒ không có gì để chép, không phải lỗi
+            print("identity: monolith không có bảng users — bỏ qua.")
+            return 0
         if cols is not None and "password_hash" not in cols:
             print("DỪNG: bảng users của monolith không còn password_hash (migration 0004 đã chạy?).", file=sys.stderr)
             return 1

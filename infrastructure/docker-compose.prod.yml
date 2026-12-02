@@ -71,10 +71,14 @@ services:
     <<: *svc
     environment:
       DEMO_RESET_ENABLED: "on"
-      PUBLIC_BASE_URL: https://${DOMAIN:?thieu DOMAIN}    # link cổng xác minh /xac-minh/{mã} cho khách
+      PUBLIC_BASE_URL: https://${DOMAIN:?thieu DOMAIN}    # link cổng xác minh /verify cho khách
+      VERIFY_SECRET: ${VERIFY_SECRET:?thieu VERIFY_SECRET - chay scripts/ensure_env_keys.py .env.prod}   # HMAC mã xác minh/OTP: KHÔNG để trống trên prod
+      DEMO_SHOW_OTP: ${DEMO_SHOW_OTP:-true}            # bản demo không có SMS thật ⇒ hiện OTP "mô phỏng SMS"; dùng thật ⇒ false
   agent:
     <<: *svc
     mem_limit: 384m                                  # KHÔNG bật DEMO_RESET_ENABLED: điều khiển eval tắt trên bản công khai
+    environment:
+      XAC_MINH_URL: https://${DOMAIN:?thieu DOMAIN}/verify   # địa chỉ ĐẦY ĐỦ dẫn trong thư giải trình gửi khách
   report:
     <<: *svc
 
