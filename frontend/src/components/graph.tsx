@@ -96,7 +96,7 @@ export function GraphView({ g }: { g: GraphOut }) {
   const height = padY * 2 + Math.max(maxRows, others.length) * rowH
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-md border border-slate-200 bg-surface">
         <svg width={width} height={height} role="img" aria-label="Đồ thị quan hệ của hồ sơ">
           {g.edges.map((e, i) => {
             const a = pos.get(e.from), b = pos.get(e.to)

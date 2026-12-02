@@ -93,3 +93,8 @@ export const REL_LABEL: Record<string, string> = {
 export const RETRIEVAL_MODE_LABEL: Record<string, string> = {
   graph_rag: "Graph RAG (đồ thị + ngữ nghĩa)", tu_khoa: "Từ khoá (chế độ quy tắc)", tu_khoa_du_phong: "Từ khoá (dự phòng: đồ thị không dùng được)",
 }
+
+// Tên hiển thị: bỏ phần trong ngoặc (vd "Quản trị viên (demo)" ⇒ "Quản trị viên").
+export function displayName(full?: string | null): string {
+  return (full ?? "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim()
+}

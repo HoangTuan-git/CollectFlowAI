@@ -1,5 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom"
-import type { ReactNode } from "react"
+import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { lazy, Suspense, type ReactNode } from "react"
 import { useAuth } from "@/auth/AuthContext"
 import AppLayout from "@/layouts/AppLayout"
 import Login from "@/pages/Login"
@@ -14,9 +14,16 @@ import DataSources from "@/pages/admin/DataSources"
 import AuditLog from "@/pages/admin/AuditLog"
 import Settings from "@/pages/admin/Settings"
 
-function RequireAuth({ children }: { children: ReactNode }) {
+// Trang chủ giới thiệu tách gói riêng (Lenis, CSS trang chủ) để trang nghiệp vụ không phải tải.
+const Landing = lazy(() => import("@/pages/Landing"))
+
+// "/" khi chưa đăng nhập là trang chủ giới thiệu; các đường khác chưa đăng nhập ⇒ /login.
+function Shell() {
   const { session } = useAuth()
-  return session ? <>{children}</> : <Navigate to="/login" replace />
+  const { pathname } = useLocation()
+  if (session) return <AppLayout />
+  if (pathname === "/") return <Suspense fallback={<div style={{ minHeight: "100vh", background: "#111316" }} />}><Landing /></Suspense>
+  return <Navigate to="/login" replace />
 }
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { user } = useAuth()
@@ -27,7 +34,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+      <Route element={<Shell />}>
         <Route index element={<Dashboard />} />
         <Route path="cases" element={<CaseList />} />
         <Route path="cases/:id" element={<CaseDetailPage />} />

@@ -1,8 +1,149 @@
 @import "tailwindcss";
+@import "@fontsource/montserrat/400.css";
+@import "@fontsource/montserrat/600.css";
+@import "@fontsource/montserrat/700.css";
 
+/* Chế độ tối bật bằng lớp .dark trên <html> (ThemeContext). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Bảng màu GlauxFlow (ảnh bảng màu của chủ dự án):
+ *   Sáng: Trắng bạc #F4F6F8 · Trắng #FFFFFF · Xám bạc #D6DBE2 · Than đậm #18212B · Xanh đá #3A5877
+ *   Tối:  Đen than  #111316 · Xám than #1B1F25 · Xám chì #353C47 · Trắng bạc #F2F2F4 · Xanh bạc #A9C3DF
+ * Font: Montserrat 700 (logo, tiêu đề chính) · 600 (nút, nhãn, tiêu đề bảng) · 400 (nội dung).
+ *
+ * Các trang cũ dùng thẳng slate/indigo/emerald… của Tailwind. Thay vì sửa từng lớp, thang màu đó được ÁNH XẠ
+ * vào bảng màu trên và tự đảo khi tối, nên mọi trang đổi theo. Token ngữ nghĩa (canvas, surface, line, fg,
+ * accent, on-accent) dùng cho code mới.
+ */
+@theme {
+  --font-sans: "Montserrat", sans-serif;
+
+  --color-canvas: var(--gf-canvas);
+  --color-surface: var(--gf-surface);
+  --color-line: var(--gf-line);
+  --color-fg: var(--gf-fg);
+  --color-muted: var(--gf-muted);
+  --color-accent: var(--gf-accent);
+  --color-accent-soft: var(--gf-accent-soft);
+  --color-on-accent: var(--gf-on-accent);
+
+  --color-slate-50: var(--gf-slate-50);
+  --color-slate-100: var(--gf-slate-100);
+  --color-slate-200: var(--gf-slate-200);
+  --color-slate-300: var(--gf-slate-300);
+  --color-slate-400: var(--gf-slate-400);
+  --color-slate-500: var(--gf-slate-500);
+  --color-slate-600: var(--gf-slate-600);
+  --color-slate-700: var(--gf-slate-700);
+  --color-slate-800: var(--gf-slate-800);
+  --color-slate-900: var(--gf-slate-900);
+
+  --color-indigo-50: var(--gf-accent-soft);
+  --color-indigo-500: var(--gf-accent);
+  --color-indigo-600: var(--gf-accent);
+  --color-indigo-700: var(--gf-accent-strong);
+
+  --color-emerald-50: var(--gf-ok-bg);
+  --color-emerald-200: var(--gf-ok-line);
+  --color-emerald-700: var(--gf-ok-fg);
+  --color-emerald-800: var(--gf-ok-fg);
+  --color-rose-50: var(--gf-err-bg);
+  --color-rose-200: var(--gf-err-line);
+  --color-rose-600: var(--gf-err);
+  --color-rose-700: var(--gf-err-fg);
+  --color-rose-800: var(--gf-err-fg);
+  --color-amber-50: var(--gf-warn-bg);
+  --color-amber-200: var(--gf-warn-line);
+  --color-amber-800: var(--gf-warn-fg);
+  --color-amber-900: var(--gf-warn-fg);
+  --color-sky-50: var(--gf-info-bg);
+  --color-sky-200: var(--gf-info-line);
+  --color-sky-700: var(--gf-info-fg);
+  --color-sky-800: var(--gf-info-fg);
+  --color-violet-50: var(--gf-vio-bg);
+  --color-violet-200: var(--gf-vio-line);
+  --color-violet-700: var(--gf-vio-fg);
+  --color-violet-900: var(--gf-vio-fg);
+}
+
+:root {
+  color-scheme: light;
+  --gf-canvas: #f4f6f8;
+  --gf-surface: #ffffff;
+  --gf-line: #d6dbe2;
+  --gf-fg: #18212b;
+  --gf-muted: #5d6775;
+  --gf-accent: #3a5877;
+  --gf-accent-strong: #2e4760;
+  --gf-accent-soft: #e7edf4;
+  --gf-on-accent: #ffffff;
+
+  --gf-slate-50: #f4f6f8;
+  --gf-slate-100: #eaedf1;
+  --gf-slate-200: #d6dbe2;
+  --gf-slate-300: #c3cad3;
+  --gf-slate-400: #8a94a2;
+  --gf-slate-500: #5d6775;
+  --gf-slate-600: #4a5461;
+  --gf-slate-700: #323b47;
+  --gf-slate-800: #232b35;
+  --gf-slate-900: #18212b;
+
+  --gf-ok-bg: #e8f5ee; --gf-ok-line: #b9e0cb; --gf-ok-fg: #1f7a51;
+  --gf-err: #c9453f; --gf-err-bg: #fbecec; --gf-err-line: #f1c4c2; --gf-err-fg: #a8322d;
+  --gf-warn-bg: #fdf3e4; --gf-warn-line: #f4d7a8; --gf-warn-fg: #8a5a12;
+  --gf-info-bg: #e9f0f8; --gf-info-line: #c4d5e9; --gf-info-fg: #2e4f73;
+  --gf-vio-bg: #efedf8; --gf-vio-line: #d3cdee; --gf-vio-fg: #4f4590;
+}
+
+.dark {
+  color-scheme: dark;
+  --gf-canvas: #111316;
+  --gf-surface: #1b1f25;
+  --gf-line: #353c47;
+  --gf-fg: #f2f2f4;
+  --gf-muted: #9aa3af;
+  --gf-accent: #a9c3df;
+  --gf-accent-strong: #c3d6ea;
+  --gf-accent-soft: rgba(169, 195, 223, 0.12);
+  --gf-on-accent: #111316;
+
+  /* thang slate đảo chiều: số nhỏ = nền tối, số lớn = chữ sáng */
+  --gf-slate-50: #161a1f;
+  --gf-slate-100: #22272e;
+  --gf-slate-200: #353c47;
+  --gf-slate-300: #454d59;
+  --gf-slate-400: #7d8693;
+  --gf-slate-500: #9aa3af;
+  --gf-slate-600: #b3bbc5;
+  --gf-slate-700: #ccd2da;
+  --gf-slate-800: #e2e6eb;
+  --gf-slate-900: #f2f2f4;
+
+  --gf-ok-bg: rgba(46, 158, 107, 0.14); --gf-ok-line: rgba(46, 158, 107, 0.35); --gf-ok-fg: #7fd3aa;
+  --gf-err: #d9534f; --gf-err-bg: rgba(217, 83, 79, 0.14); --gf-err-line: rgba(217, 83, 79, 0.38); --gf-err-fg: #f29b98;
+  --gf-warn-bg: rgba(242, 162, 58, 0.13); --gf-warn-line: rgba(242, 162, 58, 0.35); --gf-warn-fg: #f5c27e;
+  --gf-info-bg: rgba(169, 195, 223, 0.12); --gf-info-line: rgba(169, 195, 223, 0.3); --gf-info-fg: #b9d0e8;
+  --gf-vio-bg: rgba(160, 148, 230, 0.13); --gf-vio-line: rgba(160, 148, 230, 0.35); --gf-vio-fg: #c4bbf2;
+}
+
+html, body { background: var(--gf-canvas); }
 body {
-  background-color: #f8fafc;
-  color: #1e293b;
-  font-family: Inter, system-ui, "Segoe UI", sans-serif;
+  color: var(--gf-fg);
+  font-family: "Montserrat", sans-serif;
+  font-weight: 400;
   -webkit-font-smoothing: antialiased;
+}
+h1, h2 { font-weight: 700; }
+h3, th, button, label > span:first-child { font-weight: 600; }
+
+/* Lenis (cuộn mượt ở trang chủ) */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+/* trang nào tự quản chuyển động (đặt <html data-motion>, vd. trang chủ) thì không bị tắt sạch ở đây */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion]) *, html:not([data-motion]) *::before, html:not([data-motion]) *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
