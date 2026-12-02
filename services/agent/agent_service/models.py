@@ -89,3 +89,32 @@ class AgentBatchItem(Base):
     summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# ---------- K12/P4: THƯ GIẢI TRÌNH có luồng duyệt (H04 §4, docs/07 §9.3). Không khoá ngoại sang service khác.
+class ExplanationLetter(Base):
+    """Một bản thư giải trình của hồ sơ. Tạo ở `runs.investigate` CÙNG giao dịch lưu lượt chạy (DRAFT); chủ hồ sơ/admin sửa,
+    duyệt, từ chối qua API (agent KHÔNG có tool nào chạm bảng này). `facts` = mọi số tiền/ngày/mã dùng để KIỂM bản LLM và bản
+    sửa (letters.check_content). KHÔNG BAO GIỜ chứa mã xác minh rõ (DB payment chỉ có hash) — chỉ có câu giữ chỗ."""
+    __tablename__ = "explanation_letters"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    case_id: Mapped[str] = mapped_column(String(36), index=True)
+    case_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="DRAFT")       # DRAFT | APPROVED | REJECTED
+    loai: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    title: Mapped[str] = mapped_column(Text, default="")
+    content: Mapped[str] = mapped_column(Text)                             # văn bản cuối (mẫu | LLM | nhân viên sửa)
+    template_content: Mapped[str] = mapped_column(Text)                    # bản mẫu điền bằng code
+    facts: Mapped[dict] = mapped_column(JSON)
+    evidence: Mapped[list] = mapped_column(JSON)                           # chip căn cứ [{gia_tri, nguon}]
+    source: Mapped[str] = mapped_column(String(10), default="template")    # template | llm | edited
+    source_note: Mapped[str | None] = mapped_column(Text, nullable=True)   # vì sao không dùng bản LLM (nếu có)
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)

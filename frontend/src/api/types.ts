@@ -129,7 +129,7 @@ export interface PortalCaseDetail {
   da_thanh_toan_xac_minh: number | null; con_phai_tra: number | null
   lich_su_thanh_toan: { so_tien: number; ma_giao_dich: string | null; xac_minh_luc: string }[]
   yeu_cau: { so_tien: number; trang_thai: string; han: string | null; ma_goi_y: string | null }
-  thu_giai_trinh: { noi_dung: string; duyet_luc?: string | null } | null
+  thu_giai_trinh: { noi_dung: string; duyet_luc?: string | null; tieu_de?: string; cho_ma_xac_minh?: string | null } | null
   ghi_chu: string
 }
 
@@ -150,3 +150,15 @@ export interface AgentBatch {
   items?: BatchItem[]; canh_bao?: string; bo_lai?: number
 }
 export interface AgentBatchIn { case_ids?: string[]; chon?: "cua_toi_moi"; mode: "rules" | "llm"; max_calls?: number }
+
+// ---- K12/P4 — thư giải trình có luồng duyệt (agent-service /cases/{ref}/letters, /letters/{id}). `facts` = số tiền/ngày/mã
+// máy chủ dùng để KIỂM bản LLM và bản sửa (lệch ⇒ 422); `evidence` = chip căn cứ (giá trị → nguồn trong dữ liệu tool).
+export type LetterStatus = "DRAFT" | "APPROVED" | "REJECTED"
+export interface ExplanationLetter {
+  id: string; run_id: string | null; case_id: string; case_code: string | null; owner_id: string | null
+  status: LetterStatus; loai: string | null; title: string; content: string; template_content: string
+  facts: { so_tien: string[]; ngay: string[]; ma: string[]; ten: string[]; duong_dan: string; cho_ma_xac_minh: string }
+  evidence: { gia_tri: string; nguon: string }[]; source: "template" | "llm" | "edited"; source_note: string | null
+  created_by: string; created_at: string; updated_by: string | null; updated_at: string | null
+  decided_by: string | null; decided_at: string | null; decision_note: string | null
+}

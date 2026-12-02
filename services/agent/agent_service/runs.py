@@ -23,7 +23,8 @@ from agent_service.agent.packages.dieu_tra import build_package
 from agent_service.agent.packages.dieu_tra.llm_mode import run_llm
 from agent_service.agent.packages.dieu_tra.intake import run_intake
 from agent_service.agent.packages.dieu_tra.rules_mode import run_rules
-from agent_service.agent.packages.dieu_tra.thu_giai_trinh import chua_san_sang
+from agent_service.agent.packages.dieu_tra.thu_giai_trinh import GHI_CHU_CHUNG, chua_san_sang
+from agent_service import letters
 from agent_service.config import settings
 from agent_service.models import PRODUCER, AgentRun, Outbox, ToolTrace, utcnow
 
@@ -58,14 +59,16 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
 
 
 def investigate(db: Session, user: Principal, case_ref: str, question: str | None = None, mode: str | None = None,
-                llm=None, intake_llm=None, wrap_llm=None) -> dict:
+                llm=None, intake_llm=None, wrap_llm=None, letter_llm=None) -> dict:
     """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
     `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway.
     P3 (đặc tả bản nộp): bước INTAKE cô lập chạy TRƯỚC Agent — đọc văn bản thô của khách bằng MỘT lượt LLM KHÔNG tool (chế
     độ llm) hoặc quy tắc (chế độ rules); Agent chỉ nhận JSON. Route/eval (llm=None): intake dùng Gemini thật như Agent. Test
     truyền `llm` kịch bản mà không truyền `intake_llm` ⇒ intake dùng quy tắc (không ăn mất lượt kịch bản của Agent).
     `wrap_llm(adapter) -> adapter` (K11, điều tra hàng loạt): bọc bộ chuyển để đếm/chặn theo trần lượt của lô — bọc CẢ lượt
-    intake lẫn Agent (cùng một bộ đếm); mọi thứ khác (quyền, guard, chốt số, audit, vết tool) giữ y nguyên route thường."""
+    intake lẫn Agent (cùng một bộ đếm); mọi thứ khác (quyền, guard, chốt số, audit, vết tool) giữ y nguyên route thường.
+    P4 (K12): thư sẵn sàng ⇒ DRAFT trong `explanation_letters` (letters.py), CÙNG giao dịch; chế độ llm thêm MỘT lượt diễn đạt
+    (route/eval: cùng bộ chuyển Gemini của Agent; test: `letter_llm`)."""
     case = api.case().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
@@ -77,6 +80,7 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
     ctx = RunContext(db=db, user=user, run_id=run.id, case=case, mode=mode)
     package = build_package(settings.agent_max_steps)
     status, result = "done", None
+    agent_adapter = None
     try:
         intake_adapter = None
         if mode == "llm":
@@ -88,7 +92,8 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
             result = run_rules(ctx, ToolRegistry(package.tools))
         else:
             adapter = llm or GeminiAdapter(db, run.id)
-            result, stopped = run_llm(ctx, package, wrap_llm(adapter) if wrap_llm else adapter, question)
+            agent_adapter = wrap_llm(adapter) if wrap_llm else adapter
+            result, stopped = run_llm(ctx, package, agent_adapter, question)
             if stopped == "error":
                 status = "failed"
     except Exception as exc:  # noqa: BLE001 — một lượt chạy hỏng không được làm vỡ route
@@ -101,6 +106,24 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
                   "proposal_id": ctx.proposal_ids[-1] if ctx.proposal_ids else None,
                   "answer": "Lượt chạy agent bị lỗi; chưa đủ bằng chứng để kết luận.",
                   "thu_giai_trinh": chua_san_sang("Lượt chạy lỗi nên chưa soạn thư giải trình.")}
+    # P4: thư `san_sang` ⇒ (llm) MỘT lượt diễn đạt qua CÙNG bộ chuyển của lượt chạy (lô K11 đếm vào trần) + kiểm số bằng code
+    # ⇒ DRAFT ghi CÙNG giao dịch với lượt chạy. Test truyền `llm` kịch bản mà không truyền `letter_llm` ⇒ bản mẫu (như intake).
+    letter_adapter = None
+    if mode == "llm":
+        if letter_llm is not None:
+            letter_adapter = wrap_llm(letter_llm) if wrap_llm else letter_llm
+        elif llm is None:
+            letter_adapter = agent_adapter
+    letter = None
+    thu = (result or {}).get("thu_giai_trinh") or {}
+    if thu.get("san_sang"):
+        prepared = letters.prepare(ctx.traces, thu, mode, letter_adapter, settings.xac_minh_url)
+        letter = letters.create_draft(db, run=run, user=user, thu=thu, prepared=prepared)
+        thu = {**thu, "noi_dung": letter.content, "letter_id": letter.id, "trang_thai": letter.status,
+               "nguon": letter.source, "ly_do_dung_ban_mau": letter.source_note}
+        if letter.source == "llm":
+            thu["ghi_chu"] = [letters.GHI_CHU_LLM] + [g for g in thu.get("ghi_chu") or [] if g != GHI_CHU_CHUNG]
+        result = {**result, "thu_giai_trinh": thu}
     for t in ctx.traces:
         db.add(ToolTrace(run_id=run.id, step=t["step"], tool=t["tool"], args=t["args"], ok=t["ok"], error=t["error"],
                          output=_cut(t["output"]), ms=t["ms"]))

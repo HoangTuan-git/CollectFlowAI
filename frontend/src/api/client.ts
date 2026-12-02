@@ -187,3 +187,30 @@ export const batchesApi = {
 export const BATCH_MAX_ITEMS = 50
 export const BATCH_CALLS_PER_CASE = 7
 export const BATCH_MAX_CALLS = 350
+
+// ---- K12/P4 — thư giải trình có luồng duyệt (agent-service, qua api-gateway). Chủ hồ sơ hoặc admin sửa / duyệt / từ chối.
+// Thư lưu trên máy chủ KHÔNG BAO GIỜ chứa mã xác minh rõ (DB chỉ có hash): chỉ có câu giữ chỗ dưới đây; mã chỉ được ghép ở
+// trình duyệt (khung "mã chỉ hiện một lần" của nhân viên, cổng tầng 2 sau khi khách nhập mã).
+export const lettersApi = {
+  list: (caseRef: string) => api.get<import("./types").ExplanationLetter[]>(`/cases/${caseRef}/letters`),
+  edit: (id: string, content: string) => api.patch<import("./types").ExplanationLetter>(`/letters/${id}`, { content }),
+  approve: (id: string, note?: string) => api.post<import("./types").ExplanationLetter>(`/letters/${id}/approve`, { note: note || null }),
+  reject: (id: string, note: string) => api.post<import("./types").ExplanationLetter>(`/letters/${id}/reject`, { note }),
+}
+/** Khớp `MA_XAC_MINH_CHO` của agent-service (thu_giai_trinh.py). */
+export const MA_XAC_MINH_CHO = "mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách"
+
+/** Ghép mã xác minh (đang có trong bộ nhớ trang) vào câu giữ chỗ của thư. Không tìm thấy câu giữ chỗ ⇒ thêm một dòng cuối thư. */
+export function fillVerifyCode(content: string, code: string, placeholder: string = MA_XAC_MINH_CHO): string {
+  const c = code.trim()
+  if (!c) return content
+  const repl = `mã xác minh của yêu cầu thanh toán gửi Quý khách là ${c}`
+  return content.includes(placeholder) ? content.split(placeholder).join(repl) : `${content}\n\nMã xác minh của yêu cầu thanh toán: ${c}`
+}
+
+/** Lấy thư ĐÃ DUYỆT mới nhất của hồ sơ (null nếu chưa có). */
+export async function latestApprovedLetter(caseRef: string): Promise<import("./types").ExplanationLetter | null> {
+  const rows = await lettersApi.list(caseRef)
+  const ok = rows.filter((x) => x.status === "APPROVED").sort((a, b) => (b.decided_at ?? "").localeCompare(a.decided_at ?? ""))
+  return ok[0] ?? null
+}
