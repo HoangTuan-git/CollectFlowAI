@@ -66,7 +66,8 @@
 	}
 
 	# ---- M5: agent-service (điều tra, lượt chạy) + audit-report-service (nhật ký kiểm toán) ----
-	@agent path_regexp ^/api/(cases/[^/]+/investigate|agent-runs/.*)$
+	# K11: + /api/agent-batches[/...] (điều tra hàng loạt, chạy nền — request trả 202 ngay)
+	@agent path_regexp ^/api/(cases/[^/]+/investigate|agent-runs/.*|agent-batches(/.*)?)$
 	handle @agent {
 		reverse_proxy agent:8000 {
 			transport http {

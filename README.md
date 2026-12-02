@@ -73,6 +73,21 @@ docker compose exec agent python scripts/run_eval.py --mode llm --bo vanban --to
 ```
 `--tach-ca` đặt lại dữ liệu demo trước mỗi ca — chỉ chạy khi các service bật `DEMO_RESET_ENABLED=on` (cụm test).
 
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) — không cần secrets, **0 lượt Gemini** (không bao giờ đặt `GEMINI_API_KEY` trong CI):
+
+| Job | Khi nào chạy | Làm gì |
+| :-- | :-- | :-- |
+| `unit` | mọi push lên `tuan`/`main`, PR vào `main`, chạy tay | `bash scripts/ci_unit.sh`: test thư viện chung + từng service (Python 3.12) |
+| `frontend` | như trên | `npm ci && npm run build` (tsc + vite, Node 22) |
+| `cluster` | **chỉ** PR vào `main` hoặc chạy tay (Actions → CI → Run workflow), sau khi `unit` đạt | `bash tests_cluster/run.sh` (cụm test + pytest cụm) rồi eval `--mode rules` qua api-gateway |
+
+Đọc kết quả: job đỏ ⇒ mở log; trong `unit`, bộ hỏng được in đầy đủ (nhóm "HỎNG …") và dòng "Tổng hợp" cuối liệt kê từng
+service. Trong `cluster`, **cổng chặn** là eval bộ `demo` (phải 18/18); `tudo`/`vanban` (và `gialap` nếu có) chỉ in số —
+chế độ Quy tắc thấp hơn Agent là kỳ vọng nên bước đó "đạt" kể cả khi accuracy < 1. Kết quả eval (và log cụm khi hỏng) nằm
+ở artifact `cluster-eval-<run_id>`. Chạy job `unit` y hệt trên máy: `PY=.venv/Scripts/python bash scripts/ci_unit.sh`.
+
 ## Demo online
 
 Xem [docs/DEPLOY.md](docs/DEPLOY.md): Caddy (HTTPS tự động) + reset dữ liệu định kỳ + trần lượt Gemini/ngày.

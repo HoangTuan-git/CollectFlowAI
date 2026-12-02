@@ -28,6 +28,9 @@ def main() -> int:
         print("DỪNG: thiếu MONOLITH_DATABASE_URL.", file=sys.stderr)
         return 2
     with create_engine(src_url).connect() as c:
+        if c.dialect.name == "postgresql" and c.execute(text("SELECT to_regclass('policy_documents')")).scalar() is None:
+            print("document: monolith không có bảng policy_documents — bỏ qua.")   # cụm dựng trắng (vd CI)
+            return 0
         pdocs = c.execute(text("SELECT id, code, title FROM policy_documents")).all()
         pvers = c.execute(text("SELECT id, document_id, version, effective_from, effective_to, status, content "
                                "FROM policy_versions")).all()

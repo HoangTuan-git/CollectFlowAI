@@ -1,0 +1,155 @@
+# CI CollectFlow AI — 0 lượt Gemini, KHÔNG cần secrets.
+#   unit     : test đơn vị thư viện chung + từng service (scripts/ci_unit.sh)          — mọi lần kích hoạt
+#   frontend : npm ci + npm run build (tsc + vite)                                     — mọi lần kích hoạt
+#   cluster  : dựng cụm Docker test `collectflow-ct` (tests_cluster/run.sh) + eval chế độ Quy tắc qua api-gateway
+#              — CHỈ pull_request vào main hoặc chạy tay (workflow_dispatch), sau khi `unit` đạt.
+# ⛔ KHÔNG BAO GIỜ đặt GEMINI_API_KEY (secret hay env) trong CI: cụm test ép llm-gateway khoá rỗng
+#    (infrastructure/docker-compose.ct.yml), eval chỉ chạy --mode rules. Mọi lượt LLM tốn tiền cần chủ dự án duyệt.
+name: CI
+
+on:
+  push:
+    branches: [tuan, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  unit:
+    name: Test đơn vị (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"          # khớp FROM python:3.12-slim của mọi services/*/Dockerfile
+          cache: pip
+          cache-dependency-path: |
+            services/constraints.txt
+            services/*/requirements.txt
+            libs/collectflow_common/pyproject.toml
+
+      - name: Cài thư viện (theo services/constraints.txt)
+        run: |
+          reqs=()
+          for f in services/*/requirements.txt; do reqs+=(-r "$f"); done
+          python -m pip install -c services/constraints.txt "${reqs[@]}"
+          python -m pip install --no-deps ./libs/collectflow_common
+          python -m pip list
+
+      # Pillow KHÔNG cài: test tái lập ảnh biên lai (K6) tự skip (cần Pillow 11.3.0 + phông Arial của Windows).
+      - name: Chạy test từng service
+        run: bash scripts/ci_unit.sh
+        env:
+          PY: python
+
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"              # khớp FROM node:22-alpine của frontend/Dockerfile (vite 8 cần ^20.19 || >=22.12)
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+  cluster:
+    name: Cụm Docker + eval Quy tắc
+    needs: unit
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GEMINI_API_KEY: ""                  # tường minh: không có khoá ⇒ 0 lượt Gemini
+      DC_ARGS: -p collectflow-ct --env-file .env.ct -f docker-compose.yml -f docker-compose.ct.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5   # run.sh gọi `python` để sinh infrastructure/.env.ct ngẫu nhiên (không in ra)
+        with:
+          python-version: "3.12"
+
+      - name: Dựng cụm test + seed + pytest cụm
+        run: bash tests_cluster/run.sh
+
+      - name: Eval Quy tắc — bộ demo (CỔNG CHẶN, phải 18/18)
+        working-directory: infrastructure
+        run: |
+          mkdir -p ../eval_out
+          set -o pipefail
+          docker compose $DC_ARGS exec -T agent python scripts/run_eval.py --mode rules --bo demo --tach-ca \
+            | tee ../eval_out/rules_demo.txt
+
+      # tudo/vanban: chế độ Quy tắc kỳ vọng ~4/10 và ~4/8 (mốc so với Agent, docs/05 §4) ⇒ run_eval thoát 1 là BÌNH THƯỜNG.
+      # Chỉ chạy để in số; không chặn.
+      - name: Eval Quy tắc — bộ tudo (chỉ in số)
+        if: success() || failure()
+        continue-on-error: true
+        working-directory: infrastructure
+        run: |
+          set -o pipefail
+          docker compose $DC_ARGS exec -T agent python scripts/run_eval.py --mode rules --bo tudo --tach-ca \
+            | tee ../eval_out/rules_tudo.txt
+
+      - name: Eval Quy tắc — bộ vanban (chỉ in số)
+        if: success() || failure()
+        continue-on-error: true
+        working-directory: infrastructure
+        run: |
+          set -o pipefail
+          docker compose $DC_ARGS exec -T agent python scripts/run_eval.py --mode rules --bo vanban --tach-ca \
+            | tee ../eval_out/rules_vanban.txt
+
+      # Bộ giả lập (K9) — TUỲ CHỌN: chỉ chạy khi repo đã có eval_cases_gialap.json VÀ run_eval.py nhận --bo gialap.
+      - name: Eval Quy tắc — bộ gialap (tuỳ chọn, chỉ in số)
+        if: success() || failure()
+        continue-on-error: true
+        working-directory: infrastructure
+        run: |
+          f=../services/agent/agent_service/agent/packages/dieu_tra/eval_cases_gialap.json
+          if [ ! -f "$f" ] || ! grep -q '"gialap"' ../services/agent/scripts/run_eval.py; then
+            echo "Chưa có bộ gialap — bỏ qua."; exit 0
+          fi
+          set -o pipefail
+          docker compose $DC_ARGS exec -T agent python scripts/run_eval.py --mode rules --bo gialap --tach-ca \
+            | tee ../eval_out/rules_gialap.txt
+
+      - name: Gom log cụm khi hỏng
+        if: failure()
+        working-directory: infrastructure
+        run: |
+          mkdir -p ../eval_out
+          docker compose $DC_ARGS ps -a > ../eval_out/compose_ps.txt 2>&1 || true
+          docker compose $DC_ARGS logs --no-color --timestamps > ../eval_out/compose_logs.txt 2>&1 || true
+
+      - name: Tải kết quả eval / log cụm
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cluster-eval-${{ github.run_id }}
+          path: eval_out/
+          if-no-files-found: ignore
+          retention-days: 14
+      # Không bước dọn cụm: runner GitHub dùng một lần rồi huỷ (và AGENTS.md cấm `down -v` — đừng chép sang máy dev).

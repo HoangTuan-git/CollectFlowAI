@@ -46,6 +46,15 @@ class Tool:
     kind: Literal["read", "write"]   # write = tạo/gửi đề xuất (KHÔNG BAO GIỜ đổi tiền); handler gọi thẳng services
     handler: Callable[[dict, RunContext], dict]
     max_per_turn: int | None = None   # write: trần số lần gọi thành công trong MỘT lượt chạy
+    # K10: được chạy ĐỒNG THỜI với tool đọc khác trong cùng một bước? None ⇒ mặc định theo `kind == "read"` và không có
+    # `max_per_turn`. Tool đọc mà dùng `ctx.db` (Session không an toàn đa luồng) hoặc sửa ctx (ngoài doc_hits) ⇒ đặt False.
+    parallel_safe: bool | None = None
+
+    @property
+    def can_parallel(self) -> bool:
+        if self.parallel_safe is not None:
+            return self.parallel_safe and self.kind == "read"
+        return self.kind == "read" and self.max_per_turn is None
 
 
 @dataclass

@@ -40,6 +40,9 @@ def main() -> int:
         return 2
     n = embedded = 0
     with create_engine(src_url).connect() as c, SessionLocal() as db:
+        if c.dialect.name == "postgresql" and c.execute(text("SELECT to_regclass('chunks')")).scalar() is None:
+            print("kg-rag: monolith không có bảng chunks — bỏ qua.")   # cụm dựng trắng (vd CI)
+            return 0
         have = set(db.scalars(select(Chunk.id)))
         for r in c.execute(text("SELECT * FROM chunks")).mappings():
             if r["id"] in have or r["source_type"] not in SOURCE_LABEL:

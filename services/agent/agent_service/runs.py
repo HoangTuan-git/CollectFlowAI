@@ -58,12 +58,14 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
 
 
 def investigate(db: Session, user: Principal, case_ref: str, question: str | None = None, mode: str | None = None,
-                llm=None, intake_llm=None) -> dict:
+                llm=None, intake_llm=None, wrap_llm=None) -> dict:
     """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
     `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway.
     P3 (đặc tả bản nộp): bước INTAKE cô lập chạy TRƯỚC Agent — đọc văn bản thô của khách bằng MỘT lượt LLM KHÔNG tool (chế
     độ llm) hoặc quy tắc (chế độ rules); Agent chỉ nhận JSON. Route/eval (llm=None): intake dùng Gemini thật như Agent. Test
-    truyền `llm` kịch bản mà không truyền `intake_llm` ⇒ intake dùng quy tắc (không ăn mất lượt kịch bản của Agent)."""
+    truyền `llm` kịch bản mà không truyền `intake_llm` ⇒ intake dùng quy tắc (không ăn mất lượt kịch bản của Agent).
+    `wrap_llm(adapter) -> adapter` (K11, điều tra hàng loạt): bọc bộ chuyển để đếm/chặn theo trần lượt của lô — bọc CẢ lượt
+    intake lẫn Agent (cùng một bộ đếm); mọi thứ khác (quyền, guard, chốt số, audit, vết tool) giữ y nguyên route thường."""
     case = api.case().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
@@ -79,11 +81,14 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
         intake_adapter = None
         if mode == "llm":
             intake_adapter = intake_llm if intake_llm is not None else (None if llm is not None else GeminiAdapter(db, run.id))
+            if intake_adapter is not None and wrap_llm:
+                intake_adapter = wrap_llm(intake_adapter)   # lượt intake cũng tính vào trần của lô (K11)
         run_intake(ctx, intake_adapter)
         if mode == "rules":
             result = run_rules(ctx, ToolRegistry(package.tools))
         else:
-            result, stopped = run_llm(ctx, package, llm or GeminiAdapter(db, run.id), question)
+            adapter = llm or GeminiAdapter(db, run.id)
+            result, stopped = run_llm(ctx, package, wrap_llm(adapter) if wrap_llm else adapter, question)
             if stopped == "error":
                 status = "failed"
     except Exception as exc:  # noqa: BLE001 — một lượt chạy hỏng không được làm vỡ route

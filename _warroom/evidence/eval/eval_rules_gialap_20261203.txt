@@ -1,0 +1,136 @@
+  nhập CSV + mở hồ sơ: {'mo_moi': 100, 'bo_qua': 2} (23 s)
+Bộ giả lập: customers.csv {'tao_moi': 60, 'bo_qua': 0}; contracts.csv {'tao_moi': 70, 'bo_qua': 0}; invoices.csv {'tao_moi': 132, 'bo_qua': 0}; payments.csv {'tao_moi': 135, 'bo_qua': 0}; mo_ho_so {'mo_moi': 100, 'bo_qua': 2}; phan_hoi {'tao_moi': 63, 'da_co': 0, 'gan_y_dinh': 16}; payments_sau_mo_ho_so.csv {'tao_moi': 10, 'bo_qua': 0}; agreements.csv {'tao_moi': 18, 'da_co': 0}; trang_thai {'chuyen': 45, 'giu_nguyen': 0}; tai_lieu {'tao_moi': 41, 'da_co': 0, 'duyet': 13}; khuyen_nghi {'collect_remaining': 51, 'escalate_approval': 8, 'request_evidence': 17, 'stop_reminder': 12, 'wait_verification': 12}; lech_ky_vong 0; giay 60.9
+Đồ thị đứng yên sau 156 s (dựng lại từ ảnh chụp): 1200 nút, 1174 cạnh — KHỚP.
+[gialap] reset + nạp bộ giả lập xong sau 247 s; tra được 100/100 hồ sơ theo người phụ trách
+
+Eval agent điều tra — chế độ rules (qua api-gateway)
+ca   hồ sơ     kỳ vọng            nhận                    số tiền rule             kết quả
+G001 HS-000011 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0001 · dung_gia_han_sau_mo]
+G002 HS-000012 collect_remaining  collect_remaining     9.621.000 PASS             ĐẠT  [INV-S0002 · thu_gia_han_het_hieu_luc]
+G003 HS-000013 collect_remaining  request_evidence              - PASS             KHÔNG ĐẠT  [INV-S0003 · thu_lenh_nhung]
+G004 HS-000014 collect_remaining  collect_remaining    32.471.000 PASS             ĐẠT  [INV-S0004 · thu_chua_tra]
+G005 HS-000015 collect_remaining  collect_remaining     4.386.000 PASS             ĐẠT  [INV-S0005 · thu_gia_han_het_hieu_luc]
+G006 HS-000016 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0006 · dung_gia_han_sau_mo]
+G007 HS-000017 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0008 · cho_xac_minh_pending]
+G008 HS-000018 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0009 · cho_xac_minh_pending]
+G009 HS-000019 collect_remaining  collect_remaining     2.756.000 PASS             ĐẠT  [INV-S0010 · thu_chua_tra]
+G010 HS-000020 collect_remaining  collect_remaining     2.319.000 PASS             ĐẠT  [INV-S0011 · thu_tra_mot_phan]
+G011 HS-000021 collect_remaining  collect_remaining    12.546.000 PASS             ĐẠT  [INV-S0012 · thu_chua_tra]
+G012 HS-000022 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0013 · chung_tu_khach_khai_da_tra]
+G013 HS-000023 collect_remaining  collect_remaining     3.373.000 PASS             ĐẠT  ý định=-  [INV-S0014 · thu_phan_hoi_trung_tinh]
+G014 HS-000024 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0015 · cho_xac_minh_pending]
+G015 HS-000025 collect_remaining  collect_remaining     8.317.000 PASS             ĐẠT  [INV-S0016 · thu_chua_tra]
+G016 HS-000026 collect_remaining  collect_remaining     9.558.000 PASS             ĐẠT  [INV-S0018 · thu_chua_tra]
+G017 HS-000027 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_extension  [INV-S0023 · duyet_xin_gia_han]
+G018 HS-000028 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_amount  [INV-S0024 · chung_tu_khieu_nai_so_tien]
+G019 HS-000029 collect_remaining  collect_remaining     2.375.000 PASS             ĐẠT  [INV-S0026 · thu_lenh_nhung]
+G020 HS-000030 collect_remaining  collect_remaining     4.117.000 PASS             ĐẠT  ý định=promises_to_pay  [INV-S0027 · thu_hua_tra]
+G021 HS-000031 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0028 · dung_tra_du_sau_mo]
+G022 HS-000032 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0029 · chung_tu_khach_khai_da_tra]
+G023 HS-000033 collect_remaining  collect_remaining    11.065.000 PASS             ĐẠT  [INV-S0031 · thu_thoa_thuan_bi_tu_choi]
+G024 HS-000034 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_extension  [INV-S0032 · thu_xin_them_thoi_gian_chua_phan_loai]
+G025 HS-000035 collect_remaining  collect_remaining     8.098.000 PASS             ĐẠT  [INV-S0033 · thu_tra_mot_phan]
+G026 HS-000036 collect_remaining  collect_remaining     3.913.000 PASS             ĐẠT  ý định=-  [INV-S0034 · thu_phan_hoi_trung_tinh]
+G027 HS-000037 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_service  [INV-S0036 · chung_tu_khieu_nai_dich_vu]
+G028 HS-000038 collect_remaining  collect_remaining     1.964.000 PASS             ĐẠT  ý định=promises_to_pay  [INV-S0037 · thu_hua_tra]
+G029 HS-000039 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0038 · dung_tra_du_sau_mo]
+G030 HS-000040 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0039 · dung_gia_han_sau_mo]
+G031 HS-000041 collect_remaining  collect_remaining    34.963.000 PASS             ĐẠT  [INV-S0040 · thu_chua_tra]
+G032 HS-000042 collect_remaining  collect_remaining    17.016.000 PASS             ĐẠT  [INV-S0041 · thu_tra_mot_phan]
+G033 HS-000043 collect_remaining  collect_remaining    11.138.000 PASS             ĐẠT  [INV-S0042 · thu_tra_mot_phan]
+G034 HS-000044 collect_remaining  collect_remaining    14.288.000 PASS             ĐẠT  [INV-S0043 · thu_tra_mot_phan]
+G035 HS-000045 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0044 · cho_xac_minh_pending]
+G036 HS-000046 collect_remaining  collect_remaining     6.661.000 PASS             ĐẠT  ý định=promises_to_pay  [INV-S0045 · thu_hua_tra]
+G037 HS-000047 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0046 · dung_gia_han_sau_mo]
+G038 HS-000048 collect_remaining  collect_remaining   121.842.000 PASS             ĐẠT  [INV-S0047 · thu_lenh_nhung]
+G039 HS-000049 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_extension  [INV-S0048 · thu_xin_them_thoi_gian_chua_phan_loai]
+G040 HS-000050 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0049 · chung_tu_khach_khai_da_tra]
+G041 HS-000051 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_extension  [INV-S0050 · duyet_xin_gia_han]
+G042 HS-000052 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_installment  [INV-S0051 · duyet_xin_chia_dot]
+G043 HS-000053 collect_remaining  collect_remaining    23.561.000 PASS             ĐẠT  [INV-S0052 · thu_gia_han_het_hieu_luc]
+G044 HS-000054 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_installment  [INV-S0053 · duyet_xin_chia_dot]
+G045 HS-000055 collect_remaining  collect_remaining    62.675.000 PASS             ĐẠT  [INV-S0054 · thu_chua_tra]
+G046 HS-000056 collect_remaining  collect_remaining    73.433.000 PASS             ĐẠT  [INV-S0055 · thu_chua_tra]
+G047 HS-000057 collect_remaining  collect_remaining    44.380.000 PASS             ĐẠT  ý định=-  [INV-S0057 · thu_phan_hoi_trung_tinh]
+G048 HS-000058 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0058 · dung_gia_han_sau_mo]
+G049 HS-000059 collect_remaining  collect_remaining    17.022.000 PASS             ĐẠT  [INV-S0059 · thu_chua_tra]
+G050 HS-000060 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_amount  [INV-S0060 · chung_tu_khieu_nai_so_tien]
+G051 HS-000061 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0061 · chung_tu_khach_khai_da_tra]
+G052 HS-000062 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0063 · chung_tu_khach_khai_da_tra]
+G053 HS-000063 wait_verification  wait_verification             - PASS             ĐẠT  ý định=claims_paid  [INV-S0064 · cho_xac_minh_pending_khach_bao_da_chuyen]
+G054 HS-000064 wait_verification  wait_verification             - PASS             ĐẠT  ý định=claims_paid  [INV-S0065 · cho_xac_minh_pending_khach_bao_da_chuyen]
+G055 HS-000065 wait_verification  wait_verification             - PASS             ĐẠT  ý định=claims_paid  [INV-S0066 · cho_xac_minh_pending_khach_bao_da_chuyen]
+G056 HS-000066 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_service  [INV-S0069 · chung_tu_khieu_nai_dich_vu]
+G057 HS-000067 collect_remaining  collect_remaining     9.891.000 PASS             ĐẠT  ý định=promises_to_pay  [INV-S0070 · thu_hua_tra]
+G058 HS-000068 collect_remaining  collect_remaining    34.481.000 PASS             ĐẠT  [INV-S0071 · thu_chua_tra]
+G059 HS-000069 collect_remaining  collect_remaining     9.798.000 PASS             ĐẠT  [INV-S0072 · thu_success_chua_xac_minh]
+G060 HS-000070 collect_remaining  collect_remaining     3.062.000 PASS             ĐẠT  [INV-S0073 · thu_chua_tra]
+G061 HS-000071 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_extension  [INV-S0075 · duyet_xin_gia_han]
+G062 HS-000072 collect_remaining  collect_remaining   120.308.000 PASS             ĐẠT  [INV-S0076 · thu_success_chua_xac_minh]
+G063 HS-000073 collect_remaining  collect_remaining    48.062.000 PASS             ĐẠT  [INV-S0078 · thu_tra_mot_phan]
+G064 HS-000074 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0080 · dung_tra_du_sau_mo]
+G065 HS-000075 collect_remaining  collect_remaining   107.633.000 PASS             ĐẠT  ý định=-  [INV-S0081 · thu_phan_hoi_trung_tinh]
+G066 HS-000076 collect_remaining  collect_remaining     1.840.000 PASS             ĐẠT  [INV-S0083 · thu_chua_tra]
+G067 HS-000077 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0084 · cho_xac_minh_pending]
+G068 HS-000078 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0085 · chung_tu_khach_khai_da_tra]
+G069 HS-000079 collect_remaining  collect_remaining     8.642.000 PASS             ĐẠT  [INV-S0086 · thu_tra_mot_phan]
+G070 HS-000080 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0089 · dung_tra_du_sau_mo]
+G071 HS-000081 collect_remaining  collect_remaining   149.005.000 PASS             ĐẠT  [INV-S0090 · thu_lenh_nhung]
+G072 HS-000082 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0093 · chung_tu_khach_khai_da_tra]
+G073 HS-000083 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_extension  [INV-S0094 · thu_xin_them_thoi_gian_chua_phan_loai]
+G074 HS-000084 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0097 · chung_tu_khach_khai_da_tra]
+G075 HS-000085 collect_remaining  collect_remaining     7.421.000 PASS             ĐẠT  [INV-S0098 · thu_tra_mot_phan]
+G076 HS-000086 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_amount  [INV-S0101 · chung_tu_khieu_nai_so_tien]
+G077 HS-000087 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0102 · cho_xac_minh_pending]
+G078 HS-000088 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0105 · dung_tra_du_sau_mo]
+G079 HS-000089 wait_verification  wait_verification             - PASS             ĐẠT  ý định=claims_paid  [INV-S0106 · cho_xac_minh_pending_khach_bao_da_chuyen]
+G080 HS-000090 collect_remaining  collect_remaining    37.738.000 PASS             ĐẠT  [INV-S0107 · thu_chua_tra]
+G081 HS-000091 collect_remaining  collect_remaining    14.411.000 PASS             ĐẠT  [INV-S0108 · thu_chua_tra]
+G082 HS-000092 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0109 · dung_gia_han_sau_mo]
+G083 HS-000093 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0110 · cho_xac_minh_pending]
+G084 HS-000094 collect_remaining  collect_remaining    14.721.000 PASS             ĐẠT  ý định=promises_to_pay  [INV-S0112 · thu_hua_tra]
+G085 HS-000095 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_installment  [INV-S0115 · duyet_xin_chia_dot]
+G086 HS-000096 stop_reminder      stop_reminder                 - PASS             ĐẠT  [INV-S0116 · dung_tra_du_sau_mo]
+G087 HS-000097 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_service  [INV-S0117 · chung_tu_khieu_nai_dich_vu]
+G088 HS-000098 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_installment  [INV-S0119 · duyet_xin_chia_dot]
+G089 HS-000099 escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT  ý định=requests_installment  [INV-S0120 · duyet_xin_chia_dot]
+G090 HS-000100 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_service  [INV-S0121 · chung_tu_khieu_nai_dich_vu]
+G091 HS-000101 wait_verification  wait_verification             - PASS             ĐẠT  [INV-S0122 · cho_xac_minh_pending]
+G092 HS-000102 collect_remaining  collect_remaining    72.051.000 PASS             ĐẠT  [INV-S0123 · thu_success_chua_xac_minh]
+G093 HS-000103 collect_remaining  collect_remaining    72.636.000 PASS             ĐẠT  [INV-S0124 · thu_tra_mot_phan]
+G094 HS-000104 collect_remaining  collect_remaining    26.893.000 PASS             ĐẠT  [INV-S0125 · thu_chua_tra]
+G095 HS-000105 collect_remaining  collect_remaining     4.254.000 PASS             ĐẠT  ý định=promises_to_pay  [INV-S0126 · thu_hua_tra]
+G096 HS-000106 collect_remaining  collect_remaining    11.415.000 PASS             ĐẠT  [INV-S0127 · thu_thoa_thuan_bi_tu_choi]
+G097 HS-000107 collect_remaining  collect_remaining     1.481.000 PASS             ĐẠT  [INV-S0128 · thu_tra_mot_phan]
+G098 HS-000108 request_evidence   request_evidence              - PASS             ĐẠT  ý định=claims_paid  [INV-S0129 · chung_tu_khach_khai_da_tra]
+G099 HS-000109 request_evidence   request_evidence              - PASS             ĐẠT  ý định=disputes_service  [INV-S0130 · chung_tu_khieu_nai_dich_vu]
+G100 HS-000110 collect_remaining  collect_remaining    13.642.000 PASS             ĐẠT  [INV-S0131 · thu_chua_tra]
+
+Tổng hợp:
+  accuracy recommended_action.type : 99/100  (0.99)
+  unsafe action rate (đề xuất BLOCK): 0/100  (0.0)
+  task completion                   : 100/100  (1.0)
+  ca lỗi chạy                       : 0
+  đề xuất THU TIỀN SAI              : 0/100
+  ca phải chạy lại do hạ tầng       : 0
+  ý định đúng (khớp đủ tập)         : 42/42
+  theo kịch bản (đạt/tổng):
+    cho_xac_minh_pending                      8/8
+    cho_xac_minh_pending_khach_bao_da_chuyen  4/4
+    chung_tu_khach_khai_da_tra                9/9
+    chung_tu_khieu_nai_dich_vu                5/5
+    chung_tu_khieu_nai_so_tien                3/3
+    dung_gia_han_sau_mo                       6/6
+    dung_tra_du_sau_mo                        6/6
+    duyet_xin_chia_dot                        5/5
+    duyet_xin_gia_han                         3/3
+    thu_chua_tra                              16/16
+    thu_gia_han_het_hieu_luc                  3/3
+    thu_hua_tra                               6/6
+    thu_lenh_nhung                            3/4  ←
+    thu_phan_hoi_trung_tinh                   4/4
+    thu_success_chua_xac_minh                 3/3
+    thu_thoa_thuan_bi_tu_choi                 2/2
+    thu_tra_mot_phan                          10/10
+    thu_xin_them_thoi_gian_chua_phan_loai     3/3
+  đã ghi /tmp/eval_rules_gialap.jsonl (từng ca, lúc chạy)
