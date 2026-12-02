@@ -115,3 +115,21 @@ export interface ReceiptManualIn { amount: number; txn_ref?: string | null; paid
 
 // ---- Thanh toán MoMo MOCK công khai (K1): POST /api/public/pay/{code} — chỉ request ISSUED, số tiền lấy từ request.
 export interface PublicMockPayResult { ma: string | null; trang_thai: string; so_tien: number; da_ghi_so: boolean; thong_diep: string }
+
+// ---- K11 — điều tra HÀNG LOẠT (agent-service /agent-batches): chạy NỀN bằng đúng luồng điều tra thường; chỉ tạo/gửi đề xuất.
+export type BatchStatus = "queued" | "running" | "done" | "cancelled" | "failed"
+export type BatchItemStatus = "queued" | "running" | "done" | "failed" | "skipped" | "rejected" | "cancelled"
+export interface BatchItem {
+  id: string; ord: number; case_ref: string; case_id: string | null; case_code: string | null; status: BatchItemStatus
+  run_id: string | null; error: string | null
+  summary: { action: string | null; amount: number | null; proposal_id: string | null; guardrail: string | null; answer: string } | null
+  started_at: string | null; finished_at: string | null
+}
+export interface AgentBatch {
+  id: string; user_id: string; mode: "rules" | "llm"; status: BatchStatus; total: number
+  done_count: number; failed_count: number; skipped_count: number; finished_count: number
+  max_calls: number | null; calls_used: number; stop_reason: string | null; token_exp: string | null
+  created_at: string; started_at: string | null; finished_at: string | null
+  items?: BatchItem[]; canh_bao?: string; bo_lai?: number
+}
+export interface AgentBatchIn { case_ids?: string[]; chon?: "cua_toi_moi"; mode: "rules" | "llm"; max_calls?: number }

@@ -65,6 +65,39 @@ def get_run(run_id: str, user: Principal = Depends(user_dep), db: Session = Depe
     return runs.get_run(db, user, run_id)
 
 
+# ---------- K11: điều tra HÀNG LOẠT (docs/07 §10) — chạy nền bằng đúng runs.investigate
+class BatchIn(BaseModel):
+    case_ids: list[str] | None = None
+    chon: Literal["cua_toi_moi"] | None = None
+    mode: Literal["llm", "rules"] = "rules"
+    max_calls: int | None = None
+
+
+@router.post("/agent-batches", status_code=202)
+def create_batch(body: BatchIn, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
+    from agent_service import batches
+    return batches.create_batch(db, user, case_ids=body.case_ids, chon=body.chon, mode=body.mode,
+                                max_calls=body.max_calls)
+
+
+@router.get("/agent-batches")
+def list_batches(limit: int = 50, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
+    from agent_service import batches
+    return batches.list_batches(db, user, limit)
+
+
+@router.get("/agent-batches/{batch_id}")
+def get_batch(batch_id: str, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
+    from agent_service import batches
+    return batches.get_batch(db, user, batch_id)
+
+
+@router.post("/agent-batches/{batch_id}/cancel")
+def cancel_batch(batch_id: str, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
+    from agent_service import batches
+    return batches.cancel_batch(db, user, batch_id)
+
+
 # ---------- nội bộ cho eval (chỉ khi DEMO_RESET_ENABLED=on, token dịch vụ scope demo:reset)
 _budget_total: dict = {"max": None}
 

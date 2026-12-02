@@ -27,6 +27,7 @@ const ITEMS: Item[] = [
   { to: "/", label: "Tổng quan", icon: ICON.home },
   { to: "/cases", label: "Hồ sơ công nợ", icon: ICON.cases },
   { to: "/agent", label: "AI Agent Workspace", icon: ICON.agent },
+  { to: "/agent/batches", label: "Điều tra hàng loạt", icon: ICON.agent },
   { to: "/approvals", label: "Phê duyệt", icon: ICON.approve },
   { to: "/payments", label: "Thanh toán thử", icon: ICON.pay },
   { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true },
@@ -55,7 +56,7 @@ export default function AppLayout() {
             : <div className="px-3 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</div>)}
           <NavLink
             to={i.to}
-            end={i.to === "/"}
+            end={i.to === "/" || i.to === "/agent"}
             title={rail ? i.label : undefined}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-xl py-2 text-sm transition ${rail ? "px-[15px]" : "px-3"} ${isActive ? "bg-accent-soft font-semibold text-fg" : "text-muted hover:bg-slate-100 hover:text-fg"}`}

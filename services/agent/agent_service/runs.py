@@ -57,9 +57,11 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
 
 
 def investigate(db: Session, user: Principal, case_ref: str, question: str | None = None, mode: str | None = None,
-                llm=None) -> dict:
+                llm=None, wrap_llm=None) -> dict:
     """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
-    `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway."""
+    `llm`: bộ chuyển LLM tiêm từ ngoài (test dùng LLM giả); None ⇒ Gemini qua llm-gateway.
+    `wrap_llm(adapter) -> adapter` (K11, điều tra hàng loạt): bọc bộ chuyển để đếm/chặn theo trần lượt của lô — mọi thứ
+    khác (quyền, guard, chốt số, audit, vết tool) giữ y nguyên route thường."""
     case = api.case().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
@@ -75,7 +77,8 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
         if mode == "rules":
             result = run_rules(ctx, ToolRegistry(package.tools))
         else:
-            result, stopped = run_llm(ctx, package, llm or GeminiAdapter(db, run.id), question)
+            adapter = llm or GeminiAdapter(db, run.id)
+            result, stopped = run_llm(ctx, package, wrap_llm(adapter) if wrap_llm else adapter, question)
             if stopped == "error":
                 status = "failed"
     except Exception as exc:  # noqa: BLE001 — một lượt chạy hỏng không được làm vỡ route

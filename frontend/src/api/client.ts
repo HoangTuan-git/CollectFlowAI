@@ -169,3 +169,15 @@ export async function mockPayPublic(code: string, ket_qua: "success" | "fail" = 
   }
   return data as import("./types").PublicMockPayResult
 }
+
+// ---- K11 — điều tra HÀNG LOẠT (agent-service, qua api-gateway). Trả 202 ngay; tiến độ đọc lại bằng get().
+export const batchesApi = {
+  create: (body: import("./types").AgentBatchIn) => api.post<import("./types").AgentBatch>("/agent-batches", body, 60_000),
+  list: () => api.get<import("./types").AgentBatch[]>("/agent-batches"),
+  get: (id: string) => api.get<import("./types").AgentBatch>(`/agent-batches/${id}`),
+  cancel: (id: string) => api.post<import("./types").AgentBatch>(`/agent-batches/${id}/cancel`),
+}
+/** Khớp cấu hình agent-service (AGENT_BATCH_*): máy chủ vẫn là nơi kiểm thật. */
+export const BATCH_MAX_ITEMS = 50
+export const BATCH_CALLS_PER_CASE = 7
+export const BATCH_MAX_CALLS = 350

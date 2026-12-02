@@ -14,6 +14,8 @@ import DataSources from "@/pages/admin/DataSources"
 import AuditLog from "@/pages/admin/AuditLog"
 import Settings from "@/pages/admin/Settings"
 import VerifyPayment from "@/pages/public/VerifyPayment"
+import AgentBatches from "@/pages/shared/AgentBatches"
+import AgentBatchDetail from "@/pages/shared/AgentBatches/Detail"
 
 // Trang chủ giới thiệu tách gói riêng (Lenis, CSS trang chủ) để trang nghiệp vụ không phải tải.
 const Landing = lazy(() => import("@/pages/Landing"))
@@ -43,6 +45,9 @@ export default function App() {
         <Route path="cases" element={<CaseList />} />
         <Route path="cases/:id" element={<CaseDetailPage />} />
         <Route path="agent" element={<AgentWorkspace />} />
+        {/* K11 — điều tra hàng loạt: danh sách lô + tiến độ từng lô */}
+        <Route path="agent/batches" element={<AgentBatches />} />
+        <Route path="agent/batches/:id" element={<AgentBatchDetail />} />
         <Route path="approvals" element={<Approvals />} />
         <Route path="payments" element={<Payments />} />
         <Route path="admin/policies" element={<RequireAdmin><Policies /></RequireAdmin>} />
