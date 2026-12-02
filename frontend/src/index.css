@@ -185,21 +185,41 @@ html.lenis, html.lenis body { height: auto; }
 }
 @keyframes tsPop { 0% { transform: scale(0.6) rotate(-40deg); } 100% { transform: none; } }
 
-/* ---------- Thanh cuộn ẩn toàn hệ thống (theme/scrollbars.ts gắn .is-scrolling / html.sb-near) ----------
-   Mặc định trong suốt; hiện mảnh khi đang cuộn, hoặc rê chuột vào vùng cuộn. Chuẩn: scrollbar-color (Chrome/Edge/Firefox);
+/* ---------- Thanh cuộn ẩn toàn hệ thống (theme/scrollbars.ts) ----------
+   TRANG: ẩn hẳn thanh gốc (không chiếm dải bên phải) + thanh NỔI #page-sb đè lên nội dung, hiện khi cuộn / chuột sát mép phải.
+   VÙNG CUỘN CON: thanh mảnh trong suốt, hiện khi .is-scrolling hoặc :hover. Chuẩn scrollbar-color (Chrome/Edge/Firefox);
    ::-webkit-scrollbar cho Safari. */
-:root { --sb-thumb: rgba(24, 33, 43, 0.28); }
-.dark { --sb-thumb: rgba(242, 242, 244, 0.24); }
-* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-html.is-scrolling, html.sb-near,
+:root { --sb-thumb: rgba(24, 33, 43, 0.3); --sb-thumb-hi: rgba(24, 33, 43, 0.5); }
+.dark { --sb-thumb: rgba(242, 242, 244, 0.26); --sb-thumb-hi: rgba(242, 242, 244, 0.45); }
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; width: 0; height: 0; }
+:where(body *) { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 :where(body *).is-scrolling, :where(body *):hover { scrollbar-color: var(--sb-thumb) transparent; }
-::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { border-radius: 99px; background: transparent; border: 2px solid transparent; background-clip: padding-box; }
-html.is-scrolling::-webkit-scrollbar-thumb, html.sb-near::-webkit-scrollbar-thumb,
+:where(body *)::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+:where(body *)::-webkit-scrollbar-track, :where(body *)::-webkit-scrollbar-corner { background: transparent; }
+:where(body *)::-webkit-scrollbar-thumb { border-radius: 99px; background: transparent; border: 2px solid transparent; background-clip: padding-box; }
 .is-scrolling::-webkit-scrollbar-thumb, :where(body *):hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
+
+#page-sb { position: fixed; top: 4px; right: 2px; bottom: 4px; width: 12px; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+#page-sb.on { opacity: 1; }
+#page-sb.none { display: none; }
+#page-sb > div { position: absolute; top: 0; right: 2px; width: 6px; border-radius: 99px; background: var(--sb-thumb); transition: width 0.15s, background 0.15s; }
+#page-sb.near, #page-sb.drag { pointer-events: auto; }
+#page-sb.near > div, #page-sb.drag > div { width: 9px; background: var(--sb-thumb-hi); cursor: grab; }
+#page-sb.drag > div { cursor: grabbing; }
 
 /* Màu phân loại cho biểu đồ (components/charts.tsx) — thứ tự CỐ ĐỊNH, đã chạy validate_palette của skill dataviz:
    sáng (nền #fff) đạt, cảnh báo tương phản ⇒ luôn có chú giải kèm số; tối (nền #1b1f25) đạt hết. */
 :root { --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894; --viz-4: #f2a600; --viz-5: #ee7fac; }
 .dark { --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05; --viz-5: #e24d8b; }
+
+/* ngăn lịch sử điều tra trượt từ phải (pages/shared/AgentWorkspace/history.tsx) */
+.hist-in { animation: histIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes histIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Skeleton (components/ui.tsx): khối mờ + ánh sáng lướt trái → phải. Theo token nên tự đổi sáng/tối. */
+.skel { position: relative; overflow: hidden; background: color-mix(in srgb, var(--gf-fg) 8%, transparent); }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gf-fg) 9%, transparent), transparent); animation: skelSweep 1.5s ease-in-out infinite; }
+@keyframes skelSweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
