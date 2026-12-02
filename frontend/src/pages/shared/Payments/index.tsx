@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { api } from "@/api/client"
 import type { CallbackOut, CaseSummary, PaymentRequest, Proposal } from "@/api/types"
-import { Alert, Badge, Button, Card, Empty, Spinner, Table, Td, statusTone, useAction, useLoad } from "@/components/ui"
+import { Alert, Badge, Button, Card, Empty, Table, Td, statusTone, useAction, useLoad, SkeletonTable } from "@/components/ui"
 import { REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
 
 function Issue({ p, code, onDone }: { p: Proposal; code?: string; onDone: (m: string) => void }) {
@@ -68,11 +68,11 @@ export default function Payments() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Thanh toán thử (mô phỏng)</h1>
-      <Alert tone="amber">
+      <Alert dismissKey="payments-mock" tone="amber">
         Đây là môi trường giả lập. <b>Tạo payment request không có nghĩa là đã thu tiền.</b> Chỉ khi có callback SUCCESS (đã xác minh) thì khoản mới được ghi nhận và số dư mới giảm. PENDING và FAILED không bao giờ được tính là đã thu.
       </Alert>
       {flash && <Alert tone={flash.tone}>{flash.msg}</Alert>}
-      {(approved.loading || reqs.loading) && !approved.data && <Spinner />}
+      {(approved.loading || reqs.loading) && !approved.data && <SkeletonTable rows={4} cols={5} />}
       {approved.error && <Alert>{approved.error}</Alert>}
       {reqs.error && <Alert>{reqs.error}</Alert>}
 

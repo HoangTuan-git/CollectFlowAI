@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { api, qs } from "@/api/client"
 import type { CaseStatus, CaseSummary } from "@/api/types"
-import { Alert, Badge, Card, Empty, Spinner, Table, Td, inputCls, statusTone, useLoad } from "@/components/ui"
+import { Alert, Badge, Card, Empty, Table, Td, inputCls, statusTone, useLoad, SkeletonTable } from "@/components/ui"
 import { ACTION_LABEL, CASE_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
 import Glaux, { GlauxStill } from "@/components/Glaux"
 import { caseFace } from "@/components/glauxAgent"
@@ -27,7 +27,7 @@ export default function CaseList() {
         </form>
       </Card>
       {error && <Alert>{error}</Alert>}
-      {loading && <Spinner />}
+      {loading && <SkeletonTable rows={8} cols={6} />}
       {data && (
         <Card>
           {data.length === 0 ? (

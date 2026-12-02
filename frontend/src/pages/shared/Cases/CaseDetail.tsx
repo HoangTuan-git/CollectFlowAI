@@ -4,7 +4,7 @@ import { api } from "@/api/client"
 import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, GraphOut, Intent } from "@/api/types"
 import { useAuth } from "@/auth/AuthContext"
 import { DocKindBadge, GraphView } from "@/components/graph"
-import { Alert, Badge, Button, Card, Empty, Field, Spinner, Table, Td, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
+import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad, SkeletonDetail, Skeleton } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
 import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LABEL, INTENT_SOURCE_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
 
@@ -12,7 +12,7 @@ export default function CaseDetailPage() {
   const { id = "" } = useParams()
   const { data: d, error, loading, reload } = useLoad(() => api.get<CaseDetail>(`/cases/${id}`), [id])
 
-  if (loading && !d) return <Spinner />
+  if (loading && !d) return <SkeletonDetail />
   if (error && !d) return <div className="space-y-3"><Alert>{error}</Alert><Link className="text-sm text-indigo-700" to="/cases">Về danh sách hồ sơ</Link></div>
   if (!d) return null
   const ev = d.evaluation
@@ -133,7 +133,7 @@ function ResponsesCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
   }
   return (
     <Card title="Phản hồi của khách hàng">
-      <Alert tone="amber">Lời khách tự khai chỉ là thông tin tham khảo: không được tính là đã thu tiền cho tới khi có giao dịch thành công đã xác minh.</Alert>
+      <Alert dismissKey="case-claims" tone="amber">Lời khách tự khai chỉ là thông tin tham khảo: không được tính là đã thu tiền cho tới khi có giao dịch thành công đã xác minh.</Alert>
       <ul className="mt-3 space-y-2 text-sm">
         {d.responses.length === 0 && <Empty>Chưa có phản hồi.</Empty>}
         {d.responses.map((r) => (
@@ -306,7 +306,7 @@ function DocumentsCard({ caseId }: { caseId: string }) {
   }
   return (
     <Card title="Tài liệu của hồ sơ (hợp đồng, phụ lục, biên bản, email, chứng từ)">
-      <Alert tone="amber">Nội dung tài liệu là dữ liệu không đáng tin: AI Agent chỉ dùng làm căn cứ để đề xuất xác minh, không dùng để ghi nhận đã thu tiền.</Alert>
+      <Alert dismissKey="case-docs-untrusted" tone="amber">Nội dung tài liệu là dữ liệu không đáng tin: AI Agent chỉ dùng làm căn cứ để đề xuất xác minh, không dùng để ghi nhận đã thu tiền.</Alert>
       {docs.error && <div className="mt-2"><Alert>{docs.error}</Alert></div>}
       <ul className="mt-3 space-y-1 text-sm">
         {docs.data?.length === 0 && <Empty>Chưa có tài liệu.</Empty>}
@@ -356,7 +356,7 @@ function CaseGraphCard({ caseId }: { caseId: string }) {
   return (
     <Card title="Knowledge Graph của hồ sơ" actions={<Button variant="secondary" onClick={() => setShow(!show)}>{show ? "Ẩn" : "Xem đồ thị"}</Button>}>
       {!show ? <p className="text-sm text-slate-500">Quan hệ khách hàng – hợp đồng – hóa đơn – giao dịch – tài liệu – chính sách, mỗi cạnh có nguồn phát sinh.</p>
-        : g.loading ? <Spinner /> : g.error ? <Alert>{g.error}</Alert> : g.data ? <GraphView g={g.data} /> : null}
+        : g.loading ? <Skeleton className="h-72 w-full rounded-xl" /> : g.error ? <Alert>{g.error}</Alert> : g.data ? <GraphView g={g.data} /> : null}
     </Card>
   )
 }

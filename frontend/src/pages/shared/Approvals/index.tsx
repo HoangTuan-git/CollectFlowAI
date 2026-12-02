@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { api } from "@/api/client"
 import type { CaseSummary, Proposal } from "@/api/types"
 import { useAuth } from "@/auth/AuthContext"
-import { Alert, Button, Card, Empty, Spinner, inputCls, useAction, useLoad } from "@/components/ui"
+import { Alert, Button, Card, Empty, inputCls, useAction, useLoad, SkeletonList } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
 import { vnd } from "@/components/format"
 
@@ -37,11 +37,11 @@ export default function Approvals() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Phê duyệt</h1>
-      <Alert tone="blue">
+      <Alert dismissKey="approvals-limit" tone="blue">
         Hạn mức duyệt của bạn: <b>{user?.role === "admin" ? "không giới hạn (quản trị)" : vnd(user?.approval_limit)}</b>. Hệ thống kiểm tra lại Rule Engine trên dữ liệu mới nhất ngay lúc duyệt; vượt hạn mức hoặc dữ liệu đã đổi sẽ bị từ chối.
       </Alert>
       {flash && <Alert tone="green">{flash}</Alert>}
-      {pending.loading && <Spinner />}
+      {pending.loading && <SkeletonList n={3} />}
       {pending.error && <Alert>{pending.error}</Alert>}
       {pending.data && (
         <Card title={`Hàng đợi chờ duyệt (${pending.data.length})`}>

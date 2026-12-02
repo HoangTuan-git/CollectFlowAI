@@ -207,7 +207,14 @@
       /* Tự dừng vẽ khi tab bị ẩn hoặc mascot nằm ngoài màn hình */
       this.inView = true;
       if (typeof IntersectionObserver === 'function') { this._io = new IntersectionObserver(function (en) { self.inView = en[0].isIntersecting; }); this._io.observe(svg); }
-      var loop = function (now) { if (!document.hidden && self.inView) self._frame(now); else self.last = now; self.raf = requestAnimationFrame(loop); };
+      /* GlauxFlow vá (02/12/2026): giới hạn ~30 khung hình/giây — đo trên trang Agent, vẽ 60 fps tốn ~225 ms CPU/giây
+         cho một con Glaux; chuyển động chậm (thở, vẫy) nhìn không khác ở 30 fps. Báo lại bản gốc ở D:\MOMO CONTEST\MASCOT. */
+      var MIN_DT = 1000 / 30 - 2;
+      var loop = function (now) {
+        if (!document.hidden && self.inView) { if (now - (self._lf || 0) >= MIN_DT) { self._lf = now; self._frame(now); } }
+        else self.last = now;
+        self.raf = requestAnimationFrame(loop);
+      };
       this.raf = requestAnimationFrame(loop);
     }
     else { this._snap(); this._frame(this.t0, true); }

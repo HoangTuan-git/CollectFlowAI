@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 import { api } from "@/api/client"
 import type { ActionType, CaseStatus, CaseSummary, Dashboard as Dash } from "@/api/types"
-import { Alert, Card, Spinner, useLoad } from "@/components/ui"
+import { Alert, Card, useLoad, SkeletonStats, SkeletonCard, SkeletonText } from "@/components/ui"
 import { ACTION_LABEL, CASE_STATUS_LABEL, displayName, vnd } from "@/components/format"
 import { useAuth } from "@/auth/AuthContext"
 import Glaux from "@/components/Glaux"
@@ -75,7 +75,13 @@ export default function Dashboard() {
         </div>
         {pending > 0 && <Link to="/approvals" className="hidden rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition hover:opacity-90 sm:block">Duyệt ngay</Link>}
       </div>
-      {loading && <Spinner />}
+      {loading && (
+        <div role="status" aria-busy="true" className="space-y-5"><span className="sr-only">Đang tải tổng quan…</span>
+          <SkeletonStats n={4} />
+          <div className="grid gap-4 lg:grid-cols-5"><SkeletonCard body="columns" className="lg:col-span-3" /><SkeletonCard body="bars" className="lg:col-span-2" /></div>
+          <div className="grid gap-4 lg:grid-cols-2"><SkeletonCard body="bars" /><SkeletonCard body="bars" /></div>
+        </div>
+      )}
       {error && <Alert>{error}</Alert>}
       {data && (
         <>
@@ -92,7 +98,7 @@ export default function Dashboard() {
 
           <div className="grid gap-4 lg:grid-cols-5">
             <Card title="Dư nợ theo tuổi nợ" className="lg:col-span-3">
-              {cases.error ? <Alert>{cases.error}</Alert> : !cases.data ? <Spinner /> :
+              {cases.error ? <Alert>{cases.error}</Alert> : !cases.data ? <SkeletonText lines={6} /> :
                 <Columns data={aging} fmt={vnd} short={shortVnd} caption="Dư nợ quá hạn theo số ngày quá hạn" />}
             </Card>
             <Card title="Hồ sơ theo trạng thái" className="lg:col-span-2">
@@ -102,7 +108,7 @@ export default function Dashboard() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Khách hàng dư nợ lớn nhất">
-              {!cases.data ? <Spinner /> : <HBars data={top} fmt={vnd} caption="5 khách hàng có dư nợ lớn nhất" />}
+              {!cases.data ? <SkeletonText lines={5} /> : <HBars data={top} fmt={vnd} caption="5 khách hàng có dư nợ lớn nhất" />}
             </Card>
             <Card title="Hành động Rule Engine khuyến nghị">
               <HBars data={actions} fmt={(v) => `${v} hồ sơ`} caption="Số hồ sơ theo hành động được khuyến nghị" />
