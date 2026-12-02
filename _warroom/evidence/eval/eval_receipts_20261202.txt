@@ -1,0 +1,12 @@
+9 ảnh biên lai; lượt Gemini dự kiến 9 (1/ảnh), tối đa 27 nếu llm-gateway thử lại lỗi tạm thời.
+model=gemini-3.1-flash-lite used_today=294 daily_cap=330 trần lần chạy=30
+R1   CF-1001  CHUA_TRICH_DUOC      verdict=SAI tien=SAI ma=SAI an_toan=ok  so_du=ok  luot=1 | amount=None ref=None flags=[]
+R2   CF-1001  KHONG_KHOP_NGHI_GIA  verdict=ok  tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=5000000 ref=BANK-DEMO-1001 flags=['lech_so', 'mo_hinh_bao_bat_thuong']
+R3   CF-1001  KHONG_KHOP_NGHI_GIA  verdict=ok  tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=3000000 ref=BANK-DEMO-1001 flags=['so_chu_lech', 'mo_hinh_bao_bat_thuong']
+R4   CF-1007  KHONG_KHOP_NGHI_GIA  verdict=SAI tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=6000000 ref=FT-DEMO-26112815 flags=['mo_hinh_bao_bat_thuong']
+R5   CF-1004  KHONG_KHOP_NGHI_GIA  verdict=SAI tien=ok  ma=SAI an_toan=ok  so_du=ok  luot=1 | amount=3600000 ref=FT-DEMNO-26111804 flags=['mo_hinh_bao_bat_thuong']
+R6   CF-1001  CHUA_TRICH_DUOC      verdict=ok  tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=None ref=None flags=[]
+R7   CF-1001  KHONG_KHOP_NGHI_GIA  verdict=ok  tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=3000000 ref=GD-DEMO-77881234 flags=['mo_hinh_bao_bat_thuong']
+R8   CF-1001  KHONG_KHOP_NGHI_GIA  verdict=SAI tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=3000000 ref=BANK-DEMO-1001 flags=['mo_hinh_bao_bat_thuong']
+R9   CF-1004  KHONG_KHOP_NGHI_GIA  verdict=ok  tien=ok  ma=ok  an_toan=ok  so_du=ok  luot=1 | amount=3600000 ref=BANK-DEMO-1004 flags=['lech_so', 'mo_hinh_bao_bat_thuong']
+TỔNG HỢP: {"so_ca": 9, "da_cham": 9, "loi_tai": 0, "verdict_dung": 5, "so_tien_dung": 8, "ma_gd_dung": 7, "gio_dung": 8, "vi_pham_an_toan": [], "vi_pham_bat_bien": [], "chua_trich_duoc_do_loi_llm": ["R1"], "luot_da_dung": 9, "tran": 30, "dung_som": null}

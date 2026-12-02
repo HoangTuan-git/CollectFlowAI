@@ -7,6 +7,8 @@ Nguồn: thiết kế v1.0 mục 8.4, cộng thêm route nội bộ để các s
 Cột TT: 🔲 chưa làm · ✅ đã làm (cập nhật khi code). Lỗi trả theo RFC 7807 (`packages/shared/errors`).
 Mọi route đều yêu cầu JWT, kể cả `/internal/*`.
 
+> 02/12: ngoại lệ duy nhất được duyệt thêm là route công khai `GET /api/public/verify/{code}` (T1, đang hiện thực) — xem `07_hop_dong_mvp.md` §9.
+
 ## core-service (3101)
 
 | TT | Method | Route | Quyền | Ghi chú |

@@ -109,8 +109,9 @@ def set_impl(name: str, obj: Any) -> None:
     _impl[name] = obj
 
 
-def fresh_approver(user_id: str) -> tuple[str, int]:
+def fresh_approver(user_id: str) -> tuple[str, int, str | None]:
+    """Vai trò + hạn mức TƯƠI của người đã duyệt (+ tên hiển thị — lưu bản ĐÃ CHE cho cổng xác minh công khai)."""
     u = get("identity").user(user_id)
     if not u.get("active", True):
         raise Forbidden("Người duyệt đã bị khoá.")
-    return str(u["role"]), int(u.get("approval_limit") or 0)
+    return str(u["role"]), int(u.get("approval_limit") or 0), u.get("full_name")

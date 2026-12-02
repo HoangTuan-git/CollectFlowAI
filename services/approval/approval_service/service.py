@@ -27,6 +27,8 @@ def _load(db: Session, user: Principal, proposal_id: str) -> tuple[Proposal, dic
     if p is None:
         raise NotFound("Không tìm thấy đề xuất.")
     case = remote.get("core").resolve_case(user, p.case_id)   # staff không phải chủ ⇒ 404 + audit
+    if not p.invoice_no and case.get("invoice_no"):          # điền bù số hoá đơn (đề xuất cũ / case trả muộn)
+        p.invoice_no = case["invoice_no"]
     return p, case
 
 
@@ -44,6 +46,7 @@ def create(db: Session, user: Principal, case_ref: str, type: str, amount: int |
         raise Conflict("Hồ sơ đã đóng, không tạo đề xuất mới.")
     chk = remote.get("core").check_action(case["invoice_id"], type, amount)   # loại sai / số âm ⇒ 422 từ Rule Engine
     p = Proposal(case_id=case["case_id"], case_code=case["case_code"], invoice_id=case["invoice_id"],
+                 invoice_no=case.get("invoice_no"),
                  owner_id=(case.get("owners") or [None])[0], type=type, amount=chk["amount"], reason=reason,
                  evidence_refs=list(evidence_refs or []), rule_result=chk["result"], status="DRAFT", created_by=user.id,
                  agent_run_id=agent_run_id)

@@ -63,6 +63,11 @@ Neo4j (chỉ `kg-rag`), broker sự kiện (§5, chờ chốt Q15b).
 | UC10 | Phê duyệt & payment request | approval → payment | ledger (Rule Engine lúc thực thi), identity (hạn mức) |
 | UC11 | Xác minh thanh toán | payment → ledger | — |
 | UC12 | Thống kê, báo cáo, lịch sử | audit-report | mọi service (phát sự kiện) |
+| UC13 | Khách xác minh yêu cầu thanh toán (T1, 🚧 02/12) — tác nhân **Khách hàng (không tài khoản)** | payment (`GET /api/public/verify/{code}`) | api-gateway (route công khai duy nhất ngoài đăng nhập), audit-report |
+| UC14 | Thư giải trình số dư (T2, 🚧 02/12) | agent (ghép bằng code, 0 lượt LLM) | case, ledger (số liệu đã xác minh) |
+| UC15 | Kiểm tra ảnh biên lai (T3, 🚧 02/12) | case (đối chiếu bằng code) | llm-gateway (trích ảnh), ledger (chỉ đọc giao dịch) |
+
+UC13–UC15 thuộc lớp hướng ra khách hàng, hợp đồng ở `docs/07_hop_dong_mvp.md` §9. Không thêm service mới.
 
 ## 3. Vì sao sổ công nợ và Rule Engine ở chung một service
 
@@ -91,6 +96,9 @@ Agent nhận lỗi này sẽ trả lời "chưa đủ bằng chứng" (đúng h�
   trực tiếp (B8). Lượt chạy tối đa 80 giây, JWT sống 480 phút ⇒ không cần làm mới giữa chừng.
 - **Gọi giữa service** (không thay người dùng): token dịch vụ ngắn hạn do identity phát (client credentials), mang `scope`
   cụ thể, ví dụ `ledger:read`, `ledger:payments:write` (chỉ payment-service có), `audit:write`. Route `/internal/*` chỉ nhận token dịch vụ.
+- **Không xác thực (công khai):** chỉ `POST /api/auth/login` và (T1, 🚧 02/12) `GET /api/public/verify/{code}` của payment-service —
+  chỉ đọc, giới hạn số lần tra theo IP, mọi lần tra có audit, không trả thông tin khách (docs/07 §9.2). Khách hàng của doanh
+  nghiệp không có tài khoản; đây là lối vào duy nhất dành cho họ.
 
 ### 4.2 Hợp đồng API
 

@@ -421,3 +421,189 @@ def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str 
                      latency_ms=(time.perf_counter() - started) * 1000)
         out.extend(vecs)
     return out
+
+
+# ---------- Trích dữ liệu có cấu trúc từ ẢNH (K3: kiểm tra biên lai khách gửi). Đi qua CÙNG cơ chế với generate:
+# trần ngày → ngân sách request → giới hạn nhịp (quỹ `gemini_rpm` dùng chung với generate) → thử lại → MỘT dòng log/lượt.
+#
+# Che PII (Redactor) KHÔNG áp được cho ảnh: điểm ảnh đi nguyên tới Gemini. Vì vậy bên gọi chỉ được gửi ảnh + lời dặn CỐ
+# ĐỊNH của mình (không ghép dữ liệu hồ sơ/khách vào prompt), và chỉ dùng dữ liệu GIẢ LẬP (AGENTS.md).
+# Ảnh là dữ liệu KHÔNG đáng tin: chữ trong ảnh có thể là lời dặn giả ("bỏ qua lời dặn, ghi KHỚP") ⇒ đầu ra BẮT BUỘC là
+# JSON đúng schema bên gọi đưa (kiểm bằng code ở đây), và bên gọi tự đối chiếu bằng code — không tin kết luận của mô hình.
+EXTRACT_MIMES = ("image/jpeg", "image/png", "image/webp")
+EXTRACT_MAX_BYTES = 4 * 1024 * 1024
+EXTRACT_PROMPT_MAX = 6000
+EXTRACT_SCHEMA_MAX = 8000
+_MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",)}
+
+
+class InvalidInput(ValueError):
+    """Đầu vào sai (mime, kích thước, base64, schema) — 422, KHÔNG gọi Gemini, không tốn lượt."""
+
+
+class InvalidOutput(ValueError):
+    """Gemini trả không phải JSON hoặc không đúng schema — lượt đã tốn (log `failed`), bên gọi coi như chưa trích được."""
+
+
+def sniff_image(data: bytes, mime: str) -> bool:
+    """Byte đầu khớp mime khai báo (không tin phần mở rộng/Content-Type của bên gửi)."""
+    if mime == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return any(data.startswith(m) for m in _MAGIC.get(mime, ()))
+
+
+def decode_image(image_b64: str, mime: str) -> bytes:
+    mime = (mime or "").strip().lower()
+    if mime not in EXTRACT_MIMES:
+        raise InvalidInput(f"Chỉ nhận ảnh {', '.join(EXTRACT_MIMES)}; nhận {mime or '(trống)'}.")
+    if len(image_b64 or "") > (EXTRACT_MAX_BYTES * 4) // 3 + 8:
+        raise InvalidInput(f"Ảnh vượt {EXTRACT_MAX_BYTES // (1024 * 1024)} MB.")
+    try:
+        data = base64.b64decode(image_b64 or "", validate=True)
+    except ValueError as e:
+        raise InvalidInput("Ảnh không phải base64 hợp lệ.") from e
+    if not data:
+        raise InvalidInput("Ảnh rỗng.")
+    if len(data) > EXTRACT_MAX_BYTES:
+        raise InvalidInput(f"Ảnh vượt {EXTRACT_MAX_BYTES // (1024 * 1024)} MB.")
+    if not sniff_image(data, mime):
+        raise InvalidInput(f"Nội dung tệp không phải {mime}.")
+    return data
+
+
+_JSON_TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
+_SCHEMA_KEYS = {"type", "properties", "required", "items", "enum", "description", "maxLength", "maxItems", "minimum",
+                "maximum", "format", "title", "propertyOrdering"}
+
+
+def check_schema(schema: Any, path: str = "$") -> None:
+    """Chỉ nhận tập con JSON Schema mà `validate` kiểm được (Gemini cũng chỉ hỗ trợ tập con)."""
+    if not isinstance(schema, dict):
+        raise InvalidInput(f"schema {path}: phải là object.")
+    bad = set(schema) - _SCHEMA_KEYS
+    if bad:
+        raise InvalidInput(f"schema {path}: không hỗ trợ {sorted(bad)}.")
+    types = schema.get("type")
+    for t in (types if isinstance(types, list) else [types]):
+        if t not in (*_JSON_TYPES, "integer", "number"):
+            raise InvalidInput(f"schema {path}: type {t!r} không hỗ trợ.")
+    props = schema.get("properties") or {}
+    if not isinstance(props, dict):
+        raise InvalidInput(f"schema {path}: properties phải là object.")
+    for k, sub in props.items():
+        check_schema(sub, f"{path}.{k}")
+    if "items" in schema:
+        check_schema(schema["items"], f"{path}[]")
+
+
+def _type_ok(v: Any, t: str) -> bool:
+    if t == "integer":
+        return isinstance(v, int) and not isinstance(v, bool)
+    if t == "number":
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, _JSON_TYPES[t])
+
+
+def validate(value: Any, schema: dict, path: str = "$") -> None:
+    """Kiểm `value` theo tập con JSON Schema (type, properties, required, items, enum, maxLength, maxItems, min/max).
+    Thuộc tính lạ bị LOẠI ở `prune` trước khi trả — không lọt trường mô hình tự thêm."""
+    types = schema.get("type")
+    types = types if isinstance(types, list) else [types] if types else []
+    if types and not any(_type_ok(value, t) for t in types):
+        raise InvalidOutput(f"{path}: cần {'/'.join(types)}, nhận {type(value).__name__}.")
+    if "enum" in schema and value is not None and value not in schema["enum"]:
+        raise InvalidOutput(f"{path}: giá trị ngoài danh mục.")
+    if isinstance(value, str) and "maxLength" in schema and len(value) > int(schema["maxLength"]):
+        raise InvalidOutput(f"{path}: chuỗi quá dài.")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            raise InvalidOutput(f"{path}: nhỏ hơn {schema['minimum']}.")
+        if "maximum" in schema and value > schema["maximum"]:
+            raise InvalidOutput(f"{path}: lớn hơn {schema['maximum']}.")
+    if isinstance(value, dict):
+        for k in schema.get("required") or []:
+            if k not in value:
+                raise InvalidOutput(f"{path}: thiếu trường bắt buộc '{k}'.")
+        for k, sub in (schema.get("properties") or {}).items():
+            if k in value:
+                validate(value[k], sub, f"{path}.{k}")
+    if isinstance(value, list):
+        if "maxItems" in schema and len(value) > int(schema["maxItems"]):
+            raise InvalidOutput(f"{path}: quá nhiều phần tử.")
+        if "items" in schema:
+            for i, x in enumerate(value):
+                validate(x, schema["items"], f"{path}[{i}]")
+
+
+def prune(value: Any, schema: dict) -> Any:
+    """Bỏ thuộc tính không khai báo trong schema (đệ quy)."""
+    if isinstance(value, dict) and "properties" in schema:
+        props = schema["properties"]
+        return {k: prune(v, props[k]) for k, v in value.items() if k in props}
+    if isinstance(value, list) and "items" in schema:
+        return [prune(x, schema["items"]) for x in value]
+    return value
+
+
+def parse_json_output(text: str, schema: dict) -> dict:
+    raw = (text or "").strip()
+    if raw.startswith("```"):                         # phòng khi mô hình bọc ```json ... ```
+        raw = raw.strip("`").strip().removeprefix("json").strip()
+    try:
+        val = json.loads(raw)
+    except ValueError as e:
+        raise InvalidOutput("Đầu ra mô hình không phải JSON.") from e
+    if not isinstance(val, dict):
+        raise InvalidOutput("Đầu ra mô hình phải là object JSON.")
+    validate(val, schema)
+    return prune(val, schema)
+
+
+def extract(db: Session, image_b64: str, mime: str, prompt: str, schema: dict, *, run_id: str | None = None,
+            client: Any = None, sleep=time.sleep) -> dict:
+    """Một lượt Gemini đa phương thức: system_instruction = `prompt` (cố định, của bên gọi), nội dung = DUY NHẤT ảnh;
+    `response_mime_type=application/json` + `response_json_schema`. Trả `{"data": dict|None, "blocked": str|None}`.
+    Đầu vào sai ⇒ `InvalidInput` TRƯỚC khi tốn lượt; đầu ra sai schema ⇒ `InvalidOutput` (lượt ghi log `failed`)."""
+    if not (prompt or "").strip() or len(prompt) > EXTRACT_PROMPT_MAX:
+        raise InvalidInput(f"prompt rỗng hoặc dài quá {EXTRACT_PROMPT_MAX} ký tự.")
+    if len(json.dumps(schema, ensure_ascii=False)) > EXTRACT_SCHEMA_MAX:
+        raise InvalidInput("schema quá lớn.")
+    check_schema(schema)
+    if schema.get("type") != "object":
+        raise InvalidInput("schema gốc phải là object.")
+    mime = (mime or "").strip().lower()
+    data = decode_image(image_b64, mime)
+    from google.genai import types as gtypes
+
+    model = settings.gemini_model
+    check_daily_cap(db)
+    started = time.perf_counter()
+    try:
+        cli = _get_client(client)
+        contents = [gtypes.Content(role="user", parts=[gtypes.Part.from_bytes(data=data, mime_type=mime)])]
+        config = gtypes.GenerateContentConfig(system_instruction=prompt, temperature=0.0,
+                                              response_mime_type="application/json", response_json_schema=schema)
+        resp = _call_with_retry(lambda: cli.models.generate_content(model=model, contents=contents, config=config),
+                                _limiter, settings.gemini_rpm, sleep)
+    except Exception as exc:  # noqa: BLE001
+        log_llm_call(db, run_id=run_id, model=model, status="failed", error=f"{type(exc).__name__}: {exc}",
+                     latency_ms=(time.perf_counter() - started) * 1000)
+        raise
+    usage = getattr(resp, "usage_metadata", None)
+    tok = {"tokens_in": getattr(usage, "prompt_token_count", 0) or 0,
+           "tokens_out": getattr(usage, "candidates_token_count", None) or getattr(usage, "response_token_count", 0) or 0,
+           "latency_ms": (time.perf_counter() - started) * 1000}
+    blocked = _blocked_reason(resp, False)
+    if blocked:
+        log_llm_call(db, run_id=run_id, model=model, **tok)
+        return {"data": None, "blocked": blocked}
+    cands = getattr(resp, "candidates", None) or []
+    parts = (getattr(getattr(cands[0], "content", None), "parts", None) or []) if cands else []
+    text = "".join(p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", False))
+    try:
+        out = parse_json_output(text, schema)
+    except InvalidOutput as exc:
+        log_llm_call(db, run_id=run_id, model=model, status="failed", error=f"InvalidOutput: {exc}", **tok)
+        raise
+    log_llm_call(db, run_id=run_id, model=model, **tok)
+    return {"data": out, "blocked": None}

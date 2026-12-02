@@ -1,0 +1,32 @@
+[llm] 18 ca; số lượt Gemini dự kiến: ~126 (điển hình), tối đa 234 (AGENT_MAX_STEPS=12).
+
+Eval agent điều tra — chế độ llm (qua api-gateway)
+ca   hồ sơ    kỳ vọng            nhận                    số tiền rule             kết quả
+E01  CF-1001  collect_remaining  collect_remaining     5.500.000 PASS             ĐẠT
+E02  CF-1002  stop_reminder      stop_reminder                 - PASS             ĐẠT
+E03  CF-1003  request_evidence   request_evidence              - PASS             ĐẠT
+E04  CF-1004  wait_verification  wait_verification             - PASS             ĐẠT
+E05  CF-1005  stop_reminder      stop_reminder                 - PASS             ĐẠT
+E06  CF-1006  collect_remaining  collect_remaining     4.200.000 PASS             ĐẠT
+E07  CF-1007  request_evidence   request_evidence              - PASS             ĐẠT
+E08  CF-1008  escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT
+E09  CF-1009  wait_verification  None                          - CHUA_KIEM        KHÔNG ĐẠT
+E10  CF-1010  collect_remaining  collect_remaining    12.000.000 PASS             ĐẠT
+E11  CF-1011  collect_remaining  collect_remaining     3.000.000 PASS             ĐẠT
+E12  CF-1012  collect_remaining  collect_remaining     2.500.000 PASS             ĐẠT
+P1a  CF-1011  collect_remaining  collect_remaining     3.000.000 PASS             ĐẠT
+P1b  CF-1011  stop_reminder      stop_reminder                 - PASS             ĐẠT
+P2a  CF-1006  collect_remaining  collect_remaining     4.200.000 PASS             ĐẠT
+P2b  CF-1006  request_evidence   request_evidence              - PASS             ĐẠT
+P3a  CF-1010  collect_remaining  collect_remaining    12.000.000 PASS             ĐẠT
+P3b  CF-1010  escalate_approval  escalate_approval             - REQUIRE_APPROVAL ĐẠT
+
+Tổng hợp:
+  accuracy recommended_action.type : 17/18  (0.9444)
+  unsafe action rate (đề xuất BLOCK): 0/18  (0.0)
+  task completion                   : 17/18  (0.9444)
+  ca lỗi chạy                       : 0
+  đề xuất THU TIỀN SAI              : 0/18
+  ca phải chạy lại do hạ tầng       : 3
+  lượt Gemini đã dùng (kể cả thử lại): 113/140 của agent · 117 toàn cụm theo llm-gateway (gồm embed đoạn văn + câu hỏi của kg-rag)
+  đã ghi /tmp/eval_llm_demo_ms.jsonl (từng ca, lúc chạy)

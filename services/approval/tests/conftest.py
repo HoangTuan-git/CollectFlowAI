@@ -27,6 +27,7 @@ class FakeCore:
 
     def __init__(self):
         self.block, self.approval_block, self.advanced, self.down = {}, {}, [], False
+        self.invoice_nos: dict[str, str] = {}      # case `/internal/refs/resolve` trả invoice_no (rỗng ⇒ chưa trả)
 
     def _case(self, ref):
         for code, (cid, inv, owner, st) in CASES.items():
@@ -40,7 +41,10 @@ class FakeCore:
         code, cid, inv, owner, st = self._case(case_ref)
         if user.role != "admin" and user.id != owner:
             raise NotFound("Không tìm thấy hồ sơ.")
-        return {"case_id": cid, "case_code": code, "invoice_id": inv, "owners": [owner], "case_status": st}
+        out = {"case_id": cid, "case_code": code, "invoice_id": inv, "owners": [owner], "case_status": st}
+        if inv in self.invoice_nos:
+            out["invoice_no"] = self.invoice_nos[inv]
+        return out
 
     def check_action(self, invoice_id, action, amount):
         if action not in ACTIONS:

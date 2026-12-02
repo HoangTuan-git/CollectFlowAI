@@ -200,6 +200,11 @@ class _FakeUsage:
         from collectflow_common.errors import Unavailable
         raise Unavailable("Không kết nối được llm-gateway: ConnectError.")
 
+    def extract(self, body):
+        """K3: mặc định llm-gateway không với tới ⇒ biên lai CHUA_TRICH_DUOC (test thay bằng bản giả riêng)."""
+        from collectflow_common.errors import Unavailable
+        raise Unavailable("Không kết nối được llm-gateway: ConnectError.")
+
 
 class RoutedClient:
     """Một client cho test — định tuyến như api-gateway: nhập CSV khách/hợp đồng → customer; hoá đơn/giao dịch/thoả

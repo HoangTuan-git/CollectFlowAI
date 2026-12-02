@@ -78,6 +78,8 @@ def main() -> int:
             # như before_run của eval monolith: đồ thị khớp + đoạn văn có vector TRƯỚC khi điều tra (B9: Graph RAG
             # của route thật dùng vector; thiếu bước này agent chỉ còn tìm từ khoá ⇒ số đo không so được với M23)
             env.prepare_retrieval(args.embed_moi_ca)
+            if env.last_rebuild:
+                print(f"[{_case['id']}] đồ thị lệch {env.last_rebuild} ⇒ đã dựng lại từ ảnh chụp (0 lượt Gemini)", flush=True)
     reset = None
     if tach_ca:
         def reset() -> None:

@@ -12,7 +12,7 @@
 
 ## Phiên A — điều phối chính
 
-**02/12 (A, S02) — ĐANG GIỮ (M7 đo chung, chủ dự án duyệt TRẦN 300 LƯỢT Gemini): lượt Gemini ≤ 300 TOÀN BỘ M7 (chặn cứng bằng `GEMINI_DAILY_CAP=300` ở llm-gateway cụm test) · cụm test `collectflow-ct` (build lại kg-rag + agent, bật khoá Gemini qua lớp `docker-compose.eval.yml` + `.env.eval` gitignore; eval reset dữ liệu demo của cụm test) · file: kg_rag embedder/routes/tests, agent eval (gateway_env, run_eval, eval_retrieval mới), infrastructure/docker-compose.eval.yml. Cụm dev: tạm `stop` (giữ volume) trong lúc đo để nhường CPU/RAM (Docker 4 CPU/5,8 GB; 31 container làm reset hết hạn) — đo xong `docker compose --profile ui up -d`.**
+**02/12 (A, S02) — XONG, ĐÃ NHẢ (M34; 287 lượt M7 + 9 lượt biên lai; khoá Gemini đã gỡ khỏi cụm test; cụm dev đã up lại (image cũ, CHƯA có tính năng T1–T3)) (M7 đo chung, chủ dự án duyệt TRẦN 300 LƯỢT Gemini): lượt Gemini ≤ 300 TOÀN BỘ M7 (chặn cứng bằng `GEMINI_DAILY_CAP=300` ở llm-gateway cụm test) · cụm test `collectflow-ct` (build lại kg-rag + agent, bật khoá Gemini qua lớp `docker-compose.eval.yml` + `.env.eval` gitignore; eval reset dữ liệu demo của cụm test) · file: kg_rag embedder/routes/tests, agent eval (gateway_env, run_eval, eval_retrieval mới), infrastructure/docker-compose.eval.yml. Cụm dev: tạm `stop` (giữ volume) trong lúc đo để nhường CPU/RAM (Docker 4 CPU/5,8 GB; 31 container làm reset hết hạn) — đo xong `docker compose --profile ui up -d`.**
 
 **02/12 (A, S02) — XONG, ĐÃ NHẢ (M33; 0 lượt Gemini; cụm dev chạy kiến trúc mới, 16 container) (chuyển cụm dev `collectflow` sang kiến trúc mới, chủ dự án duyệt): GHI DB Postgres dev (db-init + chép dữ liệu một lần vào DB từng service; `collectflow_db` CHỈ ĐỌC) · Neo4j dev (dựng lại đồ thị) · build + khởi động toàn bộ container dev, gỡ container backend cũ · `infrastructure/.env` (thêm khoá trống, không in). Sao lưu trước: `_warroom/backups/`. 0 lượt Gemini.**
 
@@ -53,6 +53,19 @@
 **Nhật ký:** —
 
 ---
+
+## Agent con của A — "lớp hướng ra khách hàng" (02/12, chủ dự án duyệt; chỉ code + test đơn vị, KHÔNG Docker/DB/Gemini thật/commit)
+
+**K1 — XONG, ĐÃ NHẢ 02/12 đợt 2 (pytest payment 19→26, approval 11→14 pass; build OK; 0 Docker/DB/Gemini; test cụm CHƯA chạy; cần case /internal/refs/resolve trả invoice_no) (đợt 2, chủ dự án duyệt: approval trả invoice_no cho payment (cách b) + luồng thanh toán mock CÔNG KHAI từ trang xác minh): vùng cũ dưới đây + services/approval/**, tests_cluster/test_m3_approval_payment.py.** Đợt 1: XONG (cổng xác minh yêu cầu thanh toán; pytest payment 7→19 pass, `npm run build` OK; 0 Docker/DB/Gemini; test cụm mới CHƯA chạy):** services/payment/**, infrastructure/gateway/Caddyfile.dev, infrastructure/Caddyfile, frontend/src/App.tsx, trang công khai mới frontend/src/pages/public/**, trang Thanh toán frontend/src/pages/**/Payments*.
+**K2 — XONG, ĐÃ NHẢ 02/12 (thư giải trình số dư, mẫu điền bằng code; pytest agent 74→89 pass, `npm run build` OK; 0 Docker/DB/Gemini; image agent CHƯA build lại):** services/agent/agent_service/agent/** (trừ eval/), services/agent/tests (file mới), frontend/src/pages/**/AgentWorkspace*.
+**K3 — XONG, ĐÃ NHẢ 02/12 (kiểm tra ảnh biên lai; pytest llm-gateway 19→41, case 37→72, agent 89; build OK; 0 Docker/DB/Gemini; test cụm mới CHƯA chạy):** services/llm_gateway/**, services/case/** (route + nghiệp vụ biên lai), services/identity/identity_service/clients.py, trang chi tiết hồ sơ frontend/src/pages/**/Cases* (KHÔNG App.tsx).
+**K4 — XONG, ĐÃ NHẢ 02/12 (tài liệu; docs/10 kịch bản demo mới, chưa chạy thử):** docs/** (trừ docs/09), README.md.
+Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3 THÊM hàm mới ở CUỐI file, không sửa hàm có sẵn).
+
+**K5 — XONG, ĐÃ NHẢ 02/12 (pytest agent 89→95; image agent CHƯA build — sau M7) (tool agent `inspect_receipts`, chỉ đọc; chủ dự án duyệt): services/agent/agent_service/agent/packages/dieu_tra/** (tools, prompt), services/agent/agent_service/api.py, services/agent/tests (file mới). KHÔNG build image agent tới khi M7 đo xong.**
+**K6 — XONG, ĐÃ NHẢ 02/12 (pytest case 72→90; 0 Gemini/Docker; đo thật chờ sau M7) (bộ ảnh biên lai GIẢ LẬP + script đo biên lai, 0 lượt Gemini khi soạn; đo thật ≤ 30 lượt sau M7, chủ dự án duyệt): services/case/scripts/eval_receipts.py (mới), services/case/eval_data/receipts/** (mới).**
+
+**K7 — ĐANG GIỮ 02/12 (bộ dữ liệu GIẢ LẬP ~100 hồ sơ cho demo, chủ dự án duyệt; chỉ code + test, KHÔNG Docker/DB/Gemini/commit):** `data_sim/**` (mới, gốc repo), `scripts/sim_*.py` (mới), phần reset-demo của các service sở hữu dữ liệu (CHỈ hàm seed/reset: services/{customer,ledger,case,document,approval,payment}/scripts/seed_demo.py + route reset nếu cần), services/agent/scripts/reset_demo.py, docs/10_kich_ban_demo.md (thêm mục dữ liệu), docs/DEPLOY.md §4–5.
 
 ## ‹Phiên / thành viên khác›
 

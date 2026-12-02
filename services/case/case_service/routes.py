@@ -2,17 +2,18 @@
 /cases*, /dashboard, /admin/cases/open-overdue, /admin/status, /tools/* (API công cụ cho agent-service, M5)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, File, Header, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from collectflow_common.errors import Invalid
-from case_service import case_opening, cases, dashboard, remote, rules_meta, system
+from case_service import case_opening, cases, dashboard, receipts, remote, rules_meta, system
 from case_service.access import get_case_for, get_invoice_case_for
 from case_service.db import get_db
 from case_service.models import User
 from case_service.schemas import (CaseDetail, CaseOut, CaseStatus, CaseSummary, DashboardOut, EvidenceIn, EvidenceOut,
-                                  IntentsIn, ResponseIn, ResponseOut, StatusIn)
+                                  IntentsIn, ReceiptManualIn, ReceiptOut, ResponseIn, ResponseOut, StatusIn)
 from case_service.security import get_current_user, require_role
 
 router = APIRouter()
@@ -45,6 +46,38 @@ def set_intents(case_id: str, response_id: str, body: IntentsIn, user: User = De
 @router.post("/cases/{case_id}/evidence", response_model=EvidenceOut, status_code=201, tags=["cases"])
 def add_evidence(case_id: str, body: EvidenceIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return cases.add_evidence(db, user, case_id, body.ref_type, body.ref_id, body.source, body.note)
+
+
+# ---------- K3: biên lai khách gửi — chứng cứ, KHÔNG đổi số dư/giao dịch/trạng thái thanh toán (B1/B2). Phạm vi hồ sơ (B8):
+# staff không phải chủ ⇒ audit + 404. Route ĐỒNG BỘ (threadpool) vì gọi llm-gateway + ledger bằng HTTP đồng bộ.
+@router.get("/cases/{case_id}/receipts", response_model=list[ReceiptOut], tags=["receipts"])
+def list_receipts(case_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return receipts.list_receipts(db, user, case_id)
+
+
+@router.post("/cases/{case_id}/receipts", response_model=ReceiptOut, status_code=201, tags=["receipts"])
+def upload_receipt(case_id: str, file: UploadFile = File(...), user: User = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    data = file.file.read(receipts.MAX_BYTES + 1)         # đọc tối đa trần + 1 byte: vượt ⇒ 422, không nạp tệp lớn
+    return receipts.upload(db, user, case_id, file.filename, data)
+
+
+@router.post("/cases/{case_id}/receipts/{receipt_id}/manual", response_model=ReceiptOut, tags=["receipts"])
+def receipt_manual(case_id: str, receipt_id: str, body: ReceiptManualIn, user: User = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    return receipts.manual(db, user, case_id, receipt_id, body.amount, body.txn_ref, body.paid_at, body.provider)
+
+
+@router.post("/cases/{case_id}/receipts/{receipt_id}/recheck", response_model=ReceiptOut, tags=["receipts"])
+def receipt_recheck(case_id: str, receipt_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return receipts.recheck(db, user, case_id, receipt_id)
+
+
+@router.get("/cases/{case_id}/receipts/{receipt_id}/image", tags=["receipts"])
+def receipt_image(case_id: str, receipt_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    data, mime = receipts.get_image(db, user, case_id, receipt_id)
+    return Response(content=data, media_type=mime, headers={
+        "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Cache-Control": "private, no-store"})
 
 
 @router.patch("/cases/{case_id}/status", response_model=CaseOut, tags=["cases"])

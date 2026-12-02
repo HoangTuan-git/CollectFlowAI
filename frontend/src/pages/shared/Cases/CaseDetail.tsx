@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
-import { api } from "@/api/client"
-import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, GraphOut, Intent } from "@/api/types"
+import { api, fetchReceiptImage, receiptsApi } from "@/api/client"
+import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, GraphOut, Intent, ReceiptCheck, ReceiptVerdict } from "@/api/types"
 import { useAuth } from "@/auth/AuthContext"
 import { DocKindBadge, GraphView } from "@/components/graph"
 import { Alert, Badge, Button, Card, Empty, Field, Spinner, Table, Td, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
@@ -95,6 +95,8 @@ export default function CaseDetailPage() {
         <ResponsesCard d={d} onDone={reload} />
         <EvidenceCard d={d} onDone={reload} />
       </div>
+
+      <ReceiptsCard caseId={d.case.id} onDone={reload} />
 
       <ProposalsCard d={d} onDone={reload} />
 
@@ -358,5 +360,111 @@ function CaseGraphCard({ caseId }: { caseId: string }) {
       {!show ? <p className="text-sm text-slate-500">Quan hệ khách hàng – hợp đồng – hóa đơn – giao dịch – tài liệu – chính sách, mỗi cạnh có nguồn phát sinh.</p>
         : g.loading ? <Spinner /> : g.error ? <Alert>{g.error}</Alert> : g.data ? <GraphView g={g.data} /> : null}
     </Card>
+  )
+}
+
+// ---- K3: biên lai khách gửi. Mô hình chỉ ĐỌC ảnh; kết luận đối chiếu do code (case-service) — không đổi số dư.
+const VERDICT: Record<ReceiptVerdict, { label: string; tone: "green" | "red" | "amber" | "gray" }> = {
+  KHOP: { label: "KHỚP", tone: "green" },
+  KHONG_KHOP_NGHI_GIA: { label: "NGHI GIẢ / KHÔNG KHỚP", tone: "red" },
+  CHO_XAC_MINH: { label: "CHỜ XÁC MINH", tone: "amber" },
+  CHUA_TRICH_DUOC: { label: "CHƯA TRÍCH ĐƯỢC", tone: "gray" },
+}
+
+function ReceiptsCard({ caseId, onDone }: { caseId: string; onDone: () => void }) {
+  const list = useLoad(() => receiptsApi.list(caseId), [caseId])
+  const [file, setFile] = useState<File | null>(null)
+  const act = useAction()
+  async function upload(e: FormEvent) {
+    e.preventDefault()
+    if (!file) return
+    const r = await act.run(() => receiptsApi.upload(caseId, file))
+    if (r) { setFile(null); (e.target as HTMLFormElement).reset(); list.reload(); onDone() }
+  }
+  return (
+    <Card title="Biên lai khách gửi">
+      <Alert tone="amber">Biên lai là chứng cứ do khách tự cung cấp: kết quả đối chiếu KHÔNG đổi số dư và không ghi nhận đã thu tiền. Chỉ giao dịch thành công đã xác minh trong sổ mới được tính.</Alert>
+      {list.error && <div className="mt-2"><Alert>{list.error}</Alert></div>}
+      <div className="mt-3 space-y-3">
+        {list.loading && !list.data && <Spinner />}
+        {list.data?.length === 0 && <Empty>Chưa có biên lai.</Empty>}
+        {list.data?.map((r) => <ReceiptItem key={r.id} caseId={caseId} r={r} onDone={() => { list.reload(); onDone() }} />)}
+      </div>
+      <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
+        <Field label="Ảnh biên lai (JPEG, PNG, WebP tối đa 4 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+        <Button type="submit" disabled={!file || act.busy}>{act.busy ? "Đang đọc ảnh và đối chiếu..." : "Tải lên và kiểm tra"}</Button>
+        {act.error && <div className="w-full"><Alert>{act.error}</Alert></div>}
+      </form>
+    </Card>
+  )
+}
+
+function ReceiptItem({ caseId, r, onDone }: { caseId: string; r: ReceiptCheck; onDone: () => void }) {
+  const v = VERDICT[r.verdict] ?? VERDICT.CHUA_TRICH_DUOC
+  const x = r.extracted
+  const [img, setImg] = useState<string | null>(null)
+  const [manual, setManual] = useState(r.verdict === "CHUA_TRICH_DUOC")
+  const [amount, setAmount] = useState(x?.amount != null ? String(x.amount) : "")
+  const [ref, setRef] = useState(x?.txn_ref ?? "")
+  const [paidAt, setPaidAt] = useState(x?.paid_at_text ?? "")
+  const act = useAction()
+  useEffect(() => () => { if (img) URL.revokeObjectURL(img) }, [img])
+  async function toggleImage() {
+    if (img) { setImg(null); return }
+    const u = await act.run(() => fetchReceiptImage(caseId, r.id))
+    if (u) setImg(u)
+  }
+  async function saveManual(e: FormEvent) {
+    e.preventDefault()
+    const ok = await act.run(() => receiptsApi.manual(caseId, r.id, { amount: Number(amount), txn_ref: ref.trim() || null, paid_at: paidAt.trim() || null }))
+    if (ok) { setManual(false); onDone() }
+  }
+  async function recheck() {
+    const ok = await act.run(() => receiptsApi.recheck(caseId, r.id))
+    if (ok) onDone()
+  }
+  const mp = r.matched_payment
+  return (
+    <div className="rounded-md border border-slate-200 p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={v.tone}>{v.label}</Badge>
+        <span className="font-medium">{r.filename}</span>
+        <span className="text-xs text-slate-500">{fmtDate(r.created_at)} · {(r.size / 1024).toFixed(0)} KB · {r.source === "manual" ? "nhập tay" : r.source === "llm" ? "mô hình đọc ảnh" : "chưa có dữ liệu"}</span>
+        <span className="ml-auto flex gap-3 text-xs">
+          <button type="button" className="text-indigo-700 hover:underline" onClick={toggleImage}>{img ? "Ẩn ảnh" : "Xem ảnh"}</button>
+          {x && <button type="button" className="text-indigo-700 hover:underline" onClick={recheck} disabled={act.busy}>Đối chiếu lại</button>}
+          <button type="button" className="text-indigo-700 hover:underline" onClick={() => setManual(!manual)}>{manual ? "Huỷ nhập tay" : "Nhập tay"}</button>
+        </span>
+      </div>
+      {r.reasons && r.reasons.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">{r.reasons.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+      {x && (
+        <dl className="mt-2 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-2">
+          <Row k="Số tiền">{x.amount != null ? vnd(x.amount) : "không đọc được"}</Row>
+          <Row k="Bằng chữ">{x.amount_in_words ?? "-"}</Row>
+          <Row k="Mã giao dịch"><span className="font-mono">{x.txn_ref ?? "-"}</span></Row>
+          <Row k="Thời gian">{x.paid_at_text ?? "-"}</Row>
+          <Row k="Ngân hàng / ví">{x.provider ?? "-"}</Row>
+          <Row k="Người nhận">{[x.receiver_name, x.receiver_account].filter(Boolean).join(" · ") || "-"}</Row>
+        </dl>
+      )}
+      {x?.anomalies && x.anomalies.length > 0 && (
+        <div className="mt-2 text-xs text-rose-700">Dấu hiệu bất thường (mô hình báo): {x.anomalies.join("; ")}</div>
+      )}
+      {mp && (
+        <div className="mt-2 rounded bg-slate-50 p-2 text-xs">
+          Giao dịch đối chiếu trong sổ: <span className="font-mono">{mp.provider_ref}</span> {vnd(mp.amount)} <Badge tone={statusTone(mp.status)}>{PAYMENT_STATUS_LABEL[mp.status] ?? mp.status}</Badge> {mp.verified_at ? `xác minh ${fmtDate(mp.verified_at)}` : "chưa xác minh"}
+        </div>
+      )}
+      {img && <img src={img} alt={`Biên lai ${r.filename}`} className="mt-2 max-h-96 rounded border border-slate-200" />}
+      {manual && (
+        <form onSubmit={saveManual} className="mt-2 grid gap-2 border-t border-slate-100 pt-2 sm:grid-cols-4">
+          <Field label="Số tiền (VND)"><input className={inputCls} type="number" min={1} required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Mã giao dịch"><input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+          <Field label="Thời gian (dd/mm/yyyy HH:MM)"><input className={inputCls} value={paidAt} onChange={(e) => setPaidAt(e.target.value)} placeholder="05/11/2026 17:00" /></Field>
+          <div className="flex items-end"><Button type="submit" disabled={act.busy || !amount}>Lưu và đối chiếu</Button></div>
+        </form>
+      )}
+      {act.error && <div className="mt-2"><Alert>{act.error}</Alert></div>}
+    </div>
   )
 }

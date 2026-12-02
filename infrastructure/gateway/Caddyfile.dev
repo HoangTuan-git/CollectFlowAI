@@ -4,6 +4,12 @@
 {
 	admin off
 	auto_https off
+	# Tin proxy NỘI BỘ (nginx frontend, Caddy ngoài, Vite dev) ⇒ GIỮ X-Forwarded-For của chúng thay vì ghi đè bằng IP
+	# nginx — payment-service cần IP khách thật để giới hạn lần tra mã xác minh theo IP (Caddy ngoài cùng vẫn ghi đè XFF
+	# do khách gửi, nên khách không giả được IP trên prod).
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 :8080 {
@@ -48,6 +54,13 @@
 	}
 	@payment path /api/payment-requests /api/payment-requests/* /api/payments/*
 	handle @payment {
+		reverse_proxy payment:8000
+	}
+	# Cổng xác minh yêu cầu thanh toán (CÔNG KHAI, không đăng nhập, chỉ đọc) + thanh toán MoMo MOCK công khai cho request
+	# ISSUED (payment-service tự giới hạn lần thử theo IP; PUBLIC_MOCK_PAY_ENABLED=off ⇒ 404). Chỉ mở đúng hai tiền tố này —
+	# tiền tố /api/public/ khác KHÔNG tự động công khai.
+	@publicverify path /api/public/verify/* /api/public/pay/*
+	handle @publicverify {
 		reverse_proxy payment:8000
 	}
 

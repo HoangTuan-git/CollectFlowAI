@@ -40,6 +40,16 @@ class PaymentRequest(Base):
     ledger_ack: Mapped[bool] = mapped_column(Boolean, default=False)
     payment_id: Mapped[str | None] = mapped_column(String(36), nullable=True)   # giao dịch ledger ghi cho request này
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Cổng xác minh công khai (pay_0002): mã 8 ký tự duy nhất; tên người duyệt ĐÃ CHE + số hoá đơn lưu sẵn lúc phát hành
+    # để tra mã không phải gọi service khác (không lộ dữ liệu khách, không phụ thuộc identity khi khách đang kiểm tra).
+    verify_code: Mapped[str] = mapped_column(String(8), unique=True, index=True, default=lambda: _new_verify_code())
+    approver_name_masked: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    invoice_no: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+
+def _new_verify_code() -> str:
+    from payment_service.verify import new_code     # tránh import vòng (verify → events → models)
+    return new_code()
 
 
 Outbox = make_outbox_model(Base)

@@ -97,3 +97,75 @@ export function qs(params: Record<string, string | undefined | null>): string {
   const s = u.toString()
   return s ? `?${s}` : ""
 }
+
+// ---- Cổng xác minh yêu cầu thanh toán (K1): CÔNG KHAI — không gắn JWT, không đụng phiên đăng nhập.
+export async function verifyPaymentCode(code: string): Promise<import("./types").PublicVerifyResult> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/public/verify/${encodeURIComponent(code.trim())}`)
+  } catch {
+    throw new ApiError(0, "Không kết nối được máy chủ, hãy thử lại sau.")
+  }
+  const text = await res.text()
+  let data: unknown = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = null
+  }
+  if (!res.ok) {
+    const d = data && typeof data === "object" && "detail" in data ? detailText((data as { detail: unknown }).detail) : ""
+    throw new ApiError(res.status, d || (res.status === 429 ? "Bạn đã tra mã quá nhiều lần. Vui lòng thử lại sau ít phút." : `Lỗi ${res.status}`))
+  }
+  return data as import("./types").PublicVerifyResult
+}
+
+// ---- K3 — biên lai khách gửi (case-service /cases/{id}/receipts). Tải ảnh có thể chờ mô hình đọc ảnh tới ~2 phút.
+export const receiptsApi = {
+  list: (caseId: string) => api.get<import("./types").ReceiptCheck[]>(`/cases/${caseId}/receipts`),
+  upload: (caseId: string, file: File) => {
+    const f = new FormData()
+    f.append("file", file)
+    return request<import("./types").ReceiptCheck>("POST", `/cases/${caseId}/receipts`, undefined, { form: f, timeoutMs: 180_000 })
+  },
+  manual: (caseId: string, id: string, body: import("./types").ReceiptManualIn) =>
+    api.post<import("./types").ReceiptCheck>(`/cases/${caseId}/receipts/${id}/manual`, body),
+  recheck: (caseId: string, id: string) => api.post<import("./types").ReceiptCheck>(`/cases/${caseId}/receipts/${id}/recheck`),
+}
+
+/** Ảnh biên lai (cần JWT nên không dùng thẳng <img src>): trả object URL — bên gọi nhớ URL.revokeObjectURL. */
+export async function fetchReceiptImage(caseId: string, id: string): Promise<string> {
+  const s = loadSession()
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/cases/${caseId}/receipts/${id}/image`, { headers: s ? { Authorization: `Bearer ${s.token}` } : {} })
+  } catch {
+    throw new ApiError(0, "Không kết nối được máy chủ.")
+  }
+  if (!res.ok) throw new ApiError(res.status, `Không tải được ảnh (lỗi ${res.status}).`)
+  return URL.createObjectURL(await res.blob())
+}
+
+// ---- Thanh toán MoMo MOCK công khai (K1): không gắn JWT; KHÔNG gửi số tiền (máy chủ lấy từ yêu cầu thanh toán).
+export async function mockPayPublic(code: string, ket_qua: "success" | "fail" = "success"): Promise<import("./types").PublicMockPayResult> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/public/pay/${encodeURIComponent(code.trim())}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ket_qua }),
+    })
+  } catch {
+    throw new ApiError(0, "Không kết nối được máy chủ, hãy thử lại sau.")
+  }
+  const text = await res.text()
+  let data: unknown = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = null
+  }
+  if (!res.ok) {
+    const d = data && typeof data === "object" && "detail" in data ? detailText((data as { detail: unknown }).detail) : ""
+    throw new ApiError(res.status, d || `Lỗi ${res.status}`)
+  }
+  return data as import("./types").PublicMockPayResult
+}
