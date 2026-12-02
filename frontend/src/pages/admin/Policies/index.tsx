@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { api, qs } from "@/api/client"
 import type { PolicyDoc, PolicySearch, PolicyVersion } from "@/api/types"
-import { Alert, Badge, Button, Card, Empty, Field, Spinner, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
+import { Alert, Badge, Button, Card, Empty, Field, inputCls, statusTone, useAction, useLoad, SkeletonList } from "@/components/ui"
 import { fmtDate } from "@/components/format"
 
 const VERSION_STATUS: Record<string, string> = { draft: "Nháp", approved: "Đã duyệt", revoked: "Đã thu hồi" }
@@ -109,7 +109,7 @@ export default function Policies() {
         {create.error && <div className="mt-2"><Alert>{create.error}</Alert></div>}
       </Card>
 
-      {docs.loading && !docs.data && <Spinner />}
+      {docs.loading && !docs.data && <SkeletonList n={2} />}
       {docs.error && <Alert>{docs.error}</Alert>}
       {docs.data?.length === 0 && <Empty>Chưa có chính sách.</Empty>}
       {docs.data?.map((d) => (

@@ -55,6 +55,22 @@ kế toán, không bán mascot. Glaux chỉ còn là avatar tĩnh nhỏ (“Tr�
 - Lời chào Tổng quan: luôn dáng chờ (giống hình mẫu chủ dự án gửi), chữ nói có bao nhiêu đề xuất chờ duyệt.
 - `/login` do chủ dự án tự chỉnh (có trạng thái riêng khi gõ mật khẩu), không thuộc quy ước này.
 
+## Hiệu năng (đo 02/12/2026)
+
+Đo trên trang AI Agent Workspace (1 Glaux động, 72px), Edge headless, 5 giây, `TaskDuration` của luồng chính:
+
+| | Máy thường | CPU chậm 4 lần |
+| :-- | :-- | :-- |
+| Không Glaux | 33 ms CPU/giây | 41 ms/giây |
+| Glaux bản gốc (60 fps) | 258 ms/giây (≈ +225, ~22% một nhân) | 360 ms/giây |
+| **Glaux sau khi vá (30 fps + `contain`)** | **122 ms/giây (≈ +90)** | **196 ms/giây** |
+
+FPS của trang luôn 58–60 (không giật); bộ nhớ JS ~4,5 MB. Chi phí chính là bố cục + vẽ lại SVG mỗi khung, không phải JS.
+Hai chỗ vá: (1) `frontend/src/vendor/glaux/glaux-mascot.mjs` — vòng lặp vẽ tối đa ~30 khung/giây (có chú thích “GlauxFlow vá”;
+**đã vá cả bản gốc** `D:\MOMO CONTEST\MASCOT\glaux-mascot\dist\glaux-mascot.js` + `.mjs` và ghi vào README §14 của thư viện, 02/12) · (2) `Glaux.tsx`: khung bọc có
+`contain: layout paint style`. Thư viện vốn tự dừng vẽ khi tab ẩn hoặc Glaux ra khỏi màn hình; bản tĩnh (`GlauxStill`) chỉ vẽ một lần.
+Vì vậy giữ quy ước: mỗi màn hình tối đa một Glaux động.
+
 ## Xưng hô của agent (chủ dự án chốt 02/12/2026)
 
 Agent mang hình Glaux nên **đôi khi tự xưng “Glaux”**, ở các khoảnh khắc then chốt: bắt đầu (“Glaux đang đọc hồ sơ…”),

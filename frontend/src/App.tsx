@@ -13,12 +13,13 @@ import Policies from "@/pages/admin/Policies"
 import DataSources from "@/pages/admin/DataSources"
 import AuditLog from "@/pages/admin/AuditLog"
 import Settings from "@/pages/admin/Settings"
-import VerifyPayment from "@/pages/public/VerifyPayment"
+import VerifyPayment, { LegacyVerifyRedirect } from "@/pages/public/VerifyPayment"
 import AgentBatches from "@/pages/shared/AgentBatches"
 import AgentBatchDetail from "@/pages/shared/AgentBatches/Detail"
 
 // Trang chủ giới thiệu tách gói riêng (Lenis, CSS trang chủ) để trang nghiệp vụ không phải tải.
 const Landing = lazy(() => import("@/pages/Landing"))
+const About = lazy(() => import("@/pages/Landing/About"))
 
 // "/" khi chưa đăng nhập là trang chủ giới thiệu; các đường khác chưa đăng nhập ⇒ /login.
 function Shell() {
@@ -38,8 +39,11 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       {/* CÔNG KHAI, không đăng nhập: cổng xác minh yêu cầu thanh toán cho khách */}
-      <Route path="/xac-minh" element={<VerifyPayment />} />
-      <Route path="/xac-minh/:code" element={<VerifyPayment />} />
+      <Route path="/verify" element={<VerifyPayment />} />
+      <Route path="/xac-minh" element={<LegacyVerifyRedirect />} />
+      {/* CÔNG KHAI: trang Về GlauxFlow (câu chuyện từ cái tên), cùng gói lazy với trang chủ */}
+      <Route path="/about" element={<Suspense fallback={<div style={{ minHeight: "100vh", background: "#111316" }} />}><About /></Suspense>} />
+      <Route path="/xac-minh/:code" element={<LegacyVerifyRedirect />} />
       <Route element={<Shell />}>
         <Route index element={<Dashboard />} />
         <Route path="cases" element={<CaseList />} />

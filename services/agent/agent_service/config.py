@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     agent_parallel_tools: bool = True   # K10: tool CHỈ ĐỌC trong cùng một bước chạy đồng thời (False ⇒ tuần tự như cũ)
     agent_tool_workers: int = 4         # K10: số luồng tối đa cho một đợt tool đọc song song
     as_of_date: date | None = None
-    xac_minh_url: str = "/xac-minh"   # trang công khai kiểm mã xác minh yêu cầu thanh toán (dẫn trong thư giải trình)
+    xac_minh_url: str = "/verify"   # trang công khai kiểm mã xác minh yêu cầu thanh toán (dẫn trong thư giải trình)
     # K11: điều tra HÀNG LOẠT (docs/07 §10) — hàng đợi nền trong agent-service
     agent_batch_worker: bool = True          # False ⇒ replica này không chạy lô (chỉ nhận API)
     agent_batch_worker_id: str = ""          # rỗng ⇒ hostname (container khởi động lại giữ hostname ⇒ tự nhận lại lô dở)

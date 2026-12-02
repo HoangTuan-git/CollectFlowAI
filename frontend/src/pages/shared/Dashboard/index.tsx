@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom"
 import { api } from "@/api/client"
 import type { ActionType, CaseStatus, CaseSummary, Dashboard as Dash } from "@/api/types"
-import { Alert, Card, Spinner, useLoad } from "@/components/ui"
+import { Alert, Card, useLoad, SkeletonStats, SkeletonCard, SkeletonText } from "@/components/ui"
 import { ACTION_LABEL, CASE_STATUS_LABEL, displayName, vnd } from "@/components/format"
 import { useAuth } from "@/auth/AuthContext"
 import Glaux from "@/components/Glaux"
-import { Columns, HBars, Segments, type Datum } from "@/components/charts"
+import { Columns, CountUp, Donut, HBars, type Datum } from "@/components/charts"
 
 // Trang Tổng quan: thẻ số + biểu đồ. Số tổng lấy từ /dashboard (ledger tính); phân tích tuổi nợ / top khách tính
 // trên danh sách hồ sơ người dùng ĐƯỢC XEM (/cases, đã lọc theo quyền ở case-service) — chỉ cộng `balance` do ledger trả,
@@ -19,9 +19,9 @@ const AGING = [
   { key: "a5", label: "> 60 ngày", min: 61, max: Infinity },
 ]
 // rút gọn tiền cho nhãn trên cột: 128,4 tr · 1,2 tỷ
-const shortVnd = (v: number) => v >= 1e9 ? `${(v / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ` : v >= 1e6 ? `${(v / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr` : vnd(v)
+const shortVnd = (v: number) => v >= 1e9 ? `${(v / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tỷ` : v >= 1e6 ? `${(v / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr` : vnd(Math.round(v))
 
-function Kpi({ label, value, sub, to, icon }: { label: string; value: string | number; sub?: string; to?: string; icon: React.ReactNode }) {
+function Kpi({ label, value, sub, to, icon }: { label: string; value: React.ReactNode; sub?: string; to?: string; icon: React.ReactNode }) {
   const body = (
     <div className="group h-full rounded-2xl border border-line bg-surface p-5 transition hover:border-accent/40">
       <div className="flex items-center justify-between">
@@ -75,37 +75,43 @@ export default function Dashboard() {
         </div>
         {pending > 0 && <Link to="/approvals" className="hidden rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition hover:opacity-90 sm:block">Duyệt ngay</Link>}
       </div>
-      {loading && <Spinner />}
+      {loading && (
+        <div role="status" aria-busy="true" className="space-y-5"><span className="sr-only">Đang tải tổng quan…</span>
+          <SkeletonStats n={4} />
+          <div className="grid gap-4 lg:grid-cols-5"><SkeletonCard body="columns" className="lg:col-span-3" /><SkeletonCard body="bars" className="lg:col-span-2" /></div>
+          <div className="grid gap-4 lg:grid-cols-2"><SkeletonCard body="bars" /><SkeletonCard body="bars" /></div>
+        </div>
+      )}
       {error && <Alert>{error}</Alert>}
       {data && (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Kpi label="Tổng dư nợ quá hạn" value={vnd(data.overdue_balance_total)} sub="Chỉ trừ giao dịch đã xác minh"
+            <Kpi label="Tổng dư nợ quá hạn" value={<CountUp value={data.overdue_balance_total} fmt={(v) => vnd(Math.round(v / 1000) * 1000)} />} sub="Chỉ trừ giao dịch đã xác minh"
               icon={I(<><rect x="2.5" y="5.5" width="19" height="13" rx="2.5" /><path d="M2.5 10h19M6.5 15h3" /></>)} />
-            <Kpi label="Hồ sơ đang mở" value={data.open_cases} to="/cases" sub={cases.data ? `${overdue.length} hồ sơ đang quá hạn` : undefined}
+            <Kpi label="Hồ sơ đang mở" value={<CountUp value={data.open_cases} delay={80} />} to="/cases" sub={cases.data ? `${overdue.length} hồ sơ đang quá hạn` : undefined}
               icon={I(<><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></>)} />
-            <Kpi label="Đề xuất chờ duyệt" value={data.pending_proposals} to="/approvals" sub={pending ? "Bấm để duyệt" : "Đã xử lý hết"}
+            <Kpi label="Đề xuất chờ duyệt" value={<CountUp value={data.pending_proposals} delay={160} />} to="/approvals" sub={pending ? "Bấm để duyệt" : "Đã xử lý hết"}
               icon={I(<><path d="M9 12l2 2 4-4" /><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" /></>)} />
-            <Kpi label="Quá hạn trung bình" value={cases.data ? `${avgDays} ngày` : "…"} sub="Trên các hồ sơ còn dư nợ"
+            <Kpi label="Quá hạn trung bình" value={cases.data ? <CountUp value={avgDays} delay={240} fmt={(v) => `${Math.round(v)} ngày`} /> : "…"} sub="Trên các hồ sơ còn dư nợ"
               icon={I(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>)} />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-5">
             <Card title="Dư nợ theo tuổi nợ" className="lg:col-span-3">
-              {cases.error ? <Alert>{cases.error}</Alert> : !cases.data ? <Spinner /> :
+              {cases.error ? <Alert>{cases.error}</Alert> : !cases.data ? <SkeletonText lines={6} /> :
                 <Columns data={aging} fmt={vnd} short={shortVnd} caption="Dư nợ quá hạn theo số ngày quá hạn" />}
             </Card>
             <Card title="Hồ sơ theo trạng thái" className="lg:col-span-2">
-              <Segments data={status} caption="Số hồ sơ theo trạng thái" unit="hồ sơ" />
+              <Donut data={status} caption="Số hồ sơ theo trạng thái" unit="hồ sơ" />
             </Card>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Khách hàng dư nợ lớn nhất">
-              {!cases.data ? <Spinner /> : <HBars data={top} fmt={vnd} caption="5 khách hàng có dư nợ lớn nhất" />}
+              {!cases.data ? <SkeletonText lines={5} /> : <HBars data={top} fmt={(v) => vnd(Math.round(v / 1000) * 1000)} caption="5 khách hàng có dư nợ lớn nhất" />}
             </Card>
             <Card title="Hành động Rule Engine khuyến nghị">
-              <HBars data={actions} fmt={(v) => `${v} hồ sơ`} caption="Số hồ sơ theo hành động được khuyến nghị" />
+              <HBars data={actions} fmt={(v) => `${Math.round(v)} hồ sơ`} caption="Số hồ sơ theo hành động được khuyến nghị" />
             </Card>
           </div>
         </>

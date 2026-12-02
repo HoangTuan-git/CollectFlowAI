@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import type { CaseSummary } from "@/api/types"
 import { CASE_STATUS_LABEL, vnd } from "@/components/format"
+import { Skeleton } from "@/components/ui"
 
 // Hộp thoại chọn hồ sơ cho thanh hỏi của Agent (cách chọn học từ ContextChips của NexisHire: chip "+ Hồ sơ" mở hộp thoại
 // có ô lọc, chọn xong thành chip có ×). Portal ra body; Esc hoặc bấm nền ⇒ đóng; ↑/↓ + Enter để chọn bằng bàn phím.
@@ -43,7 +44,15 @@ export default function CasePicker({ cases, error, onPick, onClose }: { cases: C
         </div>
         <div className="flex-1 overflow-y-auto p-2">
           {error ? <p className="px-3 py-6 text-center text-sm text-rose-700">{error}</p>
-            : !cases ? <p className="px-3 py-6 text-center text-sm text-muted">Đang tải hồ sơ…</p>
+            : !cases ? (
+              <div role="status" aria-busy="true" className="space-y-1"><span className="sr-only">Đang tải hồ sơ…</span>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <div key={i} className="flex items-center gap-3 px-3 py-2.5"><Skeleton className="h-9 w-9 rounded-xl" />
+                    <div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-44" /><Skeleton className="h-3 w-60" /></div>
+                    <div className="space-y-1.5"><Skeleton className="ml-auto h-3.5 w-20" /><Skeleton className="ml-auto h-3 w-24" /></div></div>
+                ))}
+              </div>
+            )
             : !shown.length ? <p className="px-3 py-6 text-center text-sm text-muted">{term ? "Không có hồ sơ nào khớp." : "Bạn chưa có hồ sơ nào."}</p>
             : (
               <ul role="listbox" aria-label="Hồ sơ">

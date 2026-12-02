@@ -48,18 +48,17 @@ export default function AppLayout() {
 
   // rail = thanh dọc thu gọn trên máy tính (chữ ẩn tới khi rê chuột); ngăn kéo mobile luôn hiện chữ
   const nav = (rail: boolean) => (
-    <nav className={`flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden ${rail ? "px-2" : "px-3"}`} aria-label="Điều hướng chính">
+    <nav className={`no-sb flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden ${rail ? "px-2" : "px-3"}`} aria-label="Điều hướng chính">
       {items.map((i, k) => (
         <div key={i.to}>
           {i.admin && !items[k - 1]?.admin && (rail
-            ? <div className="relative mx-2 mb-1.5 mt-4 h-4"><span className="rail-line absolute inset-x-0 top-1/2 border-t border-line" /><span className="rail-label relative bg-transparent px-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</span></div>
+            ? <div className="rail-sec relative mx-2 mb-1.5 mt-4 h-4"><span className="rail-line absolute inset-x-0 top-1/2 border-t border-line" /><span className="rail-label relative bg-transparent px-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</span></div>
             : <div className="px-3 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</div>)}
           <NavLink
             to={i.to}
             end={i.to === "/" || i.to === "/agent"}
-            title={rail ? i.label : undefined}
             className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl py-2 text-sm transition ${rail ? "px-[15px]" : "px-3"} ${isActive ? "bg-accent-soft font-semibold text-fg" : "text-muted hover:bg-slate-100 hover:text-fg"}`}
+              `flex items-center gap-3 rounded-xl py-2 text-sm transition ${rail ? "px-[16px]" : "px-3"} ${isActive ? "bg-accent-soft font-semibold text-fg" : "text-muted hover:bg-slate-100 hover:text-fg"}`}
           >
             {({ isActive }) => (<><span className={`shrink-0 ${isActive ? "text-accent" : ""}`}>{i.icon}</span><span className={rail ? "rail-label" : ""}>{i.label}</span></>)}
           </NavLink>
@@ -91,10 +90,10 @@ export default function AppLayout() {
       </div>
     </div>
   )
-  const railBtn = "flex w-full items-center gap-3 rounded-xl px-[15px] py-2 text-sm text-muted transition hover:bg-slate-100 hover:text-fg"
+  const railBtn = "flex w-full items-center gap-3 rounded-xl px-[16px] py-2 text-sm text-muted transition hover:bg-slate-100 hover:text-fg"
   const railFoot = (
-    <div className="space-y-0.5 border-t border-line px-2 py-2">
-      <div className="flex items-center gap-3 rounded-xl px-[9px] py-1.5" title={user?.full_name}>
+    <div className="rail-foot space-y-0.5 border-t border-line px-2 py-2">
+      <div className="rail-me flex items-center gap-3 rounded-xl px-[10px] py-1.5" title={user?.full_name}>
         <div className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full bg-accent text-xs font-bold text-on-accent">{initial}</div>
         <div className="rail-label min-w-0">
           <div className="truncate text-sm font-semibold text-fg">{user?.full_name}</div>
@@ -102,7 +101,7 @@ export default function AppLayout() {
         </div>
       </div>
       {/* thu gọn: chỉ hình chế độ đang dùng; mở rộng: công tắc 3 nấc */}
-      <div className="relative flex h-10 items-center px-[15px] text-muted">
+      <div className="rail-theme relative flex h-10 items-center px-[17.5px] text-muted">
         <span className="side-mark shrink-0"><ThemeGlyph /></span>
         <ThemeSwitch className="rail-label absolute left-[8px]" />
       </div>
@@ -118,7 +117,7 @@ export default function AppLayout() {
 
       {/* máy tính: thanh dọc nổi, bo tròn, thu gọn chỉ icon; rê chuột thì mở đủ (đè lên nội dung) */}
       <aside className="side-rail fixed bottom-3 left-3 top-3 z-40 hidden flex-col overflow-hidden rounded-3xl border border-line bg-surface lg:flex">
-        <div className="relative flex h-16 shrink-0 items-center px-[19px]">
+        <div className="rail-brand relative flex h-16 shrink-0 items-center px-[19px]">
           <LogoMark size={30} className="side-mark shrink-0" />
           <div className="rail-label absolute left-[19px] top-1/2 -translate-y-1/2"><Logo height={26} /></div>
         </div>

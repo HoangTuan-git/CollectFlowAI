@@ -1,20 +1,21 @@
 """API payment-service — đường dẫn giữ NGUYÊN: /payment-requests*, /payments/mock/callback.
 Nội bộ (token dịch vụ payment:read): GET /internal/invoices/{id}/open-requests (snapshot Rule Engine) ·
 GET /internal/payment-requests?case_id= · GET /internal/graph/export (payment:graph).
-CÔNG KHAI (không đăng nhập, giới hạn theo IP): GET /public/verify/{code} — cổng xác minh, chỉ đọc (verify.py) ·
-POST /public/pay/{code} — thanh toán MoMo MOCK cho request ISSUED (PUBLIC_MOCK_PAY_ENABLED; tắt ⇒ 404)."""
+CÔNG KHAI (không đăng nhập, giới hạn theo IP; mã nằm trong BODY, không trên URL): POST /public/verify {code} — cổng xác
+minh tầng 1, chỉ đọc (verify.py) · POST /public/pay {code, ket_qua} — thanh toán MoMo MOCK cho request ISSUED còn hạn
+(PUBLIC_MOCK_PAY_ENABLED; tắt ⇒ 404)."""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, model_validator
+from fastapi import APIRouter, Depends, Header, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
-from payment_service import events, remote, service, verify
+from payment_service import events, portal, remote, service, verify
 from payment_service.db import get_db
 from payment_service.models import PaymentRequest
 
@@ -40,8 +41,12 @@ class PaymentRequestOut(ORM):
     provider_ref: str
     issued_by: str
     created_at: datetime
-    verify_code: str | None = None      # mã xác minh cho khách, dạng nhóm 4-4 (K7QM-3XPA)
-    verify_url: str | None = None       # {PUBLIC_BASE_URL}/xac-minh/{mã} — gửi kèm tin nhắn đòi tiền / in thành QR
+    # Mã xác minh RÕ chỉ có trong response PHÁT HÀNH (đọc từ đối tượng vừa tạo trong bộ nhớ); DB chỉ lưu hash ⇒ các API
+    # liệt kê / xem lại trả None. `verify_hint`: 2 ký tự cuối để nhân viên đối chiếu khi khách gọi.
+    verify_code: str | None = None      # CF-XXXXX-XXXXX — CHỈ MỘT LẦN
+    verify_url: str | None = None       # {PUBLIC_BASE_URL}/verify#CF-XXXXX-XXXXX (mã sau dấu #: không vào log máy chủ)
+    verify_hint: str | None = Field(default=None, validation_alias="verify_code_hint")
+    due_at: datetime | None = None
 
     @model_validator(mode="after")
     def _verify(self):
@@ -51,10 +56,16 @@ class PaymentRequestOut(ORM):
         return self
 
 
+class VerifyIn(BaseModel):
+    code: str = Field(max_length=64)
+
+
 class VerifyOut(BaseModel):
-    """Phản hồi CÔNG KHAI — mọi khoá luôn có mặt (mã sai cùng hình dạng). KHÔNG có dữ liệu khách/id nội bộ/provider_ref."""
+    """Phản hồi CÔNG KHAI tầng 1 — mọi khoá luôn có mặt (mã sai cùng hình dạng). KHÔNG có dữ liệu cá nhân của khách,
+    id nội bộ, provider_ref. Danh sách khoá được test khoá chặt (TC-13c)."""
+    ket_qua: Literal["VALID", "ALREADY_PAID", "EXPIRED", "NOT_FOUND"]
     hop_le: bool
-    ma: str | None
+    ma_goi_y: str | None
     trang_thai: str | None
     so_tien: int | None
     so_hoa_don: str | None
@@ -67,11 +78,12 @@ class VerifyOut(BaseModel):
 
 
 class MockPayIn(BaseModel):
+    code: str = Field(max_length=64)
     ket_qua: Literal["success", "fail"] = "success"     # kết quả MÔ PHỎNG; KHÔNG có trường số tiền (lấy từ request)
 
 
 class MockPayOut(BaseModel):
-    ma: str | None
+    ma_goi_y: str | None
     trang_thai: str
     so_tien: int
     da_ghi_so: bool
@@ -115,16 +127,51 @@ def callback(body: CallbackIn, user: Principal = Depends(user_dep), db: Session 
 
 
 # ---------- CÔNG KHAI, chỉ đọc, KHÔNG cần đăng nhập (cổng xác minh chống lừa đảo; giới hạn lần thử theo IP)
-@router.get("/public/verify/{code}", response_model=VerifyOut, tags=["public"])
-def public_verify(code: str, request: Request, db: Session = Depends(get_db)):
+@router.post("/public/verify", response_model=VerifyOut, tags=["public"])
+def public_verify(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
     ip = verify.client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
-    return verify.lookup(db, code, ip)
+    return verify.lookup(db, body.code, ip)
 
 
-@router.post("/public/pay/{code}", response_model=MockPayOut, tags=["public"])
-def public_mock_pay(code: str, request: Request, body: MockPayIn | None = None, db: Session = Depends(get_db)):
+@router.post("/public/pay", response_model=MockPayOut, tags=["public"])
+def public_mock_pay(body: MockPayIn, request: Request, db: Session = Depends(get_db)):
     ip = verify.client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
-    return verify.mock_pay(db, code, (body or MockPayIn()).ket_qua, ip)
+    return verify.mock_pay(db, body.code, body.ket_qua, ip)
+
+
+# ---------- TẦNG 2 (đặc tả P2): xem chi tiết bằng mã + OTP — không tài khoản; token 15 phút gắn với 1 yêu cầu
+class OtpConfirmIn(BaseModel):
+    code: str = Field(max_length=64)
+    otp: str = Field(max_length=12)
+
+
+class PortalResponseIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+def _ip(request: Request) -> str:
+    return verify.client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
+
+
+@router.post("/public/verify/otp/request", tags=["public"])
+def portal_otp_request(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
+    return portal.request_otp(db, body.code, _ip(request))
+
+
+@router.post("/public/verify/otp/confirm", tags=["public"])
+def portal_otp_confirm(body: OtpConfirmIn, request: Request, db: Session = Depends(get_db)):
+    return portal.confirm_otp(db, body.code, body.otp, _ip(request))
+
+
+@router.get("/public/case-detail", tags=["public"])
+def portal_case_detail(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    return portal.case_detail(db, portal.request_from_token(db, authorization))
+
+
+@router.post("/public/case-detail/response", status_code=201, tags=["public"])
+def portal_case_response(body: PortalResponseIn, authorization: str | None = Header(default=None),
+                         db: Session = Depends(get_db)):
+    return portal.submit_response(db, portal.request_from_token(db, authorization), body.text)
 
 
 # ---------- nội bộ
@@ -133,7 +180,7 @@ def _row(r: PaymentRequest) -> dict:
     # request (lỗi từ M4, test cụm M7 tìm ra; test đơn vị của case dùng payment GIẢ nên không thấy) ⇒ test hợp đồng ở payment.
     return {"id": r.id, "invoice_id": r.invoice_id, "provider_ref": r.provider_ref, "amount": r.amount, "status": r.status,
             "ledger_ack": r.ledger_ack, "proposal_id": r.proposal_id, "issued_by": r.issued_by,
-            "verify_code": verify.display(r.verify_code), "created_at": r.created_at.isoformat()}
+            "verify_hint": r.verify_code_hint, "created_at": r.created_at.isoformat()}
 
 
 @router.get("/internal/invoices/{invoice_id}/open-requests", tags=["internal"])

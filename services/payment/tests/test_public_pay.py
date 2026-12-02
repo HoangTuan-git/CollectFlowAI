@@ -1,11 +1,13 @@
-"""Thanh toán MoMo MOCK công khai (POST /api/public/pay/{mã}): chỉ request ISSUED; số tiền lấy từ request; đi qua ĐÚNG
-đường xử lý kết quả của callback (service.apply_result) ⇒ ledger nhận đúng 1 giao dịch; gọi lặp ⇒ 409, không ghi lần 2;
-fail ⇒ FAILED, không ghi tiền; mã sai ⇒ 404; cấu hình tắt ⇒ 404; audit public_mock_pay (IP che)."""
-from sqlalchemy import select
+"""Thanh toán MoMo MOCK công khai (POST /api/public/pay, mã trong BODY): chỉ request ISSUED còn hạn; số tiền lấy từ
+request; đi qua ĐÚNG đường xử lý kết quả của callback (service.apply_result) ⇒ ledger nhận đúng 1 giao dịch; gọi lặp ⇒ 409,
+không ghi lần 2; fail ⇒ FAILED, không ghi tiền; mã sai ⇒ 404; hết hạn ⇒ 409; cấu hình tắt ⇒ 404; audit không có mã rõ."""
+from datetime import timedelta
 
-from payment_service import verify
+from sqlalchemy import select, text
+
+from payment_service import codes, verify
 from payment_service.config import settings
-from payment_service.models import Outbox
+from payment_service.models import Outbox, utcnow
 
 IP = {"X-Forwarded-For": "203.0.113.45"}
 
@@ -17,9 +19,9 @@ def _issue(client, staff_h, fakes, pid="p1", amount=2_500_000):
     return r.json()
 
 
-def _pay(client, code, ket_qua=None, **body):
-    payload = {"ket_qua": ket_qua, **body} if ket_qua else (body or None)
-    return client.post(f"/api/public/pay/{code}", headers=IP, json=payload)
+def _pay(client, code, ket_qua=None, **extra):
+    payload = {"code": code, **({"ket_qua": ket_qua} if ket_qua else {}), **extra}
+    return client.post("/api/public/pay", headers=IP, json=payload)
 
 
 def test_pay_success_records_exactly_once_with_request_amount(client, staff_h, fakes):
@@ -28,16 +30,15 @@ def test_pay_success_records_exactly_once_with_request_amount(client, staff_h, f
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["trang_thai"] == "SUCCEEDED" and body["so_tien"] == 2_500_000 and body["da_ghi_so"] is True
-    assert set(body) == {"ma", "trang_thai", "so_tien", "da_ghi_so", "thong_diep"}
-    assert a["provider_ref"] not in r.text
+    assert set(body) == {"ma_goi_y", "trang_thai", "so_tien", "da_ghi_so", "thong_diep"}
+    assert a["provider_ref"] not in r.text and a["verify_code"] not in r.text
     assert list(fakes["core"].payments) == [a["provider_ref"]]                # ledger nhận ĐÚNG 1 giao dịch
     assert fakes["core"].recorded[0]["amount"] == 2_500_000                     # số tiền của REQUEST
-    # nhấn lần hai ⇒ 409 "đã thanh toán", không ghi lần 2
     again = _pay(client, a["verify_code"])
     assert again.status_code == 409 and "đã được thanh toán" in again.json()["detail"]
     assert len(fakes["core"].recorded) == 1
-    v = client.get(f"/api/public/verify/{a['verify_code']}", headers=IP).json()
-    assert v["trang_thai"] == "SUCCEEDED" and v["co_the_thanh_toan"] is False
+    v = client.post("/api/public/verify", headers=IP, json={"code": a["verify_code"]}).json()
+    assert v["ket_qua"] == "ALREADY_PAID" and v["co_the_thanh_toan"] is False
 
 
 def test_pay_fail_marks_failed_without_money(client, staff_h, fakes):
@@ -56,15 +57,25 @@ def test_pay_only_issued(client, staff_h, fakes):
     assert fakes["core"].payments == {}
 
 
-def test_pay_unknown_code_404_and_audit_masked(client, db, staff_h, fakes):
-    r = _pay(client, "QWER-TYUP")
-    assert r.status_code == 404 and "GIẢ MẠO" in r.json()["detail"]
+def test_pay_expired_code_blocked(client, db, staff_h, fakes):
+    a = _issue(client, staff_h, fakes)
+    db.execute(text("UPDATE payment_requests SET verify_expires_at = :t"), {"t": utcnow() - timedelta(seconds=1)})
+    db.commit()
+    r = _pay(client, a["verify_code"])
+    assert r.status_code == 409 and "hết hạn" in r.json()["detail"]
+    assert fakes["core"].payments == {}
+
+
+def test_pay_unknown_code_404_and_audit_without_code(client, db, staff_h, fakes):
+    r = _pay(client, "CF-QWERT-YUPAS")
+    assert r.status_code == 404 and "giả mạo" in r.json()["detail"]
     a = _issue(client, staff_h, fakes)
     _pay(client, a["verify_code"])
     logs = [o.envelope["data"] for o in db.scalars(select(Outbox).where(Outbox.type == "audit.recorded"))]
     pay = [x for x in logs if x["action"] == "public_mock_pay"]
-    assert [x["after"]["hop_le"] for x in pay] == [False, True]
-    assert pay[0]["after"]["ma"] == "QW******" and all(x["after"]["ip"] == "203.0.113.x" for x in pay)
+    assert len(pay) == 2 and pay[0]["after"]["ket_qua"] == "NOT_FOUND" and pay[1]["after"]["ket_qua"] == "SUCCESS"
+    assert all(x["after"]["ip"] == "203.0.113.x" for x in pay)
+    assert "QWERTYUPAS" not in str(logs) and codes.normalize(a["verify_code"]) not in str(logs)
     assert any(x["action"] == "callback" and x["after"]["kenh"] == "public_mock_pay" for x in logs)   # cùng đường callback
 
 
@@ -76,10 +87,10 @@ def test_pay_disabled_404(client, staff_h, fakes, monkeypatch):
 
 
 def test_pay_shares_ip_rate_limit(client, staff_h, fakes, monkeypatch):
-    monkeypatch.setattr(verify, "limiter", verify.RateLimiter(2, 600))
-    assert _pay(client, "ZZZZZZZZ").status_code == 404
-    assert client.get("/api/public/verify/ZZZZZZZZ", headers=IP).status_code == 200
-    assert _pay(client, "ZZZZZZZZ").status_code == 429
+    monkeypatch.setattr(verify, "limiter", verify.RateLimiter(2, 60))
+    assert _pay(client, "CF-ZZZZZ-ZZZZZ").status_code == 404
+    assert client.post("/api/public/verify", headers=IP, json={"code": "CF-ZZZZZ-ZZZZZ"}).status_code == 200
+    assert _pay(client, "CF-ZZZZZ-ZZZZZ").status_code == 429
 
 
 def test_pay_rejects_unknown_outcome(client, staff_h, fakes):

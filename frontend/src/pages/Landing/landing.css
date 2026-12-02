@@ -20,7 +20,7 @@ html:not(.dark) .lp .grad { background-image: linear-gradient(180deg, #18212b 20
 html:not(.dark) .lp .grad-x { background-image: linear-gradient(90deg, #18212b 0%, #18212b 45%, rgba(24, 33, 43, 0.45) 100%); }
 html:not(.dark) .lp .stars { display: none; }
 html:not(.dark) .lp .hero-bg::before { opacity: 0.45; }
-html:not(.dark) .lp .lp-nav { background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.55)); box-shadow: 0 10px 30px -18px rgba(24, 33, 43, 0.35); }
+html:not(.dark) .lp .lp-nav { background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.86)); box-shadow: 0 10px 30px -18px rgba(24, 33, 43, 0.35); }
 html:not(.dark) .lp .lp-nav.solid { background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(244, 246, 248, 0.85)); }
 html:not(.dark) .lp :is(.login-pill, .win, .float-card, .scr) { box-shadow: 0 24px 60px -30px rgba(24, 33, 43, 0.35); }
 html:not(.dark) .lp .wordmark .lt::after { background-image: linear-gradient(180deg, #3a5877 15%, rgba(58, 88, 119, 0.45) 85%); }
@@ -47,25 +47,30 @@ html:not(.dark) .lp .wordmark .lt.on { filter: drop-shadow(0 0 10px rgba(58, 88,
 .btn-ghost:hover { background: rgba(var(--fg-rgb), 0.09); transform: translateY(-1px); }
 
 /* ---------- thanh điều hướng: viên kính, ẩn khi cuộn xuống ---------- */
-.lp-nav { width: max-content; position: fixed; z-index: 1000; top: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 32px; height: 50px; padding: 4px 4px 4px 18px; border-radius: 999px;
-  background: linear-gradient(180deg, rgba(var(--fg-rgb), 0.12), rgba(var(--fg-rgb), 0.04)); border: 1px solid rgba(var(--fg-rgb), 0.16);
-  backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%);
+/* Nội dung trang gom vào MỘT lớp xếp chồng z=0 (main, footer): các lớp kính backdrop-filter / chữ trượt (.rv có transform)
+   trong hero không thể vẽ đè lên menu nữa — Chrome từng ghép chip "B2B" + chữ hero lên trên menu dù z-index menu = 1000. */
+.lp > main, .lp > footer { position: relative; z-index: 0; }
+.lp-nav { width: max-content; position: fixed; z-index: 1000; will-change: transform; top: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 32px; height: 50px; padding: 4px 4px 4px 18px; border-radius: 999px;
+  /* nền đủ đục để chữ hero cuộn bên dưới không đọc được kể cả khi trình duyệt không áp backdrop-filter */
+  background: linear-gradient(180deg, rgba(58, 88, 119, 0.42), rgba(var(--panel-rgb), 0.82)); border: 1px solid rgba(var(--fg-rgb), 0.16); box-shadow: 0 12px 36px -18px rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
   transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.4s; white-space: nowrap; }
 .lp-nav.hide { transform: translate(-50%, calc(-100% - 40px)); }
 .lp-nav.solid { background: linear-gradient(180deg, rgba(58, 88, 119, 0.55), rgba(var(--panel-rgb), 0.78)); }
 .lp-brand { flex: none; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
 .lp-links { display: flex; gap: 26px; font-size: 14px; color: var(--mute); }
-.lp-links button { position: relative; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; transition: color 0.25s; }
-.lp-links button::after { content: ""; position: absolute; left: 50%; right: 50%; bottom: -6px; height: 1px; background: var(--paper); transition: left 0.3s, right 0.3s; }
-.lp-links button:hover { color: var(--paper); }
-.lp-links button:hover::after { left: 0; right: 0; }
+.lp-links :is(button, a) { position: relative; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; transition: color 0.25s; }
+.lp-links :is(button, a)::after { content: ""; position: absolute; left: 50%; right: 50%; bottom: -6px; height: 1px; background: var(--paper); transition: left 0.3s, right 0.3s; }
+.lp-links :is(button, a):hover { color: var(--paper); }
+.lp-links :is(button, a):hover::after { left: 0; right: 0; }
 .lp-menu { display: none; background: none; border: 0; color: var(--paper); padding: 8px; cursor: pointer; }
 .lp-sheet { position: fixed; z-index: 49; inset: 80px 16px auto; border-radius: 20px; padding: 10px; background: rgba(var(--panel-rgb), 0.96); border: 1px solid var(--hair); backdrop-filter: blur(20px); display: grid; }
 .lp-sheet button { text-align: left; padding: 14px 12px; background: none; border: 0; color: var(--paper); font: inherit; font-weight: 600; border-radius: 12px; }
 .lp-sheet-theme { padding: 10px 12px 4px; border-top: 1px solid var(--hair); margin-top: 4px; }
 .lp-sheet .lp-sheet-theme button { padding: 0; border-radius: 999px; background: none; color: var(--gf-muted); }
 .lp-sheet .lp-sheet-theme button.on { color: var(--gf-on-accent); }
-.lp-sheet button:hover { background: rgba(var(--fg-rgb), 0.05); }
+.lp-sheet a { padding: 14px 12px; font-weight: 600; border-radius: 12px; color: var(--paper); }
+.lp-sheet :is(button, a):hover { background: rgba(var(--fg-rgb), 0.05); }
 
 /* ---------- hero ---------- */
 .hero { position: relative; padding: 132px 0 0; isolation: isolate; }
@@ -272,8 +277,14 @@ html:not(.dark) .lp .wordmark .lt.on { filter: drop-shadow(0 0 10px rgba(58, 88,
 .cta::before { content: ""; position: absolute; left: 50%; top: 0; width: min(560px, 80%); height: 1px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, rgba(169, 195, 223, 0.6), transparent); }
 .cta::after { content: ""; position: absolute; z-index: -1; left: calc(50% - 550px); bottom: -260px; width: 1100px; height: 560px; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(58, 88, 119, 0.55), rgba(58, 88, 119, 0.15) 55%, transparent); filter: blur(30px); animation: drift 14s ease-in-out infinite alternate; }
-.cta .h2 { max-width: 16ch; margin: 0 auto; }
-.cta p { margin: 18px auto 30px; color: var(--mute); font-size: 16px; }
+.cta .h2 { max-width: 24ch; margin: 0 auto; text-wrap: balance; } /* 2 câu = 2 dòng; màn hẹp tự chia đều, không rớt 1 chữ */
+.cta p { margin: 18px auto 30px; max-width: 46ch; color: var(--mute); font-size: 16px; line-height: 1.6; text-wrap: balance; }
+.cta-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* nút chính cùng kiểu nút "Đăng nhập" ở hero: chữ + núm tròn chứa mũi tên */
+.cta-go { padding: 6px 6px 6px 20px; gap: 12px; }
+.cta-go i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 99px; background: var(--ink); color: var(--paper); font-style: normal; transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.cta-go:hover i { transform: rotate(45deg); }
+.cta-acts .btn-ghost { padding: 13px 20px; }
 
 /* ---------- footer (Hebbia) ---------- */
 .foot { position: relative; border-top: 1px solid var(--hair); padding: 56px 0 28px; overflow: hidden; }

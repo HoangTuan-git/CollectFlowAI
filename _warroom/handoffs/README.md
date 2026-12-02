@@ -25,6 +25,7 @@ Chia việc theo **hình dạng**: việc "đọc, đo, đối chiếu, báo cá
 | H01 | Backend lõi P1 (FastAPI, dữ liệu, Rule Engine, API, seed, test) | agent Sonnet | ✅ M1 |
 | H02 | Frontend 9 màn hình | agent Sonnet | ✅ M2 (còn xem trình duyệt) |
 | H03 | Agent P2 (gỡ harness, dieu_tra, rules/llm, eval) | agent Sonnet | ✅ M3 |
+| H04 | Đặc tả bản nộp MoMo (P1 cổng xác minh ✅, P2 OTP + P3 Intake chưa triển khai, P4/P5/tài liệu chưa làm) | Duyên → Tuấn | 🟡 làm dở |
 
 ## Mẫu file giao việc (`Hnn_ten_viec.md`)
 

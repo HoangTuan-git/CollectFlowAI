@@ -148,6 +148,24 @@ def add_response(db: Session, user: User, ref: str, text: str, channel: str, cla
     return r
 
 
+def add_portal_response(db: Session, case_id: str, text: str, request_ref: str | None = None) -> dict:
+    """Đặc tả bản nộp P2: khách gửi phản hồi từ cổng xác minh tầng 2 (đã qua mã + OTP). Lưu kênh `portal`, KHÔNG BAO GIỜ
+    tự đánh dấu "đã trả" (claims_paid=False — lời khách không phải tiền), KHÔNG kích hoạt agent: nhân viên xem rồi mới xử lý.
+    Gọi từ payment-service (scope case:portal) sau khi token tầng 2 đã kiểm — không có người dùng nội bộ."""
+    c = db.get(DebtCase, case_id)
+    if c is None:
+        raise Invalid("Không tìm thấy hồ sơ.")
+    if not (text or "").strip():
+        raise Invalid("Nội dung phản hồi không được rỗng.")
+    r = CustomerResponse(case_id=c.id, text=text.strip()[:2000], channel="portal", claims_paid=False, received_at=utcnow())
+    db.add(r)
+    db.flush()
+    rag_events.response_source(db, r)
+    audit.log(db, None, "portal_response", "debt_case", c.id, after={"response_id": r.id, "request_ref": request_ref})
+    db.commit()
+    return {"response_id": r.id, "case_code": c.code, "channel": "portal", "received_at": r.received_at.isoformat()}
+
+
 def _norm_quote(s: str) -> str:
     return " ".join((s or "").split()).casefold()
 

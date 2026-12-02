@@ -20,25 +20,29 @@ const LINKS = [
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState(false)
-  const { solid } = useNavHide()
+  const { hide, solid, bind } = useNavHide(menu)
   const motion = useMotionMode()
   useLenis(motion.mode === "full")
   useReveal(root)
   // sáng/tối theo ThemeContext như toàn hệ thống (color-scheme do index.css đặt theo .dark)
   useEffect(() => {
     document.title = "GlauxFlow · Thu hồi công nợ B2B có căn cứ"
+    // tới từ trang khác với #mục (footer trang Về GlauxFlow) ⇒ cuộn tới mục đó sau khi Lenis/bố cục sẵn sàng
+    const id = decodeURIComponent(window.location.hash.slice(1))
+    if (id) setTimeout(() => scrollToId(id), 120)
+    else window.scrollTo(0, 0)
     return () => { document.title = "GlauxFlow" }
   }, [])
   const go = (id: string) => { setMenu(false); scrollToId(id) }
 
   return (
     <div className="lp" ref={root}>
-      {/* menu luôn ghim trên cùng (không ẩn khi cuộn xuống) */}
-      <nav className={`lp-nav ${solid ? "solid" : ""}`} aria-label="Điều hướng trang chủ">
+      {/* menu tự ẩn khi cuộn xuống; cuộn lên hiện ~1,8 s rồi ẩn (useNavHide) */}
+      <nav className={`lp-nav ${hide ? "hide" : ""} ${solid ? "solid" : ""}`} aria-label="Điều hướng trang chủ" {...bind}>
         <button type="button" className="lp-brand" style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", padding: 0 }} onClick={() => go("top")} aria-label="GlauxFlow, về đầu trang">
           <Logo tone="auto" height={24} />
         </button>
-        <div className="lp-links">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}</div>
+        <div className="lp-links">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}<Link to="/about">Về GlauxFlow</Link></div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <ThemeSwitch className="lp-theme" />
           <Link to="/login" className="btn-pill btn-light" onClick={() => setMenu(false)}>Đăng nhập</Link>
@@ -47,7 +51,7 @@ export default function Landing() {
           </button>
         </div>
       </nav>
-      {menu && <div className="lp-sheet">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}<div className="lp-sheet-theme"><ThemeSwitch /></div></div>}
+      {menu && <div className="lp-sheet">{LINKS.map((l) => <button key={l.id} type="button" onClick={() => go(l.id)}>{l.t}</button>)}<Link to="/about" className="lp-sheet-link" onClick={() => setMenu(false)}>Về GlauxFlow</Link><div className="lp-sheet-theme"><ThemeSwitch /></div></div>}
 
       <main>
         <Hero />

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { api } from "@/api/client"
 import type { Role, UserOut } from "@/api/types"
-import { Alert, Badge, Button, Card, Field, Spinner, Table, Td, inputCls, useAction, useLoad } from "@/components/ui"
+import { Alert, Badge, Button, Card, Field, Table, Td, inputCls, useAction, useLoad, SkeletonTable, SkeletonText } from "@/components/ui"
 import { ROLE_LABEL, fmtDate, vnd } from "@/components/format"
 
 function UserRow({ u, onDone }: { u: UserOut; onDone: () => void }) {
@@ -44,7 +44,7 @@ export default function Settings() {
     <div className="space-y-4">
       <h1 className="text-xl font-bold">Cài đặt: trạng thái hệ thống, người dùng và hạn mức duyệt</h1>
       <SystemStatusCard />
-      {users.loading && !users.data && <Spinner />}
+      {users.loading && !users.data && <SkeletonTable rows={4} cols={5} />}
       {users.error && <Alert>{users.error}</Alert>}
       {users.data && (
         <Card title="Người dùng">
@@ -84,7 +84,7 @@ function SystemStatusCard() {
   const d = st.data
   return (
     <Card title="Trạng thái hệ thống (LLM, Knowledge Graph, chỉ mục)" actions={<Button variant="secondary" onClick={st.reload}>Làm mới</Button>}>
-      {st.loading && !d && <Spinner />}
+      {st.loading && !d && <div role="status" aria-busy="true" className="grid gap-4 md:grid-cols-3"><span className="sr-only">Đang tải trạng thái…</span><SkeletonText lines={4} /><SkeletonText lines={4} /><SkeletonText lines={4} /></div>}
       {st.error && <Alert>{st.error}</Alert>}
       {d && (
         <div className="grid gap-4 text-sm md:grid-cols-3">

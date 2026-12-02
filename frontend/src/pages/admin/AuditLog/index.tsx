@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { api, qs } from "@/api/client"
 import type { AuditLog as Log } from "@/api/types"
-import { Alert, Badge, Card, Empty, Spinner, Table, Td, inputCls, useLoad } from "@/components/ui"
+import { Alert, Badge, Card, Empty, Table, Td, inputCls, useLoad, SkeletonTable } from "@/components/ui"
 import { fmtDate } from "@/components/format"
 
 export default function AuditLog() {
@@ -21,7 +21,7 @@ export default function AuditLog() {
           <button className="rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent hover:opacity-90">Lọc</button>
         </form>
       </Card>
-      {loading && <Spinner />}
+      {loading && <SkeletonTable rows={10} cols={5} />}
       {error && <Alert>{error}</Alert>}
       {data && (
         <Card title={`${data.length} bản ghi mới nhất`}>

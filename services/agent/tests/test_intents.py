@@ -143,8 +143,10 @@ def test_rules_mode_records_keyword_intents_then_engine_follows(seeded, staff):
     _add(seeded, staff, "CF-1010", "Đề nghị cho chúng tôi chia đợt thanh toán làm 3 kỳ.")
     out = agent_runs.investigate(seeded, staff, "CF-1010", None, "rules")
     assert out["result"]["recommended_action"]["type"] == "escalate_approval"
-    tr = _traces(seeded, out["run_id"], "record_response_intent")
-    assert len(tr) == 1 and tr[0].output["intent_source"] == "keyword"
+    tr = _traces(seeded, out["run_id"], "intake")                    # P3: ý định do bước INTAKE ghi, trước Agent
+    assert len(tr) == 1 and tr[0].output["y_dinh_da_ghi"]["intent_source"] == "keyword"
+    assert tr[0].output["intent"] == "REQUEST_INSTALLMENT" and "text" not in tr[0].output
+    assert _traces(seeded, out["run_id"], "record_response_intent") == []
 
 
 def test_rules_mode_does_not_overwrite_staff_intents(client, staff_h, SessionT):
@@ -161,39 +163,43 @@ def test_rules_mode_does_not_overwrite_staff_intents(client, staff_h, SessionT):
 
 
 def test_fake_llm_records_intent_and_rule_engine_changes_plan(seeded, staff):
+    """P3: Intake (LLM GIẢ, một lượt, không tool) đọc phản hồi + ghi ý định; Agent chỉ thấy JSON rồi theo Rule Engine."""
     r = _add(seeded, staff, "CF-1006", "da ck roi nha anh")
     cid = cases.load_case(seeded, staff, "CF-1006")["case_id"]
+    intake_llm = ScriptedLLM([AssistantTurn(text='{"intent": "CLAIMS_PAID", "claimed_amount": null, "claimed_txn_ref": null, '
+                                                 '"claimed_date": null, "summary_vi": "Khách báo đã chuyển khoản.", '
+                                                 '"confidence": 0.8, "quote": "da ck roi"}')])
     llm = ScriptedLLM([
         turn(call("inspect_timeline", case_id=cid)),
-        turn(call("record_response_intent", response_id=r.id, intents=["claims_paid"],
-                  quotes=[{"intent": "claims_paid", "quote": "da ck roi"}])),
         turn(call("check_rules", case_id=cid)),
         turn(call("create_case_proposal", case_id=cid, type="request_evidence", reason="Khách khai đã chuyển khoản")),
         AssistantTurn(text="Khách khai đã chuyển khoản; cần chứng từ."),
     ])
-    out = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=llm)
+    out = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=llm, intake_llm=intake_llm)
     assert out["result"]["recommended_action"]["type"] == "request_evidence"
+    tl = _traces(seeded, out["run_id"], "inspect_timeline")[0].output
+    assert "da ck roi" not in str(tl) and tl["responses"][-1]["intake"]["intent"] == "CLAIMS_PAID"   # Agent không thấy văn bản thô
     ev = _traces(seeded, out["run_id"], "check_rules")[0].output["evaluation"]
     assert ev["recommended"] == "request_evidence" and "CUSTOMER_CLAIMS_PAID" in ev["flags"]
     assert seeded.get(CustomerResponse, r.id).intent_source == "agent"
 
 
-def test_fake_llm_fabricated_quote_or_old_response_is_rejected(seeded, staff):
+def test_intake_fabricated_quote_is_not_recorded(seeded, staff):
+    """P3: Intake LLM bịa trích dẫn (không có NGUYÊN VĂN trong phản hồi) ⇒ không ghi ý định nào; Agent không có tool ghi ý định."""
     old = _add(seeded, staff, "CF-1006", "Tuần sau trả.")
     new = _add(seeded, staff, "CF-1006", "Chưa trả đâu.")
     new.received_at = old.received_at + timedelta(minutes=1)
     seeded.commit()
-    cid = cases.load_case(seeded, staff, "CF-1006")["case_id"]
-    llm = ScriptedLLM([
-        turn(call("record_response_intent", response_id=old.id, intents=[], quotes=[])),
-        turn(call("record_response_intent", response_id=new.id, intents=["claims_paid"],
-                  quotes=[{"intent": "claims_paid", "quote": "đã thanh toán đủ"}])),
-        AssistantTurn(text="Xong."),
-    ])
-    out = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=llm)
-    outs = [t.output for t in _traces(seeded, out["run_id"], "record_response_intent")]
-    assert outs[0]["error"] == "khong_phai_phan_hoi_moi_nhat" and outs[1]["error"] == "khong_ghi_duoc"
-    assert seeded.get(CustomerResponse, new.id).intents is None    # không ghi gì
+    intake_llm = ScriptedLLM([AssistantTurn(text='{"intent": "CLAIMS_PAID", "summary_vi": "x", "confidence": 0.9, '
+                                                 '"quote": "đã thanh toán đủ"}')])
+    llm = ScriptedLLM([turn(call("record_response_intent", response_id=new.id, intents=["claims_paid"], quotes=[])),
+                       AssistantTurn(text="Xong.")])
+    out = agent_runs.investigate(seeded, staff, "CF-1006", None, "llm", llm=llm, intake_llm=intake_llm)
+    it = _traces(seeded, out["run_id"], "intake")[0].output
+    assert it["response_id"] == new.id                                  # luôn là phản hồi GẦN NHẤT
+    rec = [t.output for t in _traces(seeded, out["run_id"], "record_response_intent")]
+    assert rec and rec[0]["error"] == "tool_khong_ton_tai"             # Agent không còn tool ghi ý định
+    assert "claims_paid" not in (seeded.get(CustomerResponse, new.id).intents or [])
 
 
 # ---------- bộ eval tự do, chế độ rules = baseline A (khoá con số để baseline không bị "vá" âm thầm)

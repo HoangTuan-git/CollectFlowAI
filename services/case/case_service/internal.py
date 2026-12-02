@@ -6,6 +6,9 @@
 - `POST /internal/invoices/latest-responses` (case:read): phản hồi gần nhất theo hoá đơn — snapshot Rule Engine (D14).
 - `POST /internal/cases/{id}/advance` (cases:write): PROPOSED/IN_PAYMENT (approval, payment).
 - `POST /internal/cases/{id}/payment-result` (cases:write): settled ⇒ RESOLVED nếu hết nợ; failed ⇒ INVESTIGATING.
+- `GET /internal/cases/{id}/portal-context` (case:portal): kênh liên lạc ĐÃ LƯU của khách (gửi OTP tầng 2, đặc tả P2).
+- `POST /internal/cases/{id}/portal-response` (case:portal): phản hồi khách gửi từ cổng xác minh tầng 2 ⇒ kênh `portal`,
+  KHÔNG tự đánh dấu "đã trả", KHÔNG kích hoạt agent — chờ nhân viên xem (dữ liệu không đáng tin).
 - `GET /internal/graph/export` (case:graph), `POST /internal/admin/reset-demo` (demo:reset + DEMO_RESET_ENABLED)."""
 from __future__ import annotations
 
@@ -13,7 +16,7 @@ import os
 from typing import Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -154,6 +157,31 @@ def payment_result(case_id: str, body: PaymentResultIn, _p: Principal = Depends(
         cases.payment_failed(db, case)
     db.commit()
     return {"case_status": case.status if case else None}
+
+
+# ---------- cổng khách tầng 2 (đặc tả bản nộp P2) — chỉ payment-service có scope case:portal
+@router.get("/cases/{case_id}/portal-context")
+def portal_context(case_id: str, _p: Principal = Depends(require_service_scope("case:portal")),
+                   db: Session = Depends(get_db)):
+    """Kênh liên lạc ĐÃ LƯU trong hồ sơ khách (Customer.contact_ref) — OTP chỉ gửi tới đây, không tới số khách tự nhập."""
+    case = db.get(DebtCase, case_id)
+    if case is None:
+        raise NotFound("Không tìm thấy hồ sơ.")
+    r = remote.customer().lookup(contract_ids=[case.contract_id] if case.contract_id else [],
+                                 customer_ids=[case.customer_id] if case.customer_id else [])
+    cus = next(iter(r.get("customers") or []), None)
+    return {"case_id": case.id, "case_code": case.code, "contact_ref": (cus or {}).get("contact_ref")}
+
+
+class PortalResponseIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    request_ref: str | None = None          # 2 ký tự gợi ý mã + id yêu cầu (để nhân viên biết khách xem yêu cầu nào)
+
+
+@router.post("/cases/{case_id}/portal-response", status_code=201)
+def portal_response(case_id: str, body: PortalResponseIn, _p: Principal = Depends(require_service_scope("case:portal")),
+                    db: Session = Depends(get_db)):
+    return cases.add_portal_response(db, case_id, body.text, body.request_ref)
 
 
 @router.get("/graph/export")

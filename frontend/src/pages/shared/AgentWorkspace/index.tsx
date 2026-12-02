@@ -5,6 +5,8 @@ import type { AgentRun, CaseSummary, InvestigateOut, Proposal, ThuGiaiTrinh } fr
 import { Alert, Badge, Button, Card, Field, Spinner, inputCls, errText, statusTone, useLoad } from "@/components/ui"
 import Glaux from "@/components/Glaux"
 import CasePicker from "./CasePicker"
+import { HistoryButton, HistoryDrawer, clearHistory, loadHistory, pushHistory, type HistItem } from "./history"
+import { useAuth } from "@/auth/AuthContext"
 import AgentPanel from "@/components/AgentPanel"
 import { AgentResultView, ModeBadge, ProposalCard, TraceList } from "@/components/domain"
 import { CitationsPanel, GraphView, graphFromTraces } from "@/components/graph"
@@ -35,10 +37,33 @@ export default function AgentWorkspace() {
   const timer = useRef<number | null>(null)
   const ask = useRef<HTMLTextAreaElement>(null)
   const [picker, setPicker] = useState(false)
+  const { user } = useAuth()
+  const [hist, setHist] = useState<HistItem[]>(() => loadHistory(user?.id))
+  const [histOpen, setHistOpen] = useState(false)
+  const keepRun = useRef(false) // mở lượt cũ từ lịch sử ⇒ đổi ?case= nhưng KHÔNG xoá kết quả vừa nạp
 
   useEffect(() => () => { if (timer.current) window.clearInterval(timer.current) }, [])
   // Đổi hồ sơ thì xoá kết quả cũ để không nhầm với hồ sơ khác.
-  useEffect(() => { setRun(null); setProposal(null); setError(null) }, [caseId])
+  useEffect(() => { if (keepRun.current) { keepRun.current = false; return } setRun(null); setProposal(null); setError(null) }, [caseId])
+
+  async function loadProposal(pid?: string | null) {
+    if (!pid) return
+    const list = await api.get<Proposal[]>("/proposals")
+    setProposal(list.find((p) => p.id === pid) ?? null)
+  }
+  // mở lại một lượt từ lịch sử: luôn đọc từ server (agent-service kiểm quyền)
+  async function openRun(h: HistItem) {
+    setHistOpen(false)
+    if (running) return
+    setError(null); setProposal(null)
+    try {
+      const full = await api.get<AgentRun>(`/agent-runs/${h.run_id}`)
+      if (full.run.case_id !== caseId) keepRun.current = true
+      setParams({ case: full.run.case_id })
+      setRun(full); setQuestion(""); setMode(full.run.mode === "llm" ? "llm" : "rules")
+      await loadProposal(full.run.result?.proposal_id)
+    } catch (e) { setRun(null); setError(errText(e)) }
+  }
 
   async function start() {
     if (!caseId) return
@@ -49,11 +74,10 @@ export default function AgentWorkspace() {
       const out = await api.post<InvestigateOut>(`/cases/${caseId}/investigate`, { question: question.trim() || undefined, mode }, AGENT_TIMEOUT_MS)
       const full = await api.get<AgentRun>(`/agent-runs/${out.run_id}`)
       setRun(full)
-      const pid = (full.run.result ?? out.result)?.proposal_id
-      if (pid) {
-        const list = await api.get<Proposal[]>("/proposals")
-        setProposal(list.find((p) => p.id === pid) ?? null)
-      }
+      const c = cases.data?.find((x) => x.id === caseId)
+      setHist(pushHistory(user?.id, { run_id: full.run.id, case_id: caseId, case_code: c?.code ?? caseId.slice(0, 8), customer: c?.customer_name ?? "",
+        question: full.run.question, mode: full.run.mode, status: full.run.status, at: full.run.started_at }))
+      await loadProposal(full.run.result?.proposal_id ?? out.result?.proposal_id)
     } catch (e) {
       if (e instanceof ApiError && e.status === 501) setError("Backend chưa hỗ trợ chạy AI Agent (HTTP 501: chức năng điều tra chưa được cài đặt). Bạn vẫn xem được hồ sơ và Rule Engine ở trang Hồ sơ công nợ.")
       else setError(errText(e))
@@ -71,11 +95,16 @@ export default function AgentWorkspace() {
   return (
     <div className="space-y-4">
       <h1 className="sr-only">AI Agent Workspace</h1>
+      {/* lịch sử điều tra: góc phải */}
+      <div className="flex justify-end"><HistoryButton count={hist.length} onClick={() => setHistOpen(true)} /></div>
+      {histOpen && <HistoryDrawer items={hist} activeId={run?.run.id} onOpen={(h) => void openRun(h)} onClose={() => setHistOpen(false)}
+        onNew={() => { setHistOpen(false); setRun(null); setProposal(null); setError(null); setQuestion(""); setParams({}) }}
+        onClear={() => { clearHistory(user?.id); setHist([]) }} />}
 
       {/* lời chào khi chưa chạy: Glaux ĐỘNG ở trạng thái chờ (vẫy / gật / nhún định kỳ — docs/10, chủ dự án 02/12).
           Lúc chạy, lời chào ẩn đi và Glaux trong AgentPanel tiếp tục nên mỗi lúc chỉ có một Glaux động. */}
       {idle && (
-        <div className="flex flex-col items-center pt-6 text-center">
+        <div className="-mt-6 flex flex-col items-center text-center">
           <Glaux size={72} state="idle" label="Glaux, trợ lý AI của GlauxFlow" />
           <h2 className="mt-3 text-2xl font-bold tracking-tight">{picked ? `Hỏi Glaux về ${picked.code}` : "Glaux có thể điều tra hồ sơ nào cho bạn?"}</h2>
           <p className="mt-1 max-w-xl text-sm text-muted">Chọn một hồ sơ, đặt câu hỏi (tuỳ chọn). Glaux đọc hợp đồng, giao dịch, phản hồi của khách và chính sách, rồi đề xuất cách xử lý kèm căn cứ.</p>
