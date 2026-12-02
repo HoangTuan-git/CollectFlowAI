@@ -85,13 +85,24 @@ class CachingEmbedder:
     """Bọc một embedder, nhớ vector theo (kind, văn bản). Eval seed lại trước mỗi ca ⇒ đoạn văn bản trùng nội dung
     không phải embed lại (kết quả y hệt, ít lượt Gemini hơn)."""
 
-    def __init__(self, inner: Embedder) -> None:
+    MAX_ENTRIES = 20_000                 # ~20k × 768 số thực: chặn phình bộ nhớ của tiến trình
+
+    def __init__(self, inner: Embedder, cache: dict | None = None) -> None:
         self.inner, self.dim, self.model = inner, inner.dim, inner.model
-        self._cache: dict[tuple[str, str], list[float]] = {}
+        self._cache: dict[tuple[str, str, str], list[float]] = {} if cache is None else cache
 
     def encode(self, texts: list[str], kind: str = "document") -> list[list[float]]:
-        todo = list(dict.fromkeys(t for t in texts if (kind, t) not in self._cache))
-        if todo:
-            for t, v in zip(todo, self.inner.encode(todo, kind), strict=True):
-                self._cache[(kind, t)] = v
-        return [self._cache[(kind, t)] for t in texts]
+        key = lambda t: (self.model, kind, t)  # noqa: E731 — đổi model ⇒ không dùng nhầm vector cũ
+        todo = list(dict.fromkeys(t for t in texts if key(t) not in self._cache))
+        fresh = dict(zip(todo, self.inner.encode(todo, kind), strict=True)) if todo else {}
+        out = [fresh[t] if t in fresh else self._cache[key(t)] for t in texts]
+        if len(self._cache) + len(fresh) > self.MAX_ENTRIES:
+            self._cache.clear()
+        self._cache.update((key(t), v) for t, v in fresh.items())
+        return out
+
+
+# Đệm vector ĐOẠN VĂN dùng chung cho cả tiến trình kg-rag (D15 M7). Reset demo / eval tách ca xoá rồi tạo lại đoạn văn
+# cùng nội dung ⇒ `embed-pending` lấy lại vector cũ, KHÔNG gọi Gemini lần nữa — đúng cơ chế CachingEmbedder của eval
+# monolith (run_eval before_run: embed_pending với CachingEmbedder). Kết quả y hệt (cùng model, cùng văn bản).
+DOC_CACHE: dict[tuple[str, str, str], list[float]] = {}

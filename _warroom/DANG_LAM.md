@@ -12,6 +12,8 @@
 
 ## Phiên A — điều phối chính
 
+**02/12 (A, S02) — ĐANG GIỮ (M7 đo chung, chủ dự án duyệt TRẦN 300 LƯỢT Gemini): lượt Gemini ≤ 300 TOÀN BỘ M7 (chặn cứng bằng `GEMINI_DAILY_CAP=300` ở llm-gateway cụm test) · cụm test `collectflow-ct` (build lại kg-rag + agent, bật khoá Gemini qua lớp `docker-compose.eval.yml` + `.env.eval` gitignore; eval reset dữ liệu demo của cụm test) · file: kg_rag embedder/routes/tests, agent eval (gateway_env, run_eval, eval_retrieval mới), infrastructure/docker-compose.eval.yml. Cụm dev KHÔNG đụng.**
+
 **02/12 (A, S02) — XONG, ĐÃ NHẢ (M33; 0 lượt Gemini; cụm dev chạy kiến trúc mới, 16 container) (chuyển cụm dev `collectflow` sang kiến trúc mới, chủ dự án duyệt): GHI DB Postgres dev (db-init + chép dữ liệu một lần vào DB từng service; `collectflow_db` CHỈ ĐỌC) · Neo4j dev (dựng lại đồ thị) · build + khởi động toàn bộ container dev, gỡ container backend cũ · `infrastructure/.env` (thêm khoá trống, không in). Sao lưu trước: `_warroom/backups/`. 0 lượt Gemini.**
 
 **02/12 (A, S02) — ĐANG GIỮ (D15 chuyển microservices theo docs/09; M0 ✅ M26, M1 ✅ M27, M2 ✅ M28, M3 ✅ M29; M5 ✅ M30, M4 ✅ M31, M6 ✅ M32; còn M7 — chờ chủ dự án duyệt trần lượt Gemini). Cụm prod thử `collectflow-prod` (cục bộ, DOMAIN=localhost) đang `stop`, giữ volume: toàn repo phần backend/, services/, libs/, infrastructure/, tests_cluster/; cụm test `collectflow-ct` (project riêng, volume riêng). Cụm dev `collectflow` ĐÃ chuyển (M33). 0 lượt Gemini tới M7.**

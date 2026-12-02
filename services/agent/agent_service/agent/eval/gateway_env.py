@@ -76,6 +76,33 @@ class GatewayEnv:
                 if r.status_code >= 400:
                     raise RuntimeError(f"reset {name} ⇒ {r.status_code}: {r.text[:200]}")
 
+    def prepare_retrieval(self, max_calls: int, wait_s: float = 120.0) -> dict:
+        """Trước khi điều tra (chế độ llm) — như `before_run` của eval monolith (embed_pending + dựng đồ thị mỗi ca):
+        (1) CHỜ kg-rag chiếu xong sự kiện của reset + setup (đối soát `ok`: đồ thị khớp ảnh chụp mọi service) — nếu
+        không, Graph RAG có thể chưa thấy tài liệu vừa tải; (2) embed đoạn văn chưa có vector (đệm theo nội dung ở
+        kg-rag ⇒ đoạn đã gặp: 0 lượt). Đi qua api-gateway bằng admin, như vận hành thật."""
+        import time
+
+        end, chk = time.time() + wait_s, None
+        while time.time() < end:
+            chk = self._ok(self.c.get("/admin/graph/check", headers=self.admin, timeout=300))
+            if chk["ok"]:
+                break
+            time.sleep(2)
+        if not chk or not chk["ok"]:
+            raise RuntimeError(f"đồ thị chưa khớp sau {wait_s:.0f} s: {chk and chk.get('diff')}")
+        out = self._ok(self.c.post("/admin/graph/embed-pending", headers=self.admin, json={"max_calls": max_calls},
+                                   timeout=900))
+        if out.get("stopped") or out.get("pending"):
+            raise RuntimeError(f"embed chưa xong: {out}")
+        return out
+
+    def gateway_usage(self) -> int:
+        """Tổng lượt Gemini hôm nay (UTC) theo llm-gateway — gồm cả embed của kg-rag, không chỉ lượt của agent."""
+        from agent_service import api
+
+        return int(api.llm().get("/api/v1/usage/today").get("used_today", 0))
+
     # ---- ngân sách lượt Gemini của agent-service (eval llm): đặt/đọc qua API nội bộ của CHÍNH agent-service
     def _self(self, method: str, path: str, body: dict | None = None) -> dict:
         import os

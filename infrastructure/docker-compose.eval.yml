@@ -1,0 +1,12 @@
+# Lớp ĐO BẰNG GEMINI cho cụm test (D15 M7) — đặt SAU docker-compose.ct.yml. Chỉ dùng khi chủ dự án đã duyệt trần lượt.
+#   docker compose -p collectflow-ct --env-file .env.ct --env-file .env.eval \
+#       -f docker-compose.yml -f docker-compose.ct.yml -f docker-compose.eval.yml up -d --build --wait llm-gateway kg-rag agent
+# .env.eval (gitignore): GEMINI_API_KEY, GEMINI_MODEL, GEMINI_DAILY_CAP. Khoá CHỈ vào llm-gateway (B6).
+# GEMINI_DAILY_CAP = trần CỨNG toàn cụm/ngày UTC (đếm chat + embed + thử lại, mọi script) — số chủ dự án duyệt.
+# Đo xong: up lại KHÔNG có lớp này ⇒ cụm test về 0 lượt.
+services:
+  llm-gateway:
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?thieu GEMINI_API_KEY trong .env.eval}
+      GEMINI_MODEL: ${GEMINI_MODEL:?thieu GEMINI_MODEL trong .env.eval}
+      GEMINI_DAILY_CAP: ${GEMINI_DAILY_CAP:?thieu GEMINI_DAILY_CAP trong .env.eval - tran luot da duyet}

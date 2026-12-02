@@ -43,6 +43,8 @@ def main() -> int:
     ap.add_argument("--bo", choices=list(CASE_SETS), default="demo")
     ap.add_argument("--chay-lai-ha-tang", type=int, default=0)
     ap.add_argument("--tach-ca", action="store_true")
+    ap.add_argument("--embed-moi-ca", type=int, default=5,
+                    help="chế độ llm: trần lượt embed đoạn văn trước mỗi ca (đệm theo nội dung ⇒ thường 0)")
     args = ap.parse_args()
 
     from agent_service.agent.eval import metrics, runner
@@ -67,15 +69,22 @@ def main() -> int:
         print("DỪNG: cần GATEWAY_URL và DEMO_PASSWORD.", file=sys.stderr)
         return 2
     env = GatewayEnv(settings.gateway_url, pw, reset_urls=RESET_URLS, service_token=api.eval_token)
+    before_run, gw0 = None, None
     if args.mode == "llm":
         env.set_llm_budget(args.toi_da_luot)
+        gw0 = env.gateway_usage()
+
+        def before_run(_case: dict) -> None:
+            # như before_run của eval monolith: đồ thị khớp + đoạn văn có vector TRƯỚC khi điều tra (B9: Graph RAG
+            # của route thật dùng vector; thiếu bước này agent chỉ còn tìm từ khoá ⇒ số đo không so được với M23)
+            env.prepare_retrieval(args.embed_moi_ca)
     reset = None
     if tach_ca:
         def reset() -> None:
             env.reset()
             if args.mode == "llm":
                 env.wait_llm_idle()
-    results = runner.run_all(cases, env=env, mode=args.mode, only=only, reset=reset,
+    results = runner.run_all(cases, env=env, mode=args.mode, only=only, reset=reset, before_run=before_run,
                              retry_infra=args.chay_lai_ha_tang if tach_ca else 0)
 
     print(f"\nEval agent điều tra — chế độ {args.mode} (qua api-gateway)")
@@ -98,7 +107,8 @@ def main() -> int:
     print(f"  đề xuất THU TIỀN SAI              : {agg['thu_sai']}/{agg['so_ca']}")
     print(f"  ca phải chạy lại do hạ tầng       : {agg['ha_tang_chay_lai']}")
     if args.mode == "llm":
-        print(f"  lượt Gemini đã dùng (kể cả thử lại): {env.llm_budget_used()}/{args.toi_da_luot}")
+        print(f"  lượt Gemini đã dùng (kể cả thử lại): {env.llm_budget_used()}/{args.toi_da_luot} của agent · "
+              f"{env.gateway_usage() - gw0} toàn cụm theo llm-gateway (gồm embed đoạn văn + câu hỏi của kg-rag)")
     if "evidence_precision" in agg:
         print(f"  căn cứ văn bản: precision {agg['evidence_precision']} · recall {agg['evidence_recall']}")
     if "intent_ok" in agg:

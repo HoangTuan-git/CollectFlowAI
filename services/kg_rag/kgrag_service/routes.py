@@ -79,9 +79,9 @@ def check(_u: Principal = Depends(auth.require_role("admin")), db: Session = Dep
 @router.post("/admin/graph/embed-pending", tags=["admin"])
 def embed_pending(body: EmbedIn, _u: Principal = Depends(auth.require_role("admin")), db: Session = Depends(get_db)):
     """TỐN LƯỢT GEMINI (qua llm-gateway). `max_calls` = trần lượt cho lần chạy này."""
-    from kgrag_service.embedder import BudgetExceeded, GeminiEmbedder
+    from kgrag_service.embedder import DOC_CACHE, BudgetExceeded, CachingEmbedder, GeminiEmbedder
 
-    emb = GeminiEmbedder(max_calls=body.max_calls)
+    emb = CachingEmbedder(GeminiEmbedder(max_calls=body.max_calls), cache=DOC_CACHE)   # nội dung đã embed ⇒ 0 lượt
     try:
         n = chunks.embed_pending(db, emb, limit=body.limit, store=graph.get_store())
     except BudgetExceeded as e:

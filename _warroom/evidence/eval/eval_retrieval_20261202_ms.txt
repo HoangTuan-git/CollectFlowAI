@@ -1,0 +1,21 @@
+R05  CF-1009  policy    ĐÚNG   0.33    ĐÚNG   1.00    POL-01 §2.2
+R06  CF-1003  policy    SAI    0.00    ĐÚNG   0.67    POL-03 §1.2
+R07  CF-1003  policy    SAI    0.00    ĐÚNG   0.33    POL-03 §2.1
+R08  CF-1007  policy    ĐÚNG   0.33    ĐÚNG   0.33    POL-01 §3.2
+R09  CF-1005  policy    ĐÚNG   0.33    ĐÚNG   0.33    POL-01 §3.1
+R10  CF-1012  policy    ĐÚNG   1.00    ĐÚNG   1.00    (rỗng)
+R11  CF-1002  document/ ĐÚNG   0.33    ĐÚNG   0.33    PL-1002 Điều 1
+R12  CF-1003  document/ ĐÚNG   0.67    ĐÚNG   0.33    BB-1003 Mục I
+R13  CF-1003  document/ ĐÚNG   0.33    ĐÚNG   0.33    BB-1003 Mục III
+R14  CF-1004  document/ SAI    0.00    ĐÚNG   0.33    EM-1004 
+R15  CF-1001  document/ ĐÚNG   0.33    ĐÚNG   0.33    UNC-1001 
+R16  CF-1001  document/ ĐÚNG   0.33    ĐÚNG   0.33    UNC-1001 
+R17  CF-1007  document/ ĐÚNG   0.33    ĐÚNG   0.33    EM-1007 
+R18  CF-1008  document/ ĐÚNG   0.33    ĐÚNG   0.33    EM-1008 
+R19  CF-1006  document/ SAI    0.00    ĐÚNG   0.33    HD-06 Điều 6
+R20  CF-1010  document/ ĐÚNG   0.33    ĐÚNG   0.33    HD-10 Điều 5
+
+A (từ khoá):  hit@1 14/20 · hit@3 16/20 · precision TB 0.32
+B (Graph RAG): hit@1 19/20 · hit@3 20/20 · precision TB 0.42
+Lượt Gemini toàn cụm (llm-gateway, kể cả thử lại): 23/30
+

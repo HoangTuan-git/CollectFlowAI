@@ -184,6 +184,46 @@ def test_caching_embedder_reuses_vectors():
     assert inner.calls == 1 and b == [a[1], a[0], a[0]]
 
 
+def test_shared_doc_cache_keyed_by_model_and_bounded():
+    """D15 M7: hai lần embed-pending (hai đối tượng) dùng chung DOC_CACHE; đổi model ⇒ không dùng nhầm vector cũ."""
+    from kgrag_service.embedder import CachingEmbedder, FakeEmbedder
+    shared: dict = {}
+    first = FakeEmbedder(8)
+    CachingEmbedder(first, cache=shared).encode(["a b", "c"])
+    second = FakeEmbedder(8)
+    CachingEmbedder(second, cache=shared).encode(["c", "a b"])
+    assert first.calls == 1 and second.calls == 0
+    other = FakeEmbedder(8)
+    other.model = "model-khac"
+    CachingEmbedder(other, cache=shared).encode(["c"])
+    assert other.calls == 1
+    small = CachingEmbedder(FakeEmbedder(8), cache={})
+    small.MAX_ENTRIES = 2
+    out = small.encode(["x", "y", "z"])                         # vượt trần ⇒ xoá đệm nhưng vẫn trả đủ, đúng thứ tự
+    assert len(out) == 3 and len(small._cache) <= 3
+
+
+def test_embed_pending_route_reuses_vectors_after_source_reindexed(db, store, monkeypatch):
+    """D15 M7 (eval tách ca / reset demo): đoạn văn bị xoá rồi tạo lại CÙNG nội dung ⇒ embed-pending lần sau 0 lượt."""
+    from kgrag_service import embedder
+    from kgrag_service.main import app
+    fake = embedder.FakeEmbedder(8)
+    monkeypatch.setattr(embedder, "GeminiEmbedder", lambda **_kw: fake)
+    monkeypatch.setattr(embedder, "DOC_CACHE", {})
+    ha = {"Authorization": f"Bearer {token('u-admin', 'admin')}"}
+    with TestClient(app) as c:
+        chunks.index_source(db, "document", "doc-m7", "Điều 1. Gia hạn thanh toán cần phụ lục ký hai bên.")
+        db.commit()
+        r1 = c.post("/api/admin/graph/embed-pending", headers=ha, json={"max_calls": 3}).json()
+        calls = fake.calls
+        assert r1["embedded"] >= 1 and r1["pending"] == 0 and calls >= 1
+        chunks.delete_source(db, "document", "doc-m7")
+        chunks.index_source(db, "document", "doc-m7", "Điều 1. Gia hạn thanh toán cần phụ lục ký hai bên.")
+        db.commit()
+        r2 = c.post("/api/admin/graph/embed-pending", headers=ha, json={"max_calls": 3}).json()
+        assert r2["embedded"] == r1["embedded"] and r2["pending"] == 0 and fake.calls == calls   # không gọi lại
+
+
 def test_cross_service_edge_arriving_before_its_node_is_deferred_then_connected(db):
     """D15 M4 (lỗi tìm ra ở cụm test): Invoice của ledger (cạnh Contract-HAS_INVOICE→Invoice) tới TRƯỚC nút Contract của
     customer ⇒ cạnh KHÔNG được bỏ: hoãn rồi nối khi Contract tới. Chiếu lại nguồn ⇒ thay cạnh hoãn cũ."""
