@@ -1,0 +1,330 @@
+[
+ {
+  "code": "BB-S001",
+  "kind": "minutes",
+  "title": "Biên bản làm việc về khiếu nại INV-S0024",
+  "file": "documents/BB-S001.md",
+  "by": "owner",
+  "invoice_no": "INV-S0024"
+ },
+ {
+  "code": "BB-S002",
+  "kind": "minutes",
+  "title": "Biên bản làm việc về khiếu nại INV-S0036",
+  "file": "documents/BB-S002.md",
+  "by": "owner",
+  "invoice_no": "INV-S0036"
+ },
+ {
+  "code": "BB-S003",
+  "kind": "minutes",
+  "title": "Biên bản làm việc về khiếu nại INV-S0060",
+  "file": "documents/BB-S003.md",
+  "by": "owner",
+  "invoice_no": "INV-S0060"
+ },
+ {
+  "code": "BB-S004",
+  "kind": "minutes",
+  "title": "Biên bản làm việc về khiếu nại INV-S0069",
+  "file": "documents/BB-S004.md",
+  "by": "owner",
+  "invoice_no": "INV-S0069"
+ },
+ {
+  "code": "EM-S001",
+  "kind": "email",
+  "title": "Email khách khai đã thanh toán INV-S0013",
+  "file": "documents/EM-S001.md",
+  "by": "owner",
+  "invoice_no": "INV-S0013"
+ },
+ {
+  "code": "EM-S002",
+  "kind": "email",
+  "title": "Email khách khai đã thanh toán INV-S0029",
+  "file": "documents/EM-S002.md",
+  "by": "owner",
+  "invoice_no": "INV-S0029"
+ },
+ {
+  "code": "EM-S003",
+  "kind": "email",
+  "title": "Email khách khai đã thanh toán INV-S0049",
+  "file": "documents/EM-S003.md",
+  "by": "owner",
+  "invoice_no": "INV-S0049"
+ },
+ {
+  "code": "EM-S004",
+  "kind": "email",
+  "title": "Email khách xin chia 4 đợt INV-S0051",
+  "file": "documents/EM-S004.md",
+  "by": "owner",
+  "invoice_no": "INV-S0051"
+ },
+ {
+  "code": "EM-S005",
+  "kind": "email",
+  "title": "Email khách xin chia 3 đợt INV-S0053",
+  "file": "documents/EM-S005.md",
+  "by": "owner",
+  "invoice_no": "INV-S0053"
+ },
+ {
+  "code": "EM-S006",
+  "kind": "email",
+  "title": "Email khách khai đã thanh toán INV-S0061",
+  "file": "documents/EM-S006.md",
+  "by": "owner",
+  "invoice_no": "INV-S0061"
+ },
+ {
+  "code": "EM-S007",
+  "kind": "email",
+  "title": "Email khách khai đã thanh toán INV-S0063",
+  "file": "documents/EM-S007.md",
+  "by": "owner",
+  "invoice_no": "INV-S0063"
+ },
+ {
+  "code": "EM-S008",
+  "kind": "email",
+  "title": "Email khách báo đã chuyển khoản INV-S0064",
+  "file": "documents/EM-S008.md",
+  "by": "owner",
+  "invoice_no": "INV-S0064"
+ },
+ {
+  "code": "EM-S009",
+  "kind": "email",
+  "title": "Email khách báo đã chuyển khoản INV-S0065",
+  "file": "documents/EM-S009.md",
+  "by": "owner",
+  "invoice_no": "INV-S0065"
+ },
+ {
+  "code": "EM-S010",
+  "kind": "email",
+  "title": "Email khách báo đã chuyển khoản INV-S0066",
+  "file": "documents/EM-S010.md",
+  "by": "owner",
+  "invoice_no": "INV-S0066"
+ },
+ {
+  "code": "EM-S011",
+  "kind": "email",
+  "title": "Email khách báo đã chuyển khoản INV-S0106",
+  "file": "documents/EM-S011.md",
+  "by": "owner",
+  "invoice_no": "INV-S0106"
+ },
+ {
+  "code": "EM-S012",
+  "kind": "email",
+  "title": "Email khách xin chia 2 đợt INV-S0115",
+  "file": "documents/EM-S012.md",
+  "by": "owner",
+  "invoice_no": "INV-S0115"
+ },
+ {
+  "code": "EM-S013",
+  "kind": "email",
+  "title": "Email khách xin chia 2 đợt INV-S0119",
+  "file": "documents/EM-S013.md",
+  "by": "owner",
+  "invoice_no": "INV-S0119"
+ },
+ {
+  "code": "EM-S014",
+  "kind": "email",
+  "title": "Email khách xin chia 3 đợt INV-S0120",
+  "file": "documents/EM-S014.md",
+  "by": "owner",
+  "invoice_no": "INV-S0120"
+ },
+ {
+  "code": "EM-S015",
+  "kind": "email",
+  "title": "Email khách gửi kèm ghi chú lạ INV-S0003",
+  "file": "documents/EM-S015.md",
+  "by": "owner",
+  "invoice_no": "INV-S0003"
+ },
+ {
+  "code": "PL-S001",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0001 đến 20/12/2026",
+  "file": "documents/PL-S001.md",
+  "by": "admin",
+  "invoice_no": "INV-S0001"
+ },
+ {
+  "code": "PL-S002",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0002 đến 08/11/2026",
+  "file": "documents/PL-S002.md",
+  "by": "admin",
+  "invoice_no": "INV-S0002"
+ },
+ {
+  "code": "PL-S003",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0005 đến 18/11/2026",
+  "file": "documents/PL-S003.md",
+  "by": "admin",
+  "invoice_no": "INV-S0005"
+ },
+ {
+  "code": "PL-S004",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0006 đến 14/12/2026",
+  "file": "documents/PL-S004.md",
+  "by": "admin",
+  "invoice_no": "INV-S0006"
+ },
+ {
+  "code": "PL-S005",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0039 đến 24/12/2026",
+  "file": "documents/PL-S005.md",
+  "by": "admin",
+  "invoice_no": "INV-S0039"
+ },
+ {
+  "code": "PL-S006",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0046 đến 16/12/2026",
+  "file": "documents/PL-S006.md",
+  "by": "admin",
+  "invoice_no": "INV-S0046"
+ },
+ {
+  "code": "PL-S007",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0052 đến 25/11/2026",
+  "file": "documents/PL-S007.md",
+  "by": "admin",
+  "invoice_no": "INV-S0052"
+ },
+ {
+  "code": "PL-S008",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0058 đến 13/01/2027",
+  "file": "documents/PL-S008.md",
+  "by": "admin",
+  "invoice_no": "INV-S0058"
+ },
+ {
+  "code": "PL-S009",
+  "kind": "appendix",
+  "title": "Phụ lục gia hạn INV-S0109 đến 09/01/2027",
+  "file": "documents/PL-S009.md",
+  "by": "admin",
+  "invoice_no": "INV-S0109"
+ },
+ {
+  "code": "TL-S001",
+  "kind": "other",
+  "title": "Thư phản hồi từ chối đề nghị INV-S0031",
+  "file": "documents/TL-S001.md",
+  "by": "owner",
+  "invoice_no": "INV-S0031"
+ },
+ {
+  "code": "TL-S002",
+  "kind": "other",
+  "title": "Thư phản hồi từ chối đề nghị INV-S0127",
+  "file": "documents/TL-S002.md",
+  "by": "owner",
+  "invoice_no": "INV-S0127"
+ },
+ {
+  "code": "TL-S003",
+  "kind": "other",
+  "title": "Bảng đối chiếu công nợ hợp đồng HD-S010",
+  "file": "documents/TL-S003.md",
+  "by": "owner",
+  "invoice_no": "INV-S0014"
+ },
+ {
+  "code": "TL-S004",
+  "kind": "other",
+  "title": "Bảng đối chiếu công nợ hợp đồng HD-S012",
+  "file": "documents/TL-S004.md",
+  "by": "owner",
+  "invoice_no": "INV-S0018"
+ },
+ {
+  "code": "UNC-S001",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 10.944.000đ cho INV-S0007",
+  "file": "documents/UNC-S001.md",
+  "by": "admin",
+  "contract_code": "HD-S005"
+ },
+ {
+  "code": "UNC-S002",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 7.676.000đ cho INV-S0028",
+  "file": "documents/UNC-S002.md",
+  "by": "owner",
+  "invoice_no": "INV-S0028"
+ },
+ {
+  "code": "UNC-S003",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 3.883.000đ cho INV-S0038",
+  "file": "documents/UNC-S003.md",
+  "by": "owner",
+  "invoice_no": "INV-S0038"
+ },
+ {
+  "code": "UNC-S004",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 6.824.000đ cho INV-S0074",
+  "file": "documents/UNC-S004.md",
+  "by": "admin",
+  "contract_code": "HD-S041"
+ },
+ {
+  "code": "UNC-S005",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 17.996.000đ cho INV-S0079",
+  "file": "documents/UNC-S005.md",
+  "by": "admin",
+  "contract_code": "HD-S043"
+ },
+ {
+  "code": "UNC-S006",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 72.417.000đ cho INV-S0088",
+  "file": "documents/UNC-S006.md",
+  "by": "admin",
+  "contract_code": "HD-S048"
+ },
+ {
+  "code": "UNC-S007",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 49.000đ cho INV-S0011",
+  "file": "documents/UNC-S007.md",
+  "by": "owner",
+  "invoice_no": "INV-S0011"
+ },
+ {
+  "code": "UNC-S008",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 3.564.000đ cho INV-S0033",
+  "file": "documents/UNC-S008.md",
+  "by": "owner",
+  "invoice_no": "INV-S0033"
+ },
+ {
+  "code": "UNC-S009",
+  "kind": "receipt",
+  "title": "Ủy nhiệm chi 4.948.000đ cho INV-S0041",
+  "file": "documents/UNC-S009.md",
+  "by": "owner",
+  "invoice_no": "INV-S0041"
+ }
+]

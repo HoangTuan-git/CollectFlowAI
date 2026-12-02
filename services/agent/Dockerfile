@@ -8,6 +8,9 @@ RUN pip install --no-cache-dir -c /tmp/constraints.txt -r requirements.txt
 COPY libs/collectflow_common /srv/libs/collectflow_common
 RUN pip install --no-cache-dir --no-deps /srv/libs/collectflow_common
 COPY services/agent/ /srv/agent/
+# K7: bộ dữ liệu giả lập ~100 hồ sơ — scripts/reset_demo.py nạp lại sau reset (đi qua api-gateway như người dùng)
+COPY scripts/sim_load.py /srv/agent/scripts/sim_load.py
+COPY data_sim/ /srv/data_sim/
 RUN useradd -r -u 10001 app
 USER app
 EXPOSE 8000

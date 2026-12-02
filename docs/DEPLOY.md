@@ -36,12 +36,13 @@ PROD=(docker compose -p collectflow-prod --env-file .env.prod -f docker-compose.
 "${PROD[@]}" --profile init run --rm db-init                   # DB + user riêng từng service (chạy lại được)
 "${PROD[@]}" up -d --build --wait                              # 12 service + gateway + frontend + Caddy + reset
 "${PROD[@]}" exec identity python scripts/seed_demo.py         # 3 tài khoản demo (mật khẩu = DEMO_PASSWORD)
-"${PROD[@]}" run --rm reset python scripts/reset_demo.py       # dữ liệu demo + dựng đồ thị + đối soát (0 lượt Gemini)
+"${PROD[@]}" run --rm reset python scripts/reset_demo.py       # dữ liệu demo + bộ giả lập ~100 hồ sơ (K7) + dựng đồ thị + đối soát (0 lượt Gemini)
 # (tuỳ chọn, TỐN ≤ 4 lượt Gemini) embed đoạn văn để Graph RAG dùng vector thay vì từ khoá:
 "${PROD[@]}" run --rm reset python scripts/reset_demo.py --embed --toi-da-luot 4
 ```
 
-Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` ok · đăng nhập staff ⇒ 12 hồ sơ · CF-1004 ›
+Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health` ok · đăng nhập staff ⇒ 66 hồ sơ (12 CF- + 54 HS-
+của bộ giả lập; `--khong-gia-lap` ⇒ 12), staff2 ⇒ 46 · lệnh reset in "Bộ giả lập: … lech_ky_vong 0" · CF-1004 ›
 "Xem đồ thị" có nút · Agent Workspace chế độ Quy tắc ra đề xuất · `https://<DOMAIN>/api/internal/...` ⇒ 404 · lệnh reset in
 "Đồ thị … KHỚP".
 
@@ -56,8 +57,10 @@ Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health
   `/api/internal/*` vẫn 404.
 - Reset demo: route `/internal/admin/reset-demo` cần token dịch vụ scope `demo:reset` (chỉ client agent) **và**
   `DEMO_RESET_ENABLED=on` ở service đích, **và** không đi qua gateway. Điều khiển eval của agent-service TẮT trên prod.
-- Reset xoá thay đổi của người dùng trên dữ liệu demo (hồ sơ CF-, khách KH-, chính sách POL-, tài liệu gắn dữ liệu demo),
-  giữ tài khoản demo.
+- Reset xoá thay đổi của người dùng trên dữ liệu demo (hồ sơ CF-, khách KH-, chính sách POL-, tài liệu gắn dữ liệu demo)
+  **và trên bộ giả lập** (K7: khách `KH-S###`, hợp đồng `HD-S###`, hoá đơn `INV-S####` + giao dịch/thoả thuận, hồ sơ HS- của
+  chúng, đề xuất/phê duyệt, yêu cầu thanh toán, tài liệu `…-S###` hoặc gắn khách/hợp đồng giả lập) rồi nạp lại bộ giả lập
+  qua api-gateway; giữ tài khoản demo. Dữ liệu giám khảo tự nhập với mã khác KHÔNG bị xoá.
 
 ## 5. Vận hành
 
@@ -66,9 +69,22 @@ Kiểm tra sau khi lên: `https://<DOMAIN>/` 200 · `https://<DOMAIN>/api/health
 | Xem log | `"${PROD[@]}" logs -f case ledger caddy` |
 | Cập nhật mã | `git pull && "${PROD[@]}" up -d --build --wait` (migration chạy khi container khởi động) |
 | Sao lưu Postgres | `"${PROD[@]}" exec postgres pg_dumpall -U postgres > backup.sql` (mọi DB) |
-| Reset ngay | `"${PROD[@]}" run --rm reset python scripts/reset_demo.py` |
+| Reset ngay | `"${PROD[@]}" run --rm reset python scripts/reset_demo.py` (≈ 1–3 phút với bộ giả lập; `--khong-gia-lap` ⇒ chỉ 12 hồ sơ demo) |
+| Nạp lại bộ giả lập (không reset) | `"${PROD[@]}" run --rm reset python scripts/sim_load.py` — chạy lại không nhân đôi; `--embed --toi-da-luot 4` để embed |
+| Sinh lại `data_sim/` (máy dev) | `python scripts/sim_generate.py` (tất định) ⇒ build lại image agent (`COPY data_sim/`) |
 | Dựng lại đồ thị | admin: `POST /api/admin/graph/rebuild` (không tốn Gemini) — hoặc chạy reset |
 | Đổi mật khẩu demo | sửa `DEMO_PASSWORD` ⇒ `"${PROD[@]}" up -d` ⇒ `exec identity python scripts/seed_demo.py` |
+
+**Bộ giả lập trên cụm dev** (`collectflow`, KHÔNG bật `DEMO_RESET_ENABLED` ⇒ không reset được; chỉ nạp), trong `infrastructure/`:
+
+```bash
+docker compose --profile ui build agent customer ledger case document approval payment   # image agent có data_sim + sim_load; seed mới
+docker compose --profile ui up -d --wait
+docker compose --profile ui exec agent python scripts/sim_load.py      # 0 lượt Gemini; mã thoát 0 ⇔ khuyến nghị khớp + đồ thị KHỚP
+```
+
+Gặp "hoá đơn quá hạn NGOÀI bộ giả lập chưa có hồ sơ" ⇒ cụm có dữ liệu nhập tay quá hạn chưa mở hồ sơ; dọn trước hoặc thêm
+`--cho-phep-mo-ho-so-khac` (sẽ mở hồ sơ HS- cho cả chúng, mã HS- của bộ giả lập khi đó lệch so với docs/10 §6).
 
 ⚠️ KHÔNG `docker compose down -v` (mất volume Postgres, Neo4j và **khoá ký JWT** của identity).
 

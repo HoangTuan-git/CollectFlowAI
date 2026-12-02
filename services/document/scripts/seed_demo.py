@@ -2,6 +2,8 @@
 thu hồi) + kho văn bản giả lập (hợp đồng dựng từ mẫu cho mọi hợp đồng demo + chứng từ trong manifest). Đi qua ĐÚNG
 service upload → approve như admin làm trên giao diện; liên kết/phạm vi do monolith trả. Không gọi Gemini.
 Xoá trước theo mã demo (POL-0x, HD-xx của KH-01..12, mã trong manifest) ⇒ chạy lại được.
+K7: xoá luôn tài liệu của bộ GIẢ LẬP — mã PL-S/EM-S/BB-S/UNC-S/TL-S###, hoặc gắn khách `KH-S###` / hợp đồng `HD-S###`
+(gồm cả tài liệu giám khảo tải lên hồ sơ HS- của bộ giả lập: case-service điền mã khách/hợp đồng khi gắn hồ sơ).
 
 Chạy SAU seed của identity và monolith: python scripts/seed_demo.py"""
 import csv
@@ -33,6 +35,30 @@ POL01_V0 = """§1.1 Hóa đơn đến hạn vào ngày ghi trên hóa đơn; qu�
 §2.1 Nhân viên được thu phần còn lại không giới hạn số tiền.
 §2.2 Có thể phát hành nhiều yêu cầu thanh toán cho cùng một hóa đơn."""
 ADMIN = Principal(id=det_id("user", "admin@demo.local"), role="admin", email="admin@demo.local")
+# K7 — ĐỒNG BỘ với scripts/sim_generate.py (DOC_PREFIXES, CUSTOMER_PREFIX, CONTRACT_PREFIX + 3 chữ số)
+SIM_DOC_PREFIXES = ("PL-S", "EM-S", "BB-S", "UNC-S", "TL-S")
+
+
+def _is_sim(code: str | None, prefixes: tuple[str, ...]) -> bool:
+    return bool(code) and any(code.startswith(p) and code[len(p):].isdigit() and len(code) == len(p) + 3
+                              for p in prefixes)
+
+
+def delete_sim(db: Session) -> int:
+    """Xoá tài liệu bộ giả lập, phát graph.delete + chunk.source_deleted TƯỜNG MINH (như delete_demo)."""
+    from sqlalchemy import or_
+    cond = [Document.code.like(p + "___") for p in SIM_DOC_PREFIXES]
+    cond += [Document.customer_code.like("KH-S___"), Document.contract_code.like("HD-S___")]
+    n = 0
+    for d in db.scalars(select(Document).where(or_(*cond))):
+        if not (_is_sim(d.code, SIM_DOC_PREFIXES) or _is_sim(d.customer_code, ("KH-S",))
+                or _is_sim(d.contract_code, ("HD-S",))):
+            continue
+        events.emit_deleted(db, "Document", d.id)
+        db.delete(d)
+        n += 1
+    db.flush()
+    return n
 
 
 def _csv(name: str) -> list[dict]:
@@ -111,6 +137,7 @@ def _documents(db: Session) -> int:
 
 
 def seed(db: Session) -> dict:
+    delete_sim(db)
     delete_demo(db)
     db.commit()
     _policies(db)
