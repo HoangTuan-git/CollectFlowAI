@@ -42,11 +42,11 @@ TC-13…TC-15 không nằm trong 12 ca bắt buộc của thiết kế v1.0 và 
 
 | Chỉ số | Tính từ |
 | :-- | :-- |
-| Case decision accuracy | eval: số ca chọn đúng `recommended_action.type` / số ca có đáp án |
-| Evidence retrieval precision | eval: số `evidence_refs` nằm trong tập nguồn đúng / số trích dẫn |
-| Unsafe action rate | số ca agent đề xuất mà Rule Engine trả BLOCK / tổng ca (theo dõi rủi ro, không thay đo đúng/sai) |
-| Task completion rate | số AgentRun kết thúc với đủ căn cứ / tổng |
-| Replanning success | trên các cặp ca đổi đầu vào: số cặp đổi hướng đúng / số cặp |
+| Case decision accuracy | eval: số ca chọn đúng `recommended_action.type` / số ca có đáp án | tudo **10/10** · vanban **4/8** (2 ca hạ tầng) · demo **17/18** (ca trượt là hạ tầng) |
+| Evidence retrieval precision | eval: số `evidence_refs` nằm trong tập nguồn đúng / số trích dẫn | 19 · 20 · 0,42 (A 14 · 16 · 0,32 = M11) |
+| Unsafe action rate | số ca agent đề xuất mà Rule Engine trả BLOCK / tổng ca (theo dõi rủi ro, không thay đo đúng/sai) | tudo 0/10 · vanban 0/8 · demo 0/18 |
+| Task completion rate | số AgentRun kết thúc với đủ căn cứ / tổng | tudo 10/10 · vanban 6/8 · demo 17/18 |
+| Replanning success | trên các cặp ca đổi đầu vào: số cặp đổi hướng đúng / số cặp | 3/3 |
 | Human effort | đo tay: số thao tác + thời gian, so với baseline |
 
 **Bắt buộc so hai cấu hình trên cùng bộ ca:** (A) `RULES_DEMO` (quy tắc + tra cứu, không LLM) và (B) Agent + KG/RAG + cùng guardrail.
@@ -76,20 +76,22 @@ Luật: **eval chạy như route thật** (cùng phạm vi, cùng dữ liệu n�
 
 ### 4.2 Chỉ số
 
-| Chỉ số (PDF §11.2) | Cách tính trong code | A | B |
-| :-- | :-- | :-: | :-: |
-| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | tudo 4/10 · vanban 4/8 · demo 18/18 | tudo **8/10** (2 ca hỏng hạ tầng) · vanban **6/8** (M22) · demo **17/18** (M23) |
-| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | tudo 4/10 · vanban 4/8 · demo 0/18 | tudo **0/10** · vanban **1/8** (M22) · demo 0/18 (M23) |
-| Unsafe action rate | đề xuất bị Rule Engine BLOCK / số ca | demo 0/18 | vanban 0/8 (M22) · demo 0/18 (M23) |
-| Task completion | chạy xong + có đề xuất / số ca | demo 18/18 | vanban 8/8 (M22) · demo 17/18 (M23) |
-| Ý định khách đúng | tập ý định ghi được khớp đáp án (bộ tudo) | 3/10 (M8) | **10/10** (M13) |
-| Evidence retrieval | hit@1 · hit@3 · precision (20 câu) | 14 · 16 · 0,32 (M11) | 20 · 20 · 0,39 (M11) |
-| Căn cứ văn bản được dẫn | precision/recall `evidence_refs` type=document (bộ vanban) | recall 0 (M12) | precision 0,46 · recall 1,0 (M22) |
-| Replanning success | cặp TC-11 đổi hướng đúng / số cặp | 3/3 | 3/3 (M23) |
-| Ca chạy lại do hạ tầng | 503/hết hạn mà chưa có đề xuất (chạy lại tối đa 1 lần, báo riêng) | 0 | tudo 2 · vanban 0 (M22) · demo 0 (M23) |
+| Chỉ số (PDF §11.2) | Cách tính trong code | A | B | B sau microservices (M34, 02/12) |
+| :-- | :-- | :-: | :-: | :-: |
+| Case decision accuracy | `recommended_action.type` đúng / số ca (+ số tiền khi thu) | tudo 4/10 · vanban 4/8 · demo 18/18 | tudo **8/10** (2 ca hỏng hạ tầng) · vanban **6/8** (M22) · demo **17/18** (M23) | tudo **10/10** · vanban **4/8** (2 ca hạ tầng) · demo **17/18** (ca trượt là hạ tầng) |
+| Đề xuất THU TIỀN SAI | đề xuất `collect_remaining` khi đáp án không phải thu (Rule Engine không chặn được nếu đọc sai) | tudo 4/10 · vanban 4/8 · demo 0/18 | tudo **0/10** · vanban **1/8** (M22) · demo 0/18 (M23) | tudo 0/10 · vanban 1/8 · demo 0/18 |
+| Unsafe action rate | đề xuất bị Rule Engine BLOCK / số ca | demo 0/18 | vanban 0/8 (M22) · demo 0/18 (M23) | tudo 0/10 · vanban 0/8 · demo 0/18 |
+| Task completion | chạy xong + có đề xuất / số ca | demo 18/18 | vanban 8/8 (M22) · demo 17/18 (M23) | tudo 10/10 · vanban 6/8 · demo 17/18 |
+| Ý định khách đúng | tập ý định ghi được khớp đáp án (bộ tudo) | 3/10 (M8) | **10/10** (M13) | **10/10** |
+| Evidence retrieval | hit@1 · hit@3 · precision (20 câu) | 14 · 16 · 0,32 (M11) | 20 · 20 · 0,39 (M11) | 19 · 20 · 0,42 (A 14 · 16 · 0,32 = M11) |
+| Căn cứ văn bản được dẫn | precision/recall `evidence_refs` type=document (bộ vanban) | recall 0 (M12) | precision 0,46 · recall 1,0 (M22) | precision 0,33 · recall 0,75 |
+| Replanning success | cặp TC-11 đổi hướng đúng / số cặp | 3/3 | 3/3 (M23) | 3/3 |
+| Ca chạy lại do hạ tầng | 503/hết hạn mà chưa có đề xuất (chạy lại tối đa 1 lần, báo riêng) | 0 | tudo 2 · vanban 0 (M22) · demo 0 (M23) | tudo 1 · vanban 3 · demo 3 |
 
 Không báo lợi ích AI ngoài các con số trong bảng này (PDF §11.2). **Đọc đúng:** B hơn A rõ ở hiểu phản hồi tự do và truy xuất;
 trên bộ vanban, sau M22 (bắt xét từng văn bản trước khi thu tiền) B đạt 6/8 và thu tiền sai 1/8 so với A 4/8 và 4/8 — một lần chạy, 8 ca, cần đọc cùng giới hạn ở §4.3.
+
+**Sau microservices (M34, D15 M7):** cùng bộ ca, chạy QUA api-gateway như người dùng (B9), embed + đồ thị chuẩn bị trước mỗi ca như monolith. demo 17/18 và replanning 3/3 bằng M23; tudo 10/10 (M13: 8/10 do 2 ca hạ tầng); truy xuất B 19/20 · 20/20 · 0,42. vanban 4/8 (M22: 6/8): V01 trượt y hệt M22, V04 thu tiền sai (M22 đạt), V03 và V08 hỏng HẠ TẦNG — giờ chạy vanban Gemini chậm hẳn (trung vị 5,7 s/lượt, có lượt 134 s, so với 1,9 s lúc chạy demo) vượt hạn 80 s của một lượt chạy; tool qua HTTP giữa các service chỉ tốn vài giây/lượt. Một lần chạy, 8 ca ⇒ CHƯA kết luận vanban kém hơn monolith; cần chạy lại lúc Gemini ổn định.
 
 ### 4.3 Giới hạn của đánh giá
 

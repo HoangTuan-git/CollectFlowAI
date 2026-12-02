@@ -420,6 +420,13 @@ thêm scope identity nào.
 - **Bất biến:** §9.1.4 — số dư và danh sách giao dịch của ledger trước = sau mọi lần kiểm biên lai. `KHOP` chỉ xác nhận
   biên lai trùng khoản *đã có* trong sổ; `CHO_XAC_MINH` không bao giờ trừ nợ.
 - Lượt Gemini: 1 lượt/ảnh, tính vào trần ngày; pytest dùng bộ trích GIẢ (0 lượt).
+- **Tool agent `inspect_receipts` (chỉ đọc):** `inspect_receipts(case_id)` gọi `GET /api/cases/{id}/receipts` của
+  case-service bằng JWT người dùng (phạm vi B8; staff khác ⇒ 404). Trả ≤ 10 biên lai: verdict, nguồn trích (llm/manual),
+  số tiền/mã GD/thời gian/ngân hàng đã trích, giao dịch đối chiếu, lý do + cờ + dấu hiệu bất thường (cắt ngắn), sha256 —
+  KHÔNG trả ảnh hay đầu ra mô hình thô. Chữ trích từ ảnh là dữ liệu không đáng tin. Harness từ chối đề xuất
+  `collect_remaining` có số tiền trùng số trên biên lai mà khác số dư của Rule Engine (`so_tien_tu_bien_lai`); biên lai
+  `KHONG_KHOP_NGHI_GIA` đã đọc trong lượt được dùng làm căn cứ lệch khuyến nghị theo hướng THẬN TRỌNG
+  (`evidence_refs {type:"receipt"}` ⇒ `deviation.receipts`), biên lai `KHOP` thì không. Chế độ Quy tắc không dùng tool này.
 
 ### 9.5 Use case và kiểm thử
 UC13 (Khách hàng — không tài khoản — xác minh yêu cầu thanh toán), UC14 (thư giải trình), UC15 (kiểm biên lai): `docs/01`.

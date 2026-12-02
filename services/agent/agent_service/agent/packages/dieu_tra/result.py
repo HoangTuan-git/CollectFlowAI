@@ -57,6 +57,9 @@ def evidence_refs(ctx: RunContext) -> list[dict]:
         refs.append({"type": "response", "id": r["id"], "note": note})
     for e in tl.get("evidence", []):
         refs.append({"type": "evidence", "id": e["id"], "note": e.get("note") or e["ref_type"]})
+    for r in (ctx.outputs.get("inspect_receipts") or {}).get("receipts", []):   # K5: chỉ khi lượt này đọc biên lai
+        refs.append({"type": "receipt", "id": r["receipt_id"],
+                     "note": f"biên lai khách gửi — {r['verdict']} (chứng cứ, không phải tiền đã thu)"})
     for r in (ctx.outputs.get("retrieve_policy") or {}).get("results", []):
         ref_id = " ".join(x for x in (r["doc_code"], r.get("version"), r.get("section")) if x)
         refs.append({"type": "policy", "id": ref_id, "note": r["text"][:120]})
@@ -104,6 +107,7 @@ def build_result(ctx: RunContext, registry: ToolRegistry, *, answer: str | None,
         if ev.get("flags"):
             finding.append("Cờ trạng thái: " + ", ".join(ev["flags"]) + ".")
     uncertainties = [FLAG_UNCERTAINTY[f] for f in (ev.get("flags") or []) if f in FLAG_UNCERTAINTY]
+    uncertainties += receipt_uncertainties(ctx)
     pol = ctx.outputs.get("retrieve_policy")
     if pol is not None and not pol.get("results"):
         uncertainties.append("Không có điều khoản chính sách còn hiệu lực khớp truy vấn (khong_co_dieu_khoan_hieu_luc).")
@@ -128,6 +132,20 @@ def build_result(ctx: RunContext, registry: ToolRegistry, *, answer: str | None,
         # Thư giải trình gửi khách (bản nháp, nhân viên duyệt rồi tự gửi): điền bằng code từ DỮ LIỆU TOOL — không đọc answer
         "thu_giai_trinh": soan_thu_giai_trinh(ctx, action, guard.get("status")),
     }
+
+
+RECEIPT_UNCERTAINTY = {
+    "KHONG_KHOP_NGHI_GIA": "Có {n} biên lai khách gửi KHÔNG KHỚP với sổ (nghi giả/sai); cần xác minh, không tính là đã thu.",
+    "CHO_XAC_MINH": "Có {n} biên lai khách gửi đang chờ xác minh (chưa có giao dịch SUCCESS đã xác minh tương ứng); "
+                    "không tính là đã thu.",
+    "CHUA_TRICH_DUOC": "Có {n} biên lai khách gửi chưa trích được dữ liệu; nhân viên cần nhập tay để đối chiếu.",
+}
+
+
+def receipt_uncertainties(ctx: RunContext) -> list[str]:
+    """K5: chỉ thêm điều chưa chắc khi lượt này đã đọc biên lai (inspect_receipts) — không đổi hành động/số tiền."""
+    counts = (ctx.outputs.get("inspect_receipts") or {}).get("theo_ket_luan") or {}
+    return [msg.format(n=counts[v]) for v, msg in RECEIPT_UNCERTAINTY.items() if counts.get(v)]
 
 
 def soan_thu_giai_trinh(ctx: RunContext, action: str | None, guard_status: str | None) -> dict:
