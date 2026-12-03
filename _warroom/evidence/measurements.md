@@ -6,6 +6,11 @@
 
 ---
 
+## M41 — Lỗi "Glaux gặp lỗi hệ thống" trên web: Gemini 503 "high demand" (quá tải phía Google, theo MODEL) ⇒ K21 model dự phòng; VPS đổi `GEMINI_MODEL=gemini-3.5-flash-lite` (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+Nhật ký `llm_task_logs` 14:07–14:09 UTC: 4 lượt `gemini-3.1-flash-lite` (prod lấy model từ `.env` dev — không phải 2.5-flash như ước đoán ban đầu); khoá 1 hỏng ⇒ khoá 2 cứu 1 lượt (K19 chạy đúng) rồi cả hai khoá 503 ⇒ đổi khoá không cứu được quá tải theo model.
+K21 (chủ dự án: "chỉ dùng Gemini 3.1 Flash Lite và 3.5 Flash Lite"; tên tra bằng `models.list`): chính 3.5, dự phòng 3.1 (`GEMINI_MODEL_FALLBACK`). Quá tải ⇒ sang thẳng model kia (không thử khoá 2 trên model quá tải), model quá tải nghỉ `GEMINI_KEY_COOLDOWN_S`; quota/429 ⇒ đổi khoá trước, trạng thái nghỉ theo (khoá, model). Chữ ký suy nghĩ mang tên model (`model@b64`); lịch sử có chữ ký model khác ⇒ lượt gọi tool cũ gửi dạng văn bản (tránh 400). Embedding không đổi. Test: llm-gateway 68 → 81, toàn bộ 601 đạt. ⚠ Chưa đo chất lượng agent trên dòng 3.x Flash Lite (temperature 0 — Google khuyên 1.0 cho Gemini 3) — cần eval có trần lượt.
+
 ## M40 — VPS lên `sha-b9326c5` (main sau PR #16: K15 tách vai trò, K17 GlauxFlow, K18 phạm vi câu hỏi AI, K19 khoá Gemini dự phòng, K20 sơ đồ + MoMo sandbox/gửi thư của Duyên): 12 service healthy chạy image mới, migration llm `llm_0003`, seed 4 tài khoản (thêm `manager@demo.local`), llm-gateway nhận 2 khoá (khác nhau); deploy_check HTTPS ĐẠT HẾT (đăng nhập admin/manager/staff/staff2, `llm: true`) (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
 
 Cách làm: sao lưu `.env.prod` ⇒ `git archive b9326c5 infrastructure scripts | ssh tar -x` ⇒ `set_env_keys.py` (IMAGE_TAG + GEMINI_API_KEY_2 từ `~/.collectflow/prod.secrets.env`, qua stdin) ⇒ pull + `up -d --wait` ⇒ restart gateway ⇒ `seed_demo.py` ⇒ `deploy_check.py`. Biến mới MoMo/SMTP đều tuỳ chọn (MOMO_MODE=off, SMTP trống ⇒ Mailpit). Lưu ý: dấu cách trong `$HOME` máy dự án làm hỏng `ssh -i $HOME/...` ⇒ dùng `~/.ssh/...`.

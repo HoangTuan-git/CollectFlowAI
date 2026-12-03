@@ -86,6 +86,7 @@ Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3
 
 **K16 — XONG, ĐÃ NHẢ 03/12 (2 sơ đồ SVG docs/so_do/ + trang xem trực tuyến; theo code, 6 chỗ tài liệu cũ lệch ghi ở README).**
 **K20 — XONG, ĐÃ NHẢ 03/12 (2 sơ đồ MINH HOẠ ít chữ cho người không chuyên: minh_hoa_tong_the.svg ~86 âm tiết, minh_hoa_ai.svg ~63; trang xem có tab Minh hoạ/Kỹ thuật; script sinh tái lập byte-giống).**
+**K21 — XONG, ĐÃ NHẢ 03/12 (model chính gemini-3.5-flash-lite + dự phòng gemini-3.1-flash-lite; llm-gateway 81 test).** Đã giữ: services/llm_gateway/**, infrastructure/docker-compose*.yml + .env*.example (CHỈ GEMINI_MODEL*), docs/DEPLOY.md.
 **K17 — XONG, ĐÃ NHẢ 03/12 (đổi tên HIỂN THỊ → GlauxFlow; giữ tên kỹ thuật).** Đã giữ: frontend/src (CHỈ chuỗi hiển thị), frontend/index.html, README.md, docs/** (trừ DEPLOY.md, so_do/), AGENTS.md/CLAUDE.md (chỉ tên sản phẩm).
 **K18 — XONG, ĐÃ NHẢ 03/12 (giới hạn phạm vi câu hỏi AI; 15/15 lạc đề bị chặn, 0/15 chặn nhầm).** Đã giữ: services/agent/agent_service/{agent/packages/dieu_tra/**, runs.py, routes.py} (trừ eval/), services/agent/tests (file mới), eval case mới.
 **K19 — XONG, ĐÃ NHẢ 03/12 (khoá Gemini dự phòng GEMINI_API_KEY_2; llm-gateway 68 test).** Đã giữ: services/llm_gateway/**, infrastructure/docker-compose.yml + prod.yml (CHỈ env llm-gateway), infrastructure/.env*.example, scripts/ensure_env_keys.py (nếu cần), docs/DEPLOY.md.
