@@ -11,7 +11,7 @@ import { useAuth } from "@/auth/AuthContext"
 import AgentPanel from "@/components/AgentPanel"
 import { AgentResultView, ModeBadge, ProposalCard, TraceList } from "@/components/domain"
 import { CitationsPanel, GraphView, graphFromTraces } from "@/components/graph"
-import { fmtDate } from "@/components/format"
+import { fmtDate, tenHienThi } from "@/components/format"
 
 const AGENT_TIMEOUT_MS = 100_000 // backend cho phép tối đa 90 s
 // hai chế độ điều tra — lời giải thích viết cho người dùng nghiệp vụ, không dùng thuật ngữ kỹ thuật
@@ -19,9 +19,11 @@ const MODES = [
   { v: "rules" as const, label: "Quy tắc", title: "Kiểm nhanh theo quy tắc",
     points: ["Đối chiếu hồ sơ với các quy tắc thu hồi đã cài sẵn", "Có kết quả ngay; hỏi lại vẫn ra đúng kết quả đó", "Không dùng AI, không tốn lượt"] },
   { v: "llm" as const, label: "LLM", title: "Để AI đọc và phân tích",
-    points: ["AI đọc hợp đồng, phụ lục, phản hồi của khách và chính sách để trả lời câu hỏi của bạn", "Chậm hơn: có thể mất tới 90 giây", "Mỗi lần hỏi tốn một lượt gọi AI (Gemini)"] },
+    points: ["AI đọc hợp đồng, phụ lục, phản hồi của khách và chính sách để trả lời câu hỏi của bạn", "Chậm hơn: có thể mất tới 90 giây", "Mỗi lần hỏi tốn một lượt gọi AI"] },
 ]
 // gợi ý câu hỏi (bấm để điền vào thanh hỏi)
+// hạn mức AI THÁNG của người đang đăng nhập (llm-gateway; quản trị chia ở trang Phân công). remaining null = chưa bật giới hạn
+interface AiQuotaMe { month: string; enabled: boolean; quota: number; used: number; remaining: number | null }
 const SUGGEST = ["Khách này còn nợ bao nhiêu và nên xử lý thế nào?", "Khách báo đã chuyển khoản, có đúng không?", "Hợp đồng có phụ lục gia hạn nào không?", "Có căn cứ để thu phần còn lại không?"]
 
 export default function AgentWorkspace() {
@@ -39,6 +41,9 @@ export default function AgentWorkspace() {
   const ask = useRef<HTMLTextAreaElement>(null)
   const [picker, setPicker] = useState(false)
   const { user } = useAuth()
+  const quota = useLoad(() => api.get<AiQuotaMe>("/ai-quota/me").catch(() => null), [])
+  const aiOut = !!quota.data?.enabled && quota.data.remaining === 0
+  useEffect(() => { if (aiOut) setMode("rules") }, [aiOut])
   const [hist, setHist] = useState<HistItem[]>(() => loadHistory(user?.id))
   const [histOpen, setHistOpen] = useState(false)
   const keepRun = useRef(false) // mở lượt cũ từ lịch sử ⇒ đổi ?case= nhưng KHÔNG xoá kết quả vừa nạp
@@ -76,11 +81,13 @@ export default function AgentWorkspace() {
       const full = await api.get<AgentRun>(`/agent-runs/${out.run_id}`)
       setRun(full)
       const c = cases.data?.find((x) => x.id === caseId)
-      setHist(pushHistory(user?.id, { run_id: full.run.id, case_id: caseId, case_code: c?.code ?? caseId.slice(0, 8), customer: c?.customer_name ?? "",
+      setHist(pushHistory(user?.id, { run_id: full.run.id, case_id: caseId, case_code: c?.code ?? caseId.slice(0, 8), customer: tenHienThi(c?.customer_name),
         question: full.run.question, mode: full.run.mode, status: full.run.status, at: full.run.started_at }))
       await loadProposal(full.run.result?.proposal_id ?? out.result?.proposal_id)
+      if (mode === "llm") quota.reload()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 501) setError("Backend chưa hỗ trợ chạy AI Agent (HTTP 501: chức năng điều tra chưa được cài đặt). Bạn vẫn xem được hồ sơ và Rule Engine ở trang Hồ sơ công nợ.")
+      if (e instanceof ApiError && e.status === 429) { setError(`${errText(e)} Đã chuyển sang chế độ Quy tắc.`); setMode("rules"); quota.reload() }
+      else if (e instanceof ApiError && e.status === 501) setError("Backend chưa hỗ trợ chạy AI Agent (HTTP 501: chức năng điều tra chưa được cài đặt). Bạn vẫn xem được hồ sơ và Rule Engine ở trang Hồ sơ công nợ.")
       else setError(errText(e))
     } finally {
       if (timer.current) window.clearInterval(timer.current)
@@ -118,7 +125,7 @@ export default function AgentWorkspace() {
         <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
           {picked ? (
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent-soft py-1 pl-3 pr-1 text-xs font-semibold text-fg">
-              <span className="text-accent">{picked.code}</span><span className="truncate">{picked.customer_name}</span>
+              <span className="text-accent">{picked.code}</span><span className="truncate">{tenHienThi(picked.customer_name)}</span>
               <button type="button" onClick={() => setParams({})} disabled={running} aria-label={`Bỏ hồ sơ ${picked.code}`} className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-fg/10 hover:text-fg disabled:opacity-50">×</button>
             </span>
           ) : (
@@ -128,13 +135,19 @@ export default function AgentWorkspace() {
           <div role="radiogroup" aria-label="Chế độ" className="ml-auto inline-flex rounded-full border border-line p-0.5 text-xs">
             {MODES.map((m) => (
               <span key={m.v} className="group relative">
-                <button type="button" role="radio" aria-checked={mode === m.v} aria-describedby={`mode-tip-${m.v}`} disabled={running} onClick={() => setMode(m.v)}
-                  className={`rounded-full px-3 py-1 font-semibold transition ${mode === m.v ? "bg-accent text-on-accent" : "text-muted hover:text-fg"}`}>{m.v === "llm" ? "✦ " : ""}{m.label}</button>
+                <button type="button" role="radio" aria-checked={mode === m.v} aria-describedby={`mode-tip-${m.v}`} disabled={running || (m.v === "llm" && aiOut)} onClick={() => setMode(m.v)}
+                  className={`rounded-full px-3 py-1 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${mode === m.v ? "bg-accent text-on-accent" : "text-muted hover:text-fg"}`}>{m.v === "llm" ? "✦ " : ""}{m.label}</button>
                 {/* tooltip tự vẽ (thay title của trình duyệt): tiêu đề + 3 ý ngắn, hiện khi rê chuột hoặc focus bàn phím */}
                 <span id={`mode-tip-${m.v}`} role="tooltip"
                   className="pointer-events-none invisible absolute right-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl border border-line bg-canvas p-3 text-left text-xs font-normal text-fg opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
                   <b className="block text-[13px]">{m.title}</b>
                   <ul className="mt-1.5 space-y-1 text-muted">{m.points.map((x) => <li key={x} className="flex gap-1.5"><span className="text-accent">•</span>{x}</li>)}</ul>
+                  {m.v === "llm" && quota.data?.enabled && (
+                    <span className={`mt-2 block border-t border-line pt-2 font-semibold ${aiOut ? "text-red-600" : "text-fg"}`}>
+                      {aiOut ? `Bạn đã dùng hết ${quota.data.quota} lượt AI của tháng — liên hệ quản trị để được cấp thêm.`
+                        : `Còn ${quota.data.remaining} / ${quota.data.quota} lượt AI trong tháng này.`}
+                    </span>
+                  )}
                 </span>
               </span>
             ))}

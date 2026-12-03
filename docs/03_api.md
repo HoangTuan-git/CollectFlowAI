@@ -51,6 +51,22 @@ Mọi route đều yêu cầu JWT, kể cả `/internal/*`.
 | 🔲 | POST | `/internal/policies/search` | tool `retrieve_policy`: `{query, as_of, scope}` ⇒ đoạn + tên tài liệu + phiên bản + trang/đoạn |
 | 🔲 | GET | `/api/health` | |
 
+## Hạn mức AI theo tháng (llm-gateway, 03/12)
+
+Doanh nghiệp có MỘT hạn mức tổng (lượt gọi AI / tháng dương lịch, giờ VN); quản trị chia cho từng nhân viên. Đếm ở
+llm-gateway (mỗi dòng `llm_task_logs`, kể cả lượt hỏng). Tổng = 0 ⇒ tắt. Hết ⇒ chặn AI, vẫn làm việc bằng Quy tắc / nhập tay.
+
+| Route | Ai gọi | Ghi chú |
+| :-- | :-- | :-- |
+| `GET /api/admin/ai-quota` | admin (JWT người dùng) | tổng, đã chia, chưa chia, đã dùng, lượt hệ thống, từng nhân viên |
+| `PUT /api/admin/ai-quota` `{monthly_total}` | admin | 422 nếu nhỏ hơn phần đã chia |
+| `PUT /api/admin/ai-quota/users/{id}` `{monthly_quota}` | admin | 422 nếu tổng phần chia vượt hạn mức tổng |
+| `GET /api/ai-quota/me` | mọi người dùng | `remaining = null` khi chưa bật |
+| `GET /api/v1/quota/check?user_id=` | token dịch vụ `llm:usage` (nội bộ) | agent kiểm TRƯỚC lượt chạy LLM (không tốn lượt) |
+
+**Bên gọi phải gửi `user_id`** trong body `/api/v1/generate|extract|embed` khi gọi THAY MẶT một người (agent: người chạy;
+case: người tải biên lai). Không gửi ⇒ lượt hệ thống (chỉ trừ hạn mức tổng). Lỗi 429 mã `user_quota` / `company_quota`.
+
 ## Sự kiện outbox (core → kg-rag)
 
 `CustomerUpserted`, `ContractUpserted`, `InvoiceUpserted`, `PaymentRecorded`, `CaseUpserted`, `EvidenceAdded`,

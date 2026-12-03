@@ -83,3 +83,17 @@ export function caseFace(s: CaseStatus): GlauxExpression | null {
     default: return null
   }
 }
+
+/** Chú thích khi rê chuột vào icon Glaux ở danh sách hồ sơ: MỘT câu ngắn "AI …: <việc>" (chủ dự án 03/12). */
+export function caseFaceTip(s: CaseStatus): string {
+  switch (s) {
+    case "PROPOSED": return "AI đang xử lý: Đề xuất đã gửi, chờ người có thẩm quyền duyệt."
+    case "WAITING_EVIDENCE": return "AI đang xử lý: Còn thiếu chứng cứ để kết luận."
+    case "DISPUTED": return "AI đang xử lý: Khách đang tranh chấp khoản này, cần rà soát trước khi thu."
+    case "INVESTIGATING": return "AI đang xử lý: Đang điều tra hồ sơ."
+    case "IN_PAYMENT": return "AI đang xử lý: Đã gửi yêu cầu thanh toán, chờ tiền về."
+    case "RESOLVED":
+    case "CLOSED": return "AI đã xử lý xong hồ sơ này."
+    default: return ""
+  }
+}

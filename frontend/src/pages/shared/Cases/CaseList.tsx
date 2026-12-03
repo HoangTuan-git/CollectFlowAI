@@ -3,9 +3,9 @@ import { Link } from "react-router-dom"
 import { api, qs } from "@/api/client"
 import type { CaseStatus, CaseSummary } from "@/api/types"
 import { Alert, Badge, Card, Empty, Table, Td, inputCls, statusTone, useLoad, SkeletonTable } from "@/components/ui"
-import { ACTION_LABEL, CASE_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
+import { ACTION_LABEL, CASE_STATUS_LABEL, fmtDate, tenHienThi, vnd } from "@/components/format"
 import Glaux, { GlauxStill } from "@/components/Glaux"
-import { caseFace } from "@/components/glauxAgent"
+import { caseFace, caseFaceTip } from "@/components/glauxAgent"
 import BatchLauncher from "@/pages/shared/AgentBatches/BatchLauncher"
 
 export default function CaseList() {
@@ -65,18 +65,23 @@ export default function CaseList() {
                   <Td><input type="checkbox" className="h-4 w-4 accent-accent" aria-label={`Chọn ${c.code}`} checked={sel.includes(c.id)} onChange={() => toggle(c.id)} /></Td>
                   <Td>
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                      {caseFace(c.status) ? <GlauxStill expression={caseFace(c.status)!} size={24} /> : <span className="inline-block w-[24px]" />}
+                      {caseFace(c.status)
+                        ? <span className="glaux-tip group relative inline-flex cursor-help outline-none" tabIndex={0} role="img" aria-label={caseFaceTip(c.status)}>
+                            <GlauxStill expression={caseFace(c.status)!} size={24} />
+                            <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 w-64 -translate-y-1/2 whitespace-pre-line rounded-lg border border-line bg-canvas px-3 py-2 text-xs font-normal leading-relaxed text-fg opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">{caseFaceTip(c.status)}</span>
+                          </span>
+                        : <span className="inline-block w-[24px]" />}
                       <Link className="font-mono font-semibold text-indigo-700 hover:underline" to={`/cases/${c.id}`}>{c.code}</Link>
                     </span>
                   </Td>
-                  <Td>{c.customer_name}<div className="text-xs text-slate-400">{c.customer_code}</div></Td>
+                  <Td>{tenHienThi(c.customer_name)}<div className="text-xs text-slate-400">{c.customer_code}</div></Td>
                   <Td>{c.invoice_no}<div className="text-xs text-slate-400">{vnd(c.invoice_amount)}</div></Td>
                   <Td>{fmtDate(c.due_date)}</Td>
                   <Td>{c.overdue_days} ngày</Td>
                   <Td className="font-medium">{vnd(c.balance)}</Td>
                   <Td><Badge tone={statusTone(c.status)}>{CASE_STATUS_LABEL[c.status]}</Badge></Td>
                   <Td>{ACTION_LABEL[c.recommended]}</Td>
-                  <Td>{c.owner_name ?? "-"}</Td>
+                  <Td>{tenHienThi(c.owner_name) || "-"}</Td>
                 </tr>
               ))}
             </Table>

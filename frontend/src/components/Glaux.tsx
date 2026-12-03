@@ -89,8 +89,10 @@ export default function Glaux({
     return () => window.clearTimeout(t)
   }, [mode, animate])
 
-  // contain: mỗi khung vẽ của Glaux không kéo bố cục / vẽ lại cả trang (đo 02/12: giảm ~10% CPU)
-  return <div ref={el} className={className} style={{ width: size, contain: "layout paint style", ...style }} />
+  // contain: mỗi khung vẽ của Glaux không kéo bố cục / vẽ lại cả trang (đo 02/12: giảm ~10% CPU).
+  // Glaux CÓ bong bóng thoại (prop `say`) thì bỏ "paint": paint-containment cắt mọi thứ vẽ tràn khung, mà bong bóng
+  // nằm phía trên đầu Glaux ⇒ bị cắt mất nửa trên (lỗi 03/12 ở đồng xu trang /about).
+  return <div ref={el} className={className} style={{ width: size, contain: say ? "layout style" : "layout paint style", ...style }} />
 }
 
 /**

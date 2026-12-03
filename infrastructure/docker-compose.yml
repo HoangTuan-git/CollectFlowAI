@@ -105,8 +105,13 @@ services:
       - identity_keys:/keys
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M1: llm-gateway-service — NƠI DUY NHẤT giữ GEMINI_API_KEY (B6). Không định tuyến ra ngoài qua api-gateway.
   llm-gateway:
     build: { context: .., dockerfile: services/llm_gateway/Dockerfile }
@@ -124,8 +129,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M2: document-service (UC03) — chính sách + tài liệu nghiệp vụ. Liên kết/phạm vi hồ sơ hỏi monolith.
   document:
     build: { context: .., dockerfile: services/document/Dockerfile }
@@ -144,8 +154,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M2: kg-rag-service — Knowledge Graph (Neo4j, bản chiếu KHÔNG mang tiền) + đoạn văn + truy xuất neo đồ thị.
   kg-rag:
     build: { context: .., dockerfile: services/kg_rag/Dockerfile }
@@ -173,8 +188,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M3: approval-service (UC09–UC10) — đề xuất + phê duyệt; Rule Engine gọi đồng bộ ở monolith lúc thực thi.
   approval:
     build: { context: .., dockerfile: services/approval/Dockerfile }
@@ -194,8 +214,13 @@ services:
       DOCUMENT_URL: http://document:8000
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M3: payment-service (UC10–UC11) — yêu cầu thanh toán + MoMo Mock; DUY NHẤT có quyền ghi giao dịch vào sổ.
   payment:
     build: { context: .., dockerfile: services/payment/Dockerfile }
@@ -222,8 +247,13 @@ services:
       DEMO_SHOW_OTP: ${DEMO_SHOW_OTP:-true}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M5: agent-service (UC07–UC09) — AI Agent điều tra. Tool gọi API của service khác bằng JWT NGƯỜI DÙNG (B8);
   # không có scope ghi tiền/duyệt (B1); LLM chỉ qua llm-gateway (B6). Eval chạy trong container này, đi qua api-gateway (B9).
   agent:
@@ -250,8 +280,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M5: audit-report-service (UC12) — nhật ký kiểm toán tập trung từ sự kiện audit.recorded của mọi service.
   report:
     build: { context: .., dockerfile: services/report/Dockerfile }
@@ -266,8 +301,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M4: customer-service (UC02 phần khách/hợp đồng) — nhập CSV khách + hợp đồng, người phụ trách.
   customer:
     build: { context: .., dockerfile: services/customer/Dockerfile }
@@ -287,8 +327,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M4: ledger-service — sổ công nợ + Rule Engine MỘT bản (B2, B3); ghi giao dịch CHỈ từ payment-service (B4).
   ledger:
     build: { context: .., dockerfile: services/ledger/Dockerfile }
@@ -310,8 +355,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
   # ---- D15 M4: case-service (UC05–UC06, UC08) — hồ sơ, phản hồi + ý định, chứng cứ; CỔNG đọc theo phạm vi hồ sơ (B8).
   case:
     build: { context: .., dockerfile: services/case/Dockerfile }
@@ -338,8 +388,13 @@ services:
       MONOLITH_DATABASE_URL: postgresql+psycopg://collectflow_user:${APP_DB_PASSWORD}@postgres:5432/collectflow_db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 5s
-      retries: 20
+      # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
+      # lên nhau giữ CPU bão hoà (load ~22). Lúc khởi động vẫn kiểm 5s (start_interval), chạy ổn rồi mới 30s.
+      interval: 30s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+      retries: 5
     ports: ["8000:8000"]
 
   # Cần frontend/Dockerfile (H02 tạo). Bật bằng: docker compose --profile ui up -d --build frontend

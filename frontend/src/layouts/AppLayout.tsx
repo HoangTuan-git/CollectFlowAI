@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { NavLink, Outlet, useLocation } from "react-router-dom"
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "@/auth/AuthContext"
 import { ROLE_LABEL, displayName } from "@/components/format"
 import Logo, { LogoMark } from "@/components/Logo"
@@ -16,6 +16,7 @@ const ICON = {
   policy: I(<><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>),
   data: I(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6M4.5 11.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6" /></>),
   audit: I(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
+  assign: I(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5" /><path d="M16 4.5h5.5M18.75 1.75v5.5" /></>),
   settings: I(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
   out: I(<><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5M5 12h11" /></>),
   menu: I(<path d="M4 7h16M4 12h16M4 17h16" />),
@@ -33,6 +34,7 @@ const ITEMS: Item[] = [
   { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true },
   { to: "/admin/data-sources", label: "Nguồn dữ liệu", icon: ICON.data, admin: true },
   { to: "/admin/audit", label: "Nhật ký", icon: ICON.audit, admin: true },
+  { to: "/admin/assignments", label: "Phân công", icon: ICON.assign, admin: true },
   { to: "/admin/settings", label: "Cài đặt", icon: ICON.settings, admin: true },
 ]
 
@@ -67,10 +69,10 @@ export default function AppLayout() {
     </nav>
   )
   const brand = (
-    <div>
+    <Link to="/" className="block" aria-label="GlauxFlow, về trang chủ">
       <Logo height={28} />
       <div className="mt-1 pl-0.5 text-[11px] text-muted">Thu hồi công nợ B2B · demo</div>
-    </div>
+    </Link>
   )
   const initial = displayName(user?.full_name).split(" ").pop()?.[0]?.toUpperCase() ?? "?"
   const foot = (
@@ -117,10 +119,10 @@ export default function AppLayout() {
 
       {/* máy tính: thanh dọc nổi, bo tròn, thu gọn chỉ icon; rê chuột thì mở đủ (đè lên nội dung) */}
       <aside className="side-rail fixed bottom-3 left-3 top-3 z-40 hidden flex-col overflow-hidden rounded-3xl border border-line bg-surface lg:flex">
-        <div className="rail-brand relative flex h-16 shrink-0 items-center px-[19px]">
+        <Link to="/" aria-label="GlauxFlow, về trang chủ" className="rail-brand relative flex h-16 shrink-0 items-center px-[19px]">
           <LogoMark size={30} className="side-mark shrink-0" />
           <div className="rail-label absolute left-[19px] top-1/2 -translate-y-1/2"><Logo height={26} /></div>
-        </div>
+        </Link>
         {nav(true)}
         {railFoot}
       </aside>

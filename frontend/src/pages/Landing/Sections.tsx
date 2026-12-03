@@ -6,19 +6,20 @@ import { Link } from "react-router-dom"
 import { GlauxStill } from "@/components/Glaux"
 import Logo from "@/components/Logo"
 import { scrollToId, useCountUp, useScrollProgress, spotlight } from "./motion"
+import { cum } from "@/components/cum"
 
 /* ---------- nỗi đau: đội thu hồi đang mất gì ---------- */
 const PAINS = [
-  { k: "01", t: "Lục hợp đồng, phụ lục cho từng cuộc gọi", d: "Trước mỗi lần nhắc nợ, nhân viên phải mở hợp đồng, phụ lục gia hạn, email cũ và chính sách đang áp dụng. Hồ sơ càng nhiều, việc càng chậm." },
-  { k: "02", t: "Đòi nhầm khoản khách đã trả", d: "Khách báo đã chuyển khoản nhưng kế toán chưa đối soát. Nhắc nợ sai một lần là mất uy tín, và có khi mất luôn khách hàng." },
-  { k: "03", t: "Duyệt qua tin nhắn, không để lại vết", d: "Giãn nợ, giảm phí, chuyển cấp duyệt qua chat. Khi kiểm toán hỏi ai duyệt, theo chính sách nào, không ai trả lời được." },
+  { k: "01", t: cum("Lục hợp đồng,|phụ lục|cho từng cuộc gọi"), d: "Trước mỗi lần nhắc nợ, nhân viên phải mở hợp đồng, phụ lục gia hạn, email cũ và chính sách đang áp dụng. Hồ sơ càng nhiều, việc càng chậm." },
+  { k: "02", t: cum("Đòi nhầm|khoản khách đã trả"), d: "Khách báo đã chuyển khoản nhưng kế toán chưa đối soát. Nhắc nợ sai một lần là mất uy tín, và có khi mất luôn khách hàng." },
+  { k: "03", t: cum("Duyệt qua tin nhắn,|không để lại vết"), d: "Giãn nợ, giảm phí, chuyển cấp duyệt qua chat. Khi kiểm toán hỏi ai duyệt, theo chính sách nào, không ai trả lời được." },
 ]
 export function Pains() {
   return (
     <section className="sec" id="why">
       <div className="lp-wrap">
         <div className="eyebrow rv">Vấn đề</div>
-        <h2 className="h2 rv" style={{ maxWidth: "18ch" }}><span className="grad-x">Thu hồi công nợ không khó vì thiếu người. Khó vì thiếu căn cứ.</span></h2>
+        <h2 className="h2 rv" style={{ maxWidth: "22ch" }}><span className="grad-x">{cum("Thu hồi công nợ|không khó|vì thiếu người.")}<br />{cum("Khó vì|thiếu căn cứ.")}</span></h2>
         <div className="pains">
           {PAINS.map((p) => (
             <article key={p.k} className="pain spot rv" onPointerMove={spotlight}>
@@ -90,7 +91,7 @@ function ScreenApprove() {
         <small className="sq" style={d(4)}>Nhật ký</small>
         <div className="sq" style={d(4.5)}><i />09:12 · Glaux tạo đề xuất kèm 3 căn cứ</div>
         <div className="sq" style={d(5.5)}><i />09:20 · Lan (hạn mức 100 tr): không đủ thẩm quyền duyệt</div>
-        <div className="sq" style={d(6.5)}><i />10:05 · Kế toán trưởng duyệt, quy tắc được kiểm lại lúc bấm</div>
+        <div className="sq" style={d(6.5)}><i />10:05 · Người duyệt bấm duyệt, quy tắc được kiểm lại lúc bấm</div>
       </div>
     </div>
   )
@@ -99,9 +100,9 @@ function ScreenPay() {
   return (
     <div className="scr">
       <div className="scr-h"><b>Yêu cầu thanh toán · HS-0187</b><span className="tag ok sq-pop" style={d(6)}>Đã thu</span></div>
-      <div className="pay-amt sq" style={d(0)}><small>Số tiền</small><b>64.200.000 đ</b><span className="tag">MoMo · bản demo giả lập</span></div>
+      <div className="pay-amt sq" style={d(0)}><small>Số tiền</small><b>64.200.000 đ</b><span className="tag">MoMo · giả lập</span></div>
       <ol className="timeline">
-        <li className="done sq-step" style={d(1)}><b>Đã duyệt</b><small>Kế toán trưởng · trong hạn mức</small></li>
+        <li className="done sq-step" style={d(1)}><b>Đã duyệt</b><small>Người duyệt · trong hạn mức</small></li>
         <li className="done sq-step" style={d(2.2)}><b>Đã gửi yêu cầu thanh toán</b><small>Mỗi khoản nợ chỉ một yêu cầu đang mở</small></li>
         <li className="done sq-step" style={d(3.4)}><b>Giao dịch được xác nhận thành công</b><small>Thông báo lặp lại không bị cộng hai lần</small></li>
         <li className="done sq-step" style={d(4.6)}><b>Số dư cập nhật: 0 đ</b><small>Hồ sơ chuyển sang đã xử lý</small></li>
@@ -111,13 +112,13 @@ function ScreenPay() {
 }
 
 const FEATURES: { t: string; d: string; pts: string[]; screen: ReactNode }[] = [
-  { t: "Biết ngay hồ sơ nào cần xử lý trước", d: "Mỗi hồ sơ hiện rõ số tiền, số ngày quá hạn, tình trạng và cách xử lý được khuyến nghị. Việc nào chờ bạn duyệt luôn nằm trên cùng.",
+  { t: cum("Biết ngay|hồ sơ nào|cần xử lý trước"), d: "Mỗi hồ sơ hiện rõ số tiền, số ngày quá hạn, tình trạng và cách xử lý được khuyến nghị. Việc nào chờ bạn duyệt luôn nằm trên cùng.",
     pts: ["Nạp hoá đơn, khách hàng, giao dịch từ CSV", "Mở hồ sơ thu hồi cho hoá đơn quá hạn chỉ một thao tác"], screen: <ScreenPriority /> },
-  { t: "Tóm tắt hồ sơ, kèm căn cứ", d: "Glaux, trợ lý AI của GlauxFlow, đọc hợp đồng, phụ lục, phản hồi của khách và chính sách đang áp dụng, rồi nói rõ nên làm gì và vì sao.",
+  { t: cum("Tóm tắt hồ sơ,|kèm căn cứ"), d: "Glaux, trợ lý AI của GlauxFlow, đọc hợp đồng, phụ lục, phản hồi của khách và chính sách đang áp dụng, rồi nói rõ nên làm gì và vì sao.",
     pts: ["Mỗi kết luận dẫn tới điều khoản cụ thể", "Thiếu căn cứ thì nói “chưa đủ bằng chứng”"], screen: <ScreenInvestigate /> },
-  { t: "Duyệt theo hạn mức, có vết kiểm toán", d: "Mỗi người duyệt có hạn mức riêng. Đề xuất vượt hạn mức sẽ bị chặn cho tới khi người có thẩm quyền cao hơn duyệt, và mọi quyết định đều được lưu lại.",
+  { t: cum("Duyệt theo hạn mức,|có vết kiểm toán"), d: "Mỗi người duyệt có hạn mức riêng. Đề xuất vượt hạn mức sẽ bị chặn cho tới khi người có thẩm quyền cao hơn duyệt, và mọi quyết định đều được lưu lại.",
     pts: ["Ghi người duyệt, thời điểm, chính sách áp dụng", "Kiểm tra lại quy tắc ngay lúc bấm duyệt"], screen: <ScreenApprove /> },
-  { t: "Thu tiền qua MoMo, số dư tự cập nhật", d: "Sau khi duyệt, hệ thống gửi yêu cầu thanh toán qua MoMo. Số dư chỉ giảm khi giao dịch được xác nhận thành công. Bản demo dùng MoMo giả lập.",
+  { t: cum("Thu tiền qua MoMo,|số dư tự cập nhật"), d: "Sau khi duyệt, hệ thống gửi yêu cầu thanh toán qua MoMo. Số dư chỉ giảm khi giao dịch được xác nhận thành công. Cổng MoMo trong hệ thống là giả lập.",
     pts: ["Không gửi trùng yêu cầu cho cùng khoản nợ", "Thông báo thanh toán lặp không cộng tiền hai lần"], screen: <ScreenPay /> },
 ]
 export function Features() {
@@ -130,7 +131,7 @@ export function Features() {
         <div className="lp-wrap how-grid">
           <div>
             <div className="eyebrow">Tính năng</div>
-            <h2 className="h2">Từ hoá đơn quá hạn<br /><span className="hl">tới tiền về tài khoản.</span></h2>
+            <h2 className="h2">{cum("Từ hoá đơn|quá hạn")}<br /><span className="hl">{cum("tới tiền về|tài khoản.")}</span></h2>
             <ol className="how-list">
               <span className="bar" style={{ height: `calc(${(k / (FEATURES.length - 1)) * 100}% - 16px)` }} />
               {FEATURES.map((f, i) => (
@@ -158,16 +159,17 @@ export function Features() {
 
 /* ---------- dành cho ai ---------- */
 const ROLES = [
-  { t: "Nhân viên thu hồi", d: "Mở hồ sơ là có tóm tắt và việc nên làm. Không phải lục giấy tờ trước mỗi cuộc gọi.", pts: ["Danh sách hồ sơ quá hạn", "Tóm tắt kèm căn cứ", "Ghi phản hồi của khách"] },
-  { t: "Kế toán trưởng, trưởng nhóm", d: "Duyệt nhanh vì đề xuất đã kèm căn cứ. Đề xuất vượt hạn mức không thể bị duyệt nhầm bởi người thiếu thẩm quyền.", pts: ["Hàng chờ phê duyệt", "Hạn mức theo người duyệt", "Chặn duyệt vượt thẩm quyền"] },
-  { t: "Giám đốc tài chính, kiểm soát", d: "Thấy dư nợ quá hạn theo trạng thái, và truy được mọi quyết định khi kiểm toán.", pts: ["Tổng quan dư nợ", "Nhật ký kiểm toán", "Chính sách có phiên bản"] },
+  { t: cum("Nhân viên"), d: "Xử lý các hồ sơ được giao: mở ra là có tóm tắt kèm căn cứ và việc nên làm. Được cấp hạn mức thì duyệt luôn đề xuất trong phạm vi đó.",
+    pts: ["Hồ sơ được giao cho mình", "Tóm tắt kèm căn cứ", "Ghi phản hồi của khách", "Duyệt trong hạn mức được cấp"] },
+  { t: cum("Quản trị"), d: "Nắm toàn bộ dư nợ, phân công hồ sơ và cấp hạn mức cho từng người. Khoản vượt hạn mức phải qua quản trị; mọi quyết định đều truy được khi kiểm toán.",
+    pts: ["Tổng quan dư nợ toàn công ty", "Phân công hồ sơ, hạn mức duyệt và hạn mức AI", "Duyệt khoản vượt hạn mức", "Nhật ký kiểm toán"] },
 ]
 export function Roles() {
   return (
     <section className="sec" id="roles">
       <div className="lp-wrap">
         <div className="eyebrow rv">Dành cho ai</div>
-        <h2 className="h2 rv"><span className="grad-x">Một quy trình cho cả phòng tài chính.</span></h2>
+        <h2 className="h2 rv"><span className="grad-x">{cum("Một quy trình|cho cả|phòng tài chính.")}</span></h2>
         <div className="roles">
           {ROLES.map((r) => (
             <article key={r.t} className="role spot rv" onPointerMove={spotlight}>
@@ -188,7 +190,7 @@ export function Guarantees() {
     <section className="sec" id="guard">
       <div className="lp-wrap">
         <div className="eyebrow rv">An toàn tiền</div>
-        <h2 className="h2 rv"><span className="grad-x">AI hỗ trợ quyết định.<br />Tiền vẫn do con người quyết.</span></h2>
+        <h2 className="h2 rv"><span className="grad-x">{cum("AI hỗ trợ|quyết định.")}<br />{cum("Tiền vẫn do|con người quyết.")}</span></h2>
         <p className="lead rv">Các nguyên tắc dưới đây được hệ thống kiểm tra ở từng bước, không phụ thuộc vào việc AI “nhớ lời dặn”.</p>
         <div className="bento">
           <article className="cc rv">
@@ -200,7 +202,7 @@ export function Guarantees() {
                 <div className="mini-row"><span>Tự gửi yêu cầu thanh toán</span><span className="lock no">✕</span></div>
               </div>
             </div>
-            <div className="txt"><h3>AI không bao giờ chạm vào tiền</h3><p>Trợ lý chỉ đọc và đề xuất. Gửi yêu cầu thanh toán luôn cần người có thẩm quyền duyệt.</p></div>
+            <div className="txt"><h3>{cum("AI không bao giờ|chạm vào tiền")}</h3><p>Trợ lý chỉ đọc và đề xuất. Gửi yêu cầu thanh toán luôn cần người có thẩm quyền duyệt.</p></div>
           </article>
           <article className="cc rv">
             <div className="viz">
@@ -211,7 +213,7 @@ export function Guarantees() {
                 <div className="mini-row total"><span>Còn phải thu</span><b>64.200.000 đ</b></div>
               </div>
             </div>
-            <div className="txt"><h3>Không đòi nhầm, không ghi nhận khống</h3><p>Số dư chỉ tính tiền đã về và đã đối soát. Lời khách báo “đã trả” chỉ là căn cứ để kiểm tra, không phải tiền.</p></div>
+            <div className="txt"><h3>{cum("Không đòi nhầm,|không ghi nhận khống")}</h3><p>Số dư chỉ tính tiền đã về và đã đối soát. Lời khách báo “đã trả” chỉ là căn cứ để kiểm tra, không phải tiền.</p></div>
           </article>
           <article className="cc rv">
             <div className="viz">
@@ -220,7 +222,7 @@ export function Guarantees() {
                 <p>Khách vừa thanh toán một phần sau khi đề xuất được tạo ⇒ đề xuất cũ không còn đúng, cần làm lại.</p>
               </div>
             </div>
-            <div className="txt"><h3>Quy tắc được kiểm lại đúng lúc</h3><p>Dữ liệu có thể đổi từ lúc đề xuất tới lúc duyệt. Hệ thống kiểm tra lại quy tắc ngay khi bạn bấm duyệt.</p></div>
+            <div className="txt"><h3>{cum("Quy tắc|được kiểm lại|đúng lúc")}</h3><p>Dữ liệu có thể đổi từ lúc đề xuất tới lúc duyệt. Hệ thống kiểm tra lại quy tắc ngay khi bạn bấm duyệt.</p></div>
           </article>
           <article className="cc wide rv">
             <div className="viz">
@@ -229,18 +231,18 @@ export function Guarantees() {
                 <div><span className="tag ok">Phụ lục PL-02 · §3</span><span className="tag">Hợp đồng HĐ-0931</span><span className="tag">Chính sách v3.2</span></div>
               </div>
             </div>
-            <div className="txt"><h3>Đúng hợp đồng, đúng phiên bản chính sách</h3><p>Mỗi kết luận trích đúng điều khoản và phiên bản chính sách đang hiệu lực. Tài liệu khách gửi được xem là chưa kiểm chứng và không thể ra lệnh cho trợ lý.</p></div>
+            <div className="txt"><h3>{cum("Đúng hợp đồng,|đúng phiên bản|chính sách")}</h3><p>Mỗi kết luận trích đúng điều khoản và phiên bản chính sách đang hiệu lực. Tài liệu khách gửi được xem là chưa kiểm chứng và không thể ra lệnh cho trợ lý.</p></div>
           </article>
           <article className="cc wide rv">
             <div className="viz">
               <div className="appr">
-                <div className="row"><span>Ai duyệt</span><b>Kế toán trưởng</b></div>
+                <div className="row"><span>Ai duyệt</span><b>Người có hạn mức phù hợp</b></div>
                 <div className="row"><span>Theo chính sách</span><b>Thu hồi v3.2</b></div>
                 <div className="row"><span>Trạng thái</span><b>Chờ duyệt ⇒ Đã duyệt</b></div>
                 <div className="log">Mỗi phê duyệt lưu người duyệt, thời điểm, chính sách áp dụng, trạng thái trước/sau và căn cứ.</div>
               </div>
             </div>
-            <div className="txt"><h3>Sẵn sàng cho kiểm toán</h3><p>Không còn “ai đồng ý giãn nợ cho khách này?”. Mọi quyết định đều truy được tới người, thời điểm và lý do.</p></div>
+            <div className="txt"><h3>{cum("Sẵn sàng|cho kiểm toán")}</h3><p>Không còn “ai đồng ý giãn nợ cho khách này?”. Mọi quyết định đều truy được tới người, thời điểm và lý do.</p></div>
           </article>
         </div>
       </div>
@@ -259,7 +261,7 @@ export function Stats() {
     <section className="sec">
       <div className="lp-wrap">
         <div className="eyebrow rv">Kết quả thử nghiệm</div>
-        <h2 className="h2 rv"><span className="grad-x">Đo trên tình huống thật của nghề.</span></h2>
+        <h2 className="h2 rv"><span className="grad-x">{cum("Đo trên|tình huống thật|của nghề.")}</span></h2>
         <div className="stats">
           <Stat to={94} suffix="%" label="tình huống thu hồi được trợ lý đề xuất đúng hướng xử lý" base="17/18 tình huống" />
           <Stat to={100} suffix="%" label="phản hồi tự do của khách được hiểu đúng ý định" base="10/10 phản hồi" />
@@ -274,11 +276,11 @@ export function Stats() {
 
 /* ---------- hỏi đáp ---------- */
 const FAQ = [
-  { q: "Trợ lý AI có tự nhắc nợ hay tự thu tiền không?", a: "Không. Trợ lý chỉ đọc hồ sơ và đề xuất. Yêu cầu thanh toán chỉ được gửi sau khi người có thẩm quyền duyệt, và hệ thống kiểm tra lại quy tắc ngay lúc duyệt." },
-  { q: "Khách báo đã chuyển khoản thì sao?", a: "Khoản đó được đánh dấu chờ đối soát và không được tính là đã thu. Trợ lý đề xuất tạm dừng nhắc nợ cho tới khi giao dịch được xác nhận." },
-  { q: "Dữ liệu của chúng tôi vào hệ thống bằng cách nào?", a: "Hiện tại nạp từ tệp CSV (khách hàng, hợp đồng, hoá đơn, giao dịch) và tải lên tài liệu hợp đồng, phụ lục. Hoá đơn quá hạn có thể mở thành hồ sơ thu hồi ngay." },
-  { q: "Ai được xem hồ sơ nào?", a: "Nhân viên chỉ thấy hồ sơ được giao. Trợ lý AI cũng làm việc với đúng quyền của người đang dùng, không thấy hồ sơ ngoài phạm vi." },
-  { q: "Bản demo dùng dữ liệu thật không?", a: "Không. Bản demo chỉ dùng dữ liệu giả lập. Hệ thống không đưa dữ liệu tài chính thật vào mô hình AI của bên thứ ba." },
+  { q: cum("Trợ lý AI|có tự nhắc nợ|hay tự thu tiền không?"), a: "Không. Trợ lý chỉ đọc hồ sơ và đề xuất. Yêu cầu thanh toán chỉ được gửi sau khi người có thẩm quyền duyệt, và hệ thống kiểm tra lại quy tắc ngay lúc duyệt." },
+  { q: cum("Khách báo|đã chuyển khoản|thì sao?"), a: "Khoản đó được đánh dấu chờ đối soát và không được tính là đã thu. Trợ lý đề xuất tạm dừng nhắc nợ cho tới khi giao dịch được xác nhận." },
+  { q: cum("Dữ liệu của chúng tôi|vào hệ thống|bằng cách nào?"), a: "Hiện tại nạp từ tệp CSV (khách hàng, hợp đồng, hoá đơn, giao dịch) và tải lên tài liệu hợp đồng, phụ lục. Hoá đơn quá hạn có thể mở thành hồ sơ thu hồi ngay." },
+  { q: cum("Ai được xem|hồ sơ nào?"), a: "Nhân viên chỉ thấy hồ sơ được giao. Trợ lý AI cũng làm việc với đúng quyền của người đang dùng, không thấy hồ sơ ngoài phạm vi." },
+  { q: cum("Hệ thống|dùng dữ liệu thật không?"), a: "Không. Dữ liệu trong hệ thống chỉ là dữ liệu giả lập. Hệ thống không đưa dữ liệu tài chính thật vào mô hình AI của bên thứ ba." },
 ]
 const hoverable = () => window.matchMedia("(hover: hover) and (pointer: fine)").matches
 export function Faq() {
@@ -288,7 +290,7 @@ export function Faq() {
       <div className="lp-wrap faq">
         <div>
           <div className="eyebrow rv">Hỏi đáp</div>
-          <h2 className="h2 rv"><span className="grad-x">Câu hỏi thường gặp</span></h2>
+          <h2 className="h2 rv"><span className="grad-x">{cum("Câu hỏi|thường gặp")}</span></h2>
         </div>
         <div className="rv">
           {FAQ.map((f, i) => (
@@ -309,7 +311,7 @@ export function Cta() {
   return (
     <section className="cta">
       <div className="lp-wrap">
-        <h2 className="h2 rv"><span className="grad">Thu đúng khoản cần thu.</span><br /><span className="grad">Giữ được khách hàng.</span></h2>
+        <h2 className="h2 rv"><span className="grad">{cum("Thu đúng|khoản cần thu.")}</span><br /><span className="grad">{cum("Giữ được|khách hàng.")}</span></h2>
         <p className="rv">Theo một hồ sơ quá hạn đi trọn vòng: tóm tắt có căn cứ, duyệt theo hạn mức, rồi tiền về tài khoản.</p>
         <div className="cta-acts rv">
           <Link to="/login" className="btn-pill btn-light cta-go">Trải nghiệm ngay<i aria-hidden="true">↗</i></Link>
@@ -328,7 +330,11 @@ export function Footer() {
       <div className="lp-wrap">
         <div className="foot-cols">
           <div className="about">
-            <Logo tone="auto" height={30} />
+            {/* logo chân trang: trang khác ⇒ về trang chủ; đang ở trang chủ ⇒ cuộn lên đầu */}
+            <Link to="/" aria-label="GlauxFlow, về trang chủ" className="inline-block"
+              onClick={(e) => { if (window.location.pathname === "/") { e.preventDefault(); scrollToId("top") } }}>
+              <Logo tone="auto" height={30} />
+            </Link>
             <p>Thu hồi công nợ B2B có căn cứ. Trợ lý AI đề xuất, con người duyệt, tiền chỉ đổi khi đã xác nhận.</p>
           </div>
           <div>
@@ -339,19 +345,19 @@ export function Footer() {
               <li><button onClick={() => scrollToId("guard")}>An toàn tiền</button></li>
             </ul>
           </div>
+          {/* xếp theo mục đích: tìm hiểu ↔ hành động. Câu "dữ liệu giả lập" chỉ nằm ở dải dưới cùng (không lặp thành cột). */}
           <div>
-            <h4>Tài nguyên</h4>
+            <h4>Tìm hiểu</h4>
             <ul>
               <li><Link to="/about">Về GlauxFlow</Link></li>
               <li><button onClick={() => scrollToId("faq")}>Hỏi đáp</button></li>
-              <li><Link to="/login">Dùng thử bản demo</Link></li>
             </ul>
           </div>
           <div>
-            <h4>Dữ liệu</h4>
+            <h4>Bắt đầu</h4>
             <ul>
-              <li>Dữ liệu giả lập</li>
-              <li>Không dùng dữ liệu tài chính thật</li>
+              <li><Link to="/login">Trải nghiệm ngay</Link></li>
+              <li><Link to="/verify">Xác minh yêu cầu thanh toán</Link></li>
             </ul>
           </div>
         </div>
@@ -362,7 +368,7 @@ export function Footer() {
         </div>
         <div className="foot-bottom">
           <span>© 2026 GlauxFlow</span>
-          <span>Dữ liệu giả lập · Bản demo</span>
+          <span>Dữ liệu trong hệ thống chỉ là giả lập</span>
         </div>
       </div>
     </footer>

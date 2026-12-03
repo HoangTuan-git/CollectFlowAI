@@ -81,6 +81,14 @@ def list_users(db: Session, p: Principal) -> list[User]:
     return list(db.scalars(select(User).order_by(User.email)))
 
 
+MIN_PASSWORD = 8
+
+
+def _check_password(pw: str | None) -> None:
+    if not pw or len(pw) < MIN_PASSWORD:
+        raise Invalid(f"Mật khẩu tối thiểu {MIN_PASSWORD} ký tự.")
+
+
 def create_user(db: Session, p: Principal, email: str, password: str, full_name: str, role: str,
                 approval_limit: int = 0) -> User:
     _require_admin(db, p, "tạo người dùng")
@@ -88,6 +96,7 @@ def create_user(db: Session, p: Principal, email: str, password: str, full_name:
         raise Invalid("Vai trò không hợp lệ.")
     if approval_limit < 0:
         raise Invalid("Hạn mức duyệt không được âm.")
+    _check_password(password)
     email = email.strip().lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise Conflict("Email đã tồn tại.")
@@ -114,6 +123,7 @@ def update_user(db: Session, p: Principal, user_id: str, **fields) -> User:
         if fields.get(k) is not None:
             setattr(u, k, fields[k])
     if fields.get("password"):
+        _check_password(fields["password"])
         u.password_hash = hash_password(fields["password"])
     audit(db, p.id, "update", "user", u.id, before=before,
           after={"full_name": u.full_name, "role": u.role, "approval_limit": u.approval_limit, "active": u.active,

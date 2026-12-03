@@ -27,6 +27,18 @@ def list_cases(status: CaseStatus | None = None, q: str | None = None, owner: st
     return cases.list_cases(db, user, status, q, owner)
 
 
+class ReassignIn(BaseModel):
+    case_ids: list[str]
+    owner_id: str
+    reason: str | None = None
+
+
+@router.post("/admin/cases/reassign", tags=["admin"])
+def reassign(body: ReassignIn, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Phân công: chuyển người phụ trách cho một hoặc nhiều hồ sơ (chỉ admin)."""
+    return cases.reassign_cases(db, user, body.case_ids, body.owner_id, body.reason)
+
+
 @router.get("/cases/{case_id}", response_model=CaseDetail, tags=["cases"])
 def get_case(case_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return cases.get_case_detail(db, user, case_id)

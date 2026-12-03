@@ -355,3 +355,38 @@ def test_tool_traces_kept_per_run(bc):
     with AgentSession() as s:
         for it in items_of(b["id"]):
             assert s.query(ToolTrace).filter_by(run_id=it.run_id).count() >= len(SEQ)
+
+
+def test_llm_ai_quota_stops_batch_midway(bc):
+    """Hạn mức AI tháng (03/12) hết GIỮA lô ⇒ dừng cả lô như trần ngày (không chạy tiếp từng mục)."""
+    from agent_service.llm_gateway import AiQuotaExceeded
+
+    class Out:
+        calls = 0
+
+        def chat(self, *a, **k):
+            Out.calls += 1
+            raise AiQuotaExceeded("Bạn đã dùng hết 5 lượt AI được chia trong tháng này.", "user_quota")
+    batches.llm_factory = Out
+    b = bc.post("/api/agent-batches", headers=H("staff@demo.local"),
+                json={"case_ids": ["CF-1001", "CF-1002"], "mode": "llm"}).json()
+    drain()
+    got = batch(b["id"])
+    assert got.status == "failed" and got.stop_reason == "het_han_muc_ai" and Out.calls == 1
+    its = items_of(b["id"])
+    assert [i.status for i in its] == ["failed", "skipped"] and "hết 5 lượt AI" in (its[1].error or "")
+
+
+def test_llm_batch_refused_when_ai_quota_exhausted(bc):
+    def h(path, body):
+        if path == "/api/v1/quota/check":
+            return {"blocked": "user_quota", "detail": "Bạn đã dùng hết 5 lượt AI được chia trong tháng này."}
+        raise AssertionError(path)
+    fakes.LLM.handler = h
+    try:
+        r = bc.post("/api/agent-batches", headers=H("staff@demo.local"), json={"case_ids": ["CF-1001"], "mode": "llm"})
+    finally:
+        fakes.LLM.handler = None
+    assert r.status_code == 429 and "hết 5 lượt" in r.json()["detail"]
+    assert bc.post("/api/agent-batches", headers=H("staff@demo.local"),
+                   json={"case_ids": ["CF-1001"], "mode": "rules"}).status_code == 202

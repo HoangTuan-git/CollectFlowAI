@@ -12,6 +12,7 @@ gateway trả `calls_used` (kể cả lượt thử lại) để trừ.
 """
 from __future__ import annotations
 
+import contextvars
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -24,6 +25,8 @@ EMBED_BATCH_MAX = 100          # lô do script gom trước khi gửi; gateway t
 EMBED_TIMEOUT_S = 600.0        # embed nhiều đoạn phải chờ giới hạn nhịp phía gateway
 
 _budget: dict[str, int | None] = {"left": None}
+# Hạn mức AI theo tháng (03/12): lượt gọi THAY MẶT nhân viên nào ⇒ llm-gateway trừ phần của người đó. None = hệ thống (eval, embed).
+user_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("agent_llm_user", default=None)
 
 
 class BudgetExceeded(RuntimeError):
@@ -36,6 +39,13 @@ class ProviderDailyQuota(BudgetExceeded):
 
 class DailyCapExceeded(BudgetExceeded):
     """Bản demo đã dùng hết trần lượt Gemini của ngày (GEMINI_DAILY_CAP, đặt ở llm-gateway)."""
+
+
+class AiQuotaExceeded(BudgetExceeded):
+    """Nhân viên (user_quota) hoặc doanh nghiệp (company_quota) đã hết hạn mức AI của tháng — chặn AI, vẫn dùng chế độ Quy tắc."""
+    def __init__(self, detail: str, code: str = "user_quota"):
+        super().__init__(detail)
+        self.code = code
 
 
 def set_call_budget(n: int | None) -> None:
@@ -63,6 +73,8 @@ def _raise_from(e: ServiceError) -> None:
         raise ProviderDailyQuota(e.detail) from e
     if code == "daily_cap":
         raise DailyCapExceeded(e.detail) from e
+    if code in ("user_quota", "company_quota"):
+        raise AiQuotaExceeded(e.detail, code) from e
     if code == "budget":
         raise BudgetExceeded(e.detail) from e
     if code == "not_configured":
@@ -78,7 +90,8 @@ def generate(db: Session | None, run_id: str | None, messages: list[dict], tools
     left = _before()
     try:
         out = remote.llm().post("/api/v1/generate", {"messages": messages, "tools": tools, "temperature": temperature,
-                                                     "run_id": run_id, "max_calls": left})
+                                                     "run_id": run_id, "max_calls": left,
+                                                     "user_id": user_var.get()})
     except ServiceError as e:
         _raise_from(e)
     _spend(out.get("calls_used", 1))
@@ -95,7 +108,7 @@ def embed(db: Session | None, texts: list[str], kind: str = "document", *, run_i
     left = _before()
     try:
         out = remote.llm().post("/api/v1/embed", {"texts": list(texts), "kind": kind, "run_id": run_id,
-                                                  "max_calls": left}, timeout=EMBED_TIMEOUT_S)
+                                                  "max_calls": left, "user_id": user_var.get()}, timeout=EMBED_TIMEOUT_S)
     except ServiceError as e:
         _raise_from(e)
     _spend(out.get("calls_used", 1))
@@ -132,3 +145,14 @@ def wait_idle() -> float:
         return float(remote.llm().post("/api/v1/wait-idle", {}, timeout=90.0).get("waited_s", 0.0))
     except ServiceError:
         return 0.0
+
+
+def check_ai_quota(user_id: str | None) -> None:
+    """Chặn TRƯỚC khi mở lượt chạy LLM nếu nhân viên/doanh nghiệp đã hết hạn mức AI tháng (không tốn lượt).
+    Không hỏi được llm-gateway ⇒ bỏ qua (chính lượt gọi vẫn bị gateway chặn)."""
+    try:
+        q = remote.llm().get("/api/v1/quota/check", params={"user_id": user_id} if user_id else None)
+    except ServiceError:
+        return
+    if q.get("blocked"):
+        raise AiQuotaExceeded(q.get("detail") or "Đã hết hạn mức AI của tháng.", q["blocked"])

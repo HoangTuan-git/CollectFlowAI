@@ -62,7 +62,7 @@ export function HistoryDrawer({ items, activeId, onOpen, onNew, onClear, onClose
                     <span className="flex items-center gap-2 text-xs">
                       <b className="text-accent">{h.case_code}</b>
                       <span className="truncate text-muted">{h.customer}</span>
-                      <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${h.mode === "llm" ? "bg-violet-50 text-violet-700" : "bg-fg/[0.06] text-muted"}`}>{h.mode === "llm" ? "LLM" : "Quy tắc"}</span>
+                      <span className={`ml-auto shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${h.mode === "llm" ? "bg-violet-50 text-violet-700" : "bg-fg/[0.06] text-muted"}`}>{h.mode === "llm" ? "LLM" : "Quy tắc"}</span>
                     </span>
                     <span className="mt-1 line-clamp-2 block text-sm text-fg">{h.question || "Điều tra toàn bộ hồ sơ"}</span>
                     <span className="mt-1 block text-[11px] text-muted">{fmtDate(h.at)}{h.status === "failed" ? " · lỗi" : ""}</span>

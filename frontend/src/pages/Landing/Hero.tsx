@@ -55,7 +55,7 @@ function MockDashboard() {
       <div className="mw-main">
         <div className="mw-card mw-hello">
           <GlauxStill expression="idle" size={30} />
-          <div><b>Chào Kế toán trưởng</b><small>Có 1 đề xuất đang chờ duyệt.</small></div>
+          <div><b>Xin chào</b><small>Có 1 đề xuất đang chờ bạn duyệt.</small></div>
           <span className="mw-btn">Duyệt ngay</span>
         </div>
         <div className="mw-kpis">

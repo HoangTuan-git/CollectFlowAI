@@ -7,7 +7,7 @@ import { DocKindBadge, GraphView } from "@/components/graph"
 import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad, SkeletonDetail, Skeleton } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
 import { LettersPanel } from "@/pages/shared/AgentWorkspace/letters"
-import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LABEL, INTENT_SOURCE_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
+import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LABEL, INTENT_SOURCE_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd, tenHienThi } from "@/components/format"
 
 export default function CaseDetailPage() {
   const { id = "" } = useParams()
@@ -32,12 +32,12 @@ export default function CaseDetailPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Khách hàng và hoá đơn" className="lg:col-span-1">
           <dl className="space-y-1 text-sm">
-            <Row k="Khách hàng">{d.customer.name} ({d.customer.code})</Row>
+            <Row k="Khách hàng">{tenHienThi(d.customer.name)} ({d.customer.code})</Row>
             <Row k="Hợp đồng">{d.contract.code}</Row>
             <Row k="Hoá đơn">{d.invoice.invoice_no}</Row>
             <Row k="Giá trị hoá đơn">{vnd(d.invoice.amount)}</Row>
             <Row k="Hạn gốc">{fmtDate(d.invoice.due_date)}</Row>
-            <Row k="Phụ trách">{d.owner.full_name}</Row>
+            <Row k="Phụ trách">{tenHienThi(d.owner.full_name)}</Row>
           </dl>
         </Card>
         <Card title="Số dư và đánh giá Rule Engine" className="lg:col-span-2">

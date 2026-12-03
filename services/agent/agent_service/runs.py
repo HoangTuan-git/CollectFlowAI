@@ -12,10 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
-from collectflow_common.errors import Invalid, NotFound
+from collectflow_common.errors import Invalid, NotFound, ServiceError
 from collectflow_common.outbox import emit
 
 from agent_service import api
+from agent_service import llm_gateway as llm_client
 from agent_service.agent.harness.llm import GeminiAdapter
 from agent_service.agent.harness.tools import ToolRegistry
 from agent_service.agent.harness.types import RunContext
@@ -58,6 +59,11 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
     return {"run": run, "tool_traces": traces}
 
 
+class AiQuotaBlocked(ServiceError):
+    """Hết hạn mức AI tháng ⇒ KHÔNG mở lượt chạy LLM (chặn AI, nhân viên vẫn chạy được chế độ Quy tắc)."""
+    status_code = 429
+
+
 def investigate(db: Session, user: Principal, case_ref: str, question: str | None = None, mode: str | None = None,
                 llm=None, intake_llm=None, wrap_llm=None, letter_llm=None) -> dict:
     """Chạy agent ĐỒNG BỘ trên một hồ sơ, đúng quyền của `user`. Lưu agent_runs + tool_traces. Trả {run_id, status, result}.
@@ -73,6 +79,11 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
         raise Invalid("Chế độ agent phải là 'llm' hoặc 'rules'.")
+    if mode == "llm" and llm is None:                     # Gemini thật (route) — test tiêm LLM giả thì không tốn hạn mức
+        try:
+            llm_client.check_ai_quota(user.id)
+        except llm_client.AiQuotaExceeded as e:
+            raise AiQuotaBlocked(str(e)) from None
     run = AgentRun(case_id=case["case_id"], case_code=case.get("code"), owner_id=(case.get("owner") or {}).get("id"),
                    user_id=user.id, mode=mode, status="running", question=question)
     db.add(run)
@@ -81,6 +92,7 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
     package = build_package(settings.agent_max_steps)
     status, result = "done", None
     agent_adapter = None
+    quota_token = llm_client.user_var.set(user.id)       # mọi lượt gọi của run này trừ hạn mức AI của người chạy
     try:
         intake_adapter = None
         if mode == "llm":
@@ -104,26 +116,34 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
                   "recommended_action": {"type": None, "amount": None, "conditions": []},
                   "guardrail_result": {"status": "CHUA_KIEM", "reasons": ["Lượt chạy lỗi nên chưa kiểm."]},
                   "proposal_id": ctx.proposal_ids[-1] if ctx.proposal_ids else None,
-                  "answer": "Lượt chạy agent bị lỗi; chưa đủ bằng chứng để kết luận.",
+                  "answer": (f"{exc} Chưa đủ bằng chứng để kết luận." if isinstance(exc, llm_client.AiQuotaExceeded)
+                             else "Lượt chạy agent bị lỗi; chưa đủ bằng chứng để kết luận."),
                   "thu_giai_trinh": chua_san_sang("Lượt chạy lỗi nên chưa soạn thư giải trình.")}
+    finally:
+        llm_client.user_var.reset(quota_token)
     # P4: thư `san_sang` ⇒ (llm) MỘT lượt diễn đạt qua CÙNG bộ chuyển của lượt chạy (lô K11 đếm vào trần) + kiểm số bằng code
     # ⇒ DRAFT ghi CÙNG giao dịch với lượt chạy. Test truyền `llm` kịch bản mà không truyền `letter_llm` ⇒ bản mẫu (như intake).
-    letter_adapter = None
-    if mode == "llm":
-        if letter_llm is not None:
-            letter_adapter = wrap_llm(letter_llm) if wrap_llm else letter_llm
-        elif llm is None:
-            letter_adapter = agent_adapter
-    letter = None
-    thu = (result or {}).get("thu_giai_trinh") or {}
-    if thu.get("san_sang"):
-        prepared = letters.prepare(ctx.traces, thu, mode, letter_adapter, settings.xac_minh_url)
-        letter = letters.create_draft(db, run=run, user=user, thu=thu, prepared=prepared)
-        thu = {**thu, "noi_dung": letter.content, "letter_id": letter.id, "trang_thai": letter.status,
-               "nguon": letter.source, "ly_do_dung_ban_mau": letter.source_note}
-        if letter.source == "llm":
-            thu["ghi_chu"] = [letters.GHI_CHU_LLM] + [g for g in thu.get("ghi_chu") or [] if g != GHI_CHU_CHUNG]
-        result = {**result, "thu_giai_trinh": thu}
+    # hạn mức AI (Duyên): lượt diễn đạt thư cũng trừ vào hạn mức tháng của NGƯỜI CHẠY như intake/Agent
+    letter_quota = llm_client.user_var.set(user.id)
+    try:
+        letter_adapter = None
+        if mode == "llm":
+            if letter_llm is not None:
+                letter_adapter = wrap_llm(letter_llm) if wrap_llm else letter_llm
+            elif llm is None:
+                letter_adapter = agent_adapter
+        letter = None
+        thu = (result or {}).get("thu_giai_trinh") or {}
+        if thu.get("san_sang"):
+            prepared = letters.prepare(ctx.traces, thu, mode, letter_adapter, settings.xac_minh_url)
+            letter = letters.create_draft(db, run=run, user=user, thu=thu, prepared=prepared)
+            thu = {**thu, "noi_dung": letter.content, "letter_id": letter.id, "trang_thai": letter.status,
+                   "nguon": letter.source, "ly_do_dung_ban_mau": letter.source_note}
+            if letter.source == "llm":
+                thu["ghi_chu"] = [letters.GHI_CHU_LLM] + [g for g in thu.get("ghi_chu") or [] if g != GHI_CHU_CHUNG]
+            result = {**result, "thu_giai_trinh": thu}
+    finally:
+        llm_client.user_var.reset(letter_quota)
     for t in ctx.traces:
         db.add(ToolTrace(run_id=run.id, step=t["step"], tool=t["tool"], args=t["args"], ok=t["ok"], error=t["error"],
                          output=_cut(t["output"]), ms=t["ms"]))

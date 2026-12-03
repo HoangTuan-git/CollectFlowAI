@@ -145,5 +145,5 @@ function List({ items }: { items?: string[] }) {
 }
 
 export function ModeBadge({ mode }: { mode: string }) {
-  return mode === "llm" ? <Badge tone="violet">Agent đã thực thi (Gemini)</Badge> : <Badge tone="gray">Chế độ quy tắc (không dùng LLM)</Badge>
+  return mode === "llm" ? <Badge tone="violet">Agent AI đã thực thi</Badge> : <Badge tone="gray">Chế độ quy tắc (không dùng LLM)</Badge>
 }
