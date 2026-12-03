@@ -153,6 +153,7 @@ kỳ, và số lượt AI mỗi ngày có trần. Xem [docs/DEPLOY.md](docs/DEPL
 | :-- | :-- | :-- |
 | Google **Gemini 2.5 Flash** | Trong sản phẩm, qua llm-gateway | LLM của AI Agent: điều tra hồ sơ, soạn đề xuất và thư giải trình |
 | Google **gemini-embedding-001** | Trong sản phẩm (kg-rag) | Tạo vector cho đoạn văn hợp đồng và chính sách (Graph RAG) |
+| **Claude** (Anthropic) | Linh vật Glaux | Nhóm tự thiết kế hình gốc của cú Glaux. Claude vẽ lại thành bộ biểu cảm và chuyển động (SVG + JavaScript, `frontend/src/vendor/glaux/`, `frontend/public/glaux/`) |
 | **Claude Code** (Anthropic) | Trong quá trình phát triển | Hỗ trợ viết code, test, tài liệu và slide. Thành viên nhóm review và chịu trách nhiệm toàn bộ kết quả |
 
 AI trong sản phẩm chỉ điều tra và đề xuất. AI không có công cụ nào để đổi tiền, đổi số dư hay tự duyệt (xem [AGENTS.md](AGENTS.md)).
