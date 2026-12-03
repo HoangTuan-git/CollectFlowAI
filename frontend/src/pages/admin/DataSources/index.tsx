@@ -4,6 +4,7 @@ import type { DocumentOut, ImportOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
 import { DocKindBadge } from "@/components/graph"
 import { DOC_KIND_LABEL, fmtDate, vnd } from "@/components/format"
+import { isManager, useRole } from "@/auth/roles"
 
 const ENTITIES: Record<string, { label: string; cols: string }> = {
   customers: { label: "Khách hàng", cols: "code, name, contact_ref, assigned_staff_email" },
@@ -108,6 +109,7 @@ function OpenOverdueCases() {
 
 // UC03 (docs/07 §8.5): tài liệu nghiệp vụ — nháp ⇒ admin duyệt (tách đoạn, lập chỉ mục) ⇒ thu hồi (tắt khỏi truy xuất).
 function DocumentsAdmin() {
+  const canDecide = isManager(useRole())   // K15: duyệt/thu hồi tài liệu = Kế toán trưởng; admin chỉ tải bản nháp
   const [status, setStatus] = useState("")
   const docs = useLoad(() => api.get<DocumentOut[]>(`/documents${status ? `?status=${status}` : ""}`), [status])
   const [file, setFile] = useState<File | null>(null)
@@ -177,8 +179,8 @@ function DocumentsAdmin() {
                 <Td><Badge tone={statusTone(d.status)}>{d.status}</Badge></Td>
                 <Td className="text-xs text-slate-500">{fmtDate(d.created_at)}</Td>
                 <Td className="text-right">
-                  {d.status === "draft" && <Button variant="secondary" onClick={() => change(d.id, "approve")} disabled={act.busy}>Duyệt</Button>}
-                  {d.status === "approved" && <Button variant="danger" onClick={() => change(d.id, "revoke")} disabled={act.busy}>Thu hồi</Button>}
+                  {canDecide && d.status === "draft" && <Button variant="secondary" onClick={() => change(d.id, "approve")} disabled={act.busy}>Duyệt</Button>}
+                  {canDecide && d.status === "approved" && <Button variant="danger" onClick={() => change(d.id, "revoke")} disabled={act.busy}>Thu hồi</Button>}
                 </Td>
               </tr>
             ))}

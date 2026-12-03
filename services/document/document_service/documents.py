@@ -2,7 +2,9 @@
 documents.py — văn bản nghiệp vụ (UC03 mở rộng, docs/07 §8.5). Nội dung là dữ liệu KHÔNG đáng tin.
 Chuyển từ monolith app/services/documents.py, giữ NGUYÊN luật và thông điệp:
 
-- Admin: tải mọi loại, gắn với khách/hợp đồng/hồ sơ; duyệt (draft→approved) và thu hồi (approved→revoked).
+- Kế toán trưởng (manager): tải mọi loại (bản NHÁP), gắn với khách/hợp đồng/hồ sơ; DUYỆT (draft→approved) và thu hồi.
+- Quản trị hệ thống (admin, K15): chỉ tải bản NHÁP không gắn hồ sơ (hợp đồng/phụ lục — tích hợp dữ liệu); KHÔNG duyệt,
+  KHÔNG gắn chứng cứ vào hồ sơ (chứng cứ là nghiệp vụ tài chính).
 - Staff: chỉ tải chứng cứ (`email`, `receipt`, `minutes`, `other`) GẮN VỚI HỒ SƠ CỦA MÌNH; được duyệt luôn.
 - Liên kết + phạm vi hồ sơ do monolith (sau M4: case-service) quyết qua API nội bộ (B8) — luật phạm vi nằm một chỗ.
 - Tách đoạn/embedding do kg-rag làm khi nhận `chunk.source_upserted`.
@@ -20,7 +22,7 @@ from collectflow_common.errors import Conflict, Invalid, NotFound
 from document_service import events, remote
 from document_service.extract import MAX_BYTES, ExtractError, extract
 from document_service.models import Document, utcnow
-from document_service.policies import require_admin
+from document_service.policies import require_approver
 
 MAX_UPLOAD_BYTES = MAX_BYTES
 KINDS = ("contract_text", "appendix", "minutes", "email", "receipt", "other")
@@ -34,9 +36,15 @@ def upload(db: Session, user: Principal, *, filename: str, data: bytes, kind: st
         raise Invalid(f"Loại tài liệu phải thuộc: {', '.join(KINDS)}.")
     if not (title or "").strip():
         raise Invalid("Tiêu đề không được rỗng.")
-    if user.role != "admin":
+    if user.role == "admin" and case_ref:
+        detail = "Quản trị hệ thống không gắn chứng cứ vào hồ sơ (nghiệp vụ tài chính)."
+        events.audit(db, user.id, "forbidden", "document", None, after={"detail": detail})
+        db.commit()
+        from collectflow_common.errors import Forbidden
+        raise Forbidden(detail)
+    if user.role not in ("admin", "manager"):
         if kind not in STAFF_KINDS:
-            detail = "Hợp đồng/phụ lục chỉ quản trị viên được tải lên."
+            detail = "Hợp đồng/phụ lục chỉ Kế toán trưởng hoặc quản trị hệ thống được tải lên."
             events.audit(db, user.id, "forbidden", "document", None, after={"detail": detail})
             db.commit()
             from collectflow_common.errors import Forbidden
@@ -60,7 +68,7 @@ def upload(db: Session, user: Principal, *, filename: str, data: bytes, kind: st
     if case_ref or contract_code or customer_code:
         # 404/403 (staff ngoài phạm vi, kèm audit ở monolith) và 422 (khai lệch) do monolith trả, giữ nguyên thông điệp
         links.update(remote.case().resolve(user, case_ref, contract_code, customer_code))
-    auto = user.role != "admin"
+    auto = user.role not in ("admin", "manager")      # bản của manager/admin là NHÁP — Kế toán trưởng duyệt riêng
     d = Document(code=code, kind=kind, title=title.strip(), case_code=links["case_code"], case_id=links["case_id"],
                  contract_code=links["contract_code"], contract_id=links["contract_id"],
                  customer_code=links["customer_code"], customer_id=links["customer_id"], owners=links["owners"],
@@ -87,7 +95,7 @@ def _get(db: Session, document_ref: str) -> Document:
 
 
 def approve(db: Session, user: Principal, document_ref: str) -> Document:
-    require_admin(db, user, "document", "duyệt tài liệu")
+    require_approver(db, user, "document", "duyệt tài liệu")
     d = _get(db, document_ref)
     if d.status != "draft":
         raise Conflict(f"Tài liệu đang ở trạng thái {d.status}, không thể duyệt.")
@@ -101,7 +109,7 @@ def approve(db: Session, user: Principal, document_ref: str) -> Document:
 
 
 def revoke(db: Session, user: Principal, document_ref: str) -> Document:
-    require_admin(db, user, "document", "thu hồi tài liệu")
+    require_approver(db, user, "document", "thu hồi tài liệu")
     d = _get(db, document_ref)
     if d.status != "approved":
         raise Conflict(f"Tài liệu đang ở trạng thái {d.status}, không thể thu hồi.")
@@ -115,10 +123,10 @@ def revoke(db: Session, user: Principal, document_ref: str) -> Document:
 
 
 def visible_query(user: Principal):
-    """Admin thấy hết; staff chỉ thấy tài liệu gắn hồ sơ của mình, hoặc gắn hợp đồng/khách (không gắn hồ sơ cụ thể) của
+    """Admin (chỉ đọc) + Kế toán trưởng thấy hết; staff chỉ thấy tài liệu gắn hồ sơ của mình, hoặc gắn hợp đồng/khách (không gắn hồ sơ cụ thể) của
     hồ sơ mình. Phạm vi (mã hồ sơ/hợp đồng/khách của staff) do monolith trả."""
     q = select(Document)
-    if user.role == "admin":
+    if user.role in ("admin", "manager"):
         return q
     sc = remote.case().scope(user.id)
     cases, contracts, customers = sc.get("case_codes", []), sc.get("contract_codes", []), sc.get("customer_codes", [])

@@ -69,8 +69,8 @@ def _upload(client, h, **form):
     return client.post("/api/documents", headers=h, files={"file": (fname, data)}, data=form)
 
 
-def test_admin_upload_draft_then_approve_then_revoke(client, db, admin_h):
-    r = _upload(client, admin_h, kind="appendix", title="Phụ lục thử", contract="HD-06",
+def test_manager_upload_draft_then_approve_then_revoke(client, db, manager_h):
+    r = _upload(client, manager_h, kind="appendix", title="Phụ lục thử", contract="HD-06",
                 data="Điều 1. Gia hạn INV-1006 đến 20/12/2026.\n\nĐiều 2. Hiệu lực từ ngày ký.".encode())
     assert r.status_code == 201, r.text
     d = r.json()
@@ -78,31 +78,31 @@ def test_admin_upload_draft_then_approve_then_revoke(client, db, admin_h):
     assert not _events(db, "chunk.source_upserted")                     # nháp ⇒ chưa lập chỉ mục
     g = _events(db, "graph.upsert")[-1]["data"]
     assert g["label"] == "Document" and g["edges"][0]["to_code"] == "HD-06" and g["node"]["owners"]
-    assert client.post(f"/api/documents/{d['id']}/approve", headers=admin_h).json()["status"] == "approved"
+    assert client.post(f"/api/documents/{d['id']}/approve", headers=manager_h).json()["status"] == "approved"
     src = _events(db, "chunk.source_upserted")[-1]["data"]
     assert src["source_id"] == d["id"] and "INV-1006" in src["text"] and src["meta"]["doc_code"] == d["code"]
     assert src["scope"]["public"] is False and src["scope"]["owners"]
-    assert client.post(f"/api/documents/{d['id']}/revoke", headers=admin_h).json()["status"] == "revoked"
+    assert client.post(f"/api/documents/{d['id']}/revoke", headers=manager_h).json()["status"] == "revoked"
     assert _events(db, "chunk.source_deactivated")[-1]["data"]["source_id"] == d["id"]   # thu hồi ⇒ tắt đoạn
-    assert client.post(f"/api/documents/{d['id']}/approve", headers=admin_h).status_code == 409
+    assert client.post(f"/api/documents/{d['id']}/approve", headers=manager_h).status_code == 409
 
 
-def test_duplicate_file_and_code_conflict(client, admin_h):
-    assert _upload(client, admin_h, kind="other", title="a", customer="KH-06", data=b"abc unique 1").status_code == 201
-    assert _upload(client, admin_h, kind="other", title="b", customer="KH-06", data=b"abc unique 1").status_code == 409
-    _upload(client, admin_h, kind="other", title="c", code="HD-01", data=b"abc unique 2")
-    assert _upload(client, admin_h, kind="other", title="d", code="HD-01", data=b"abc unique 3").status_code == 409
+def test_duplicate_file_and_code_conflict(client, manager_h):
+    assert _upload(client, manager_h, kind="other", title="a", customer="KH-06", data=b"abc unique 1").status_code == 201
+    assert _upload(client, manager_h, kind="other", title="b", customer="KH-06", data=b"abc unique 1").status_code == 409
+    _upload(client, manager_h, kind="other", title="c", code="HD-01", data=b"abc unique 2")
+    assert _upload(client, manager_h, kind="other", title="d", code="HD-01", data=b"abc unique 3").status_code == 409
 
 
-def test_link_mismatch_is_422(client, admin_h):
-    r = _upload(client, admin_h, kind="other", title="x", case="CF-1001", contract="HD-02", data=b"mismatch")
+def test_link_mismatch_is_422(client, manager_h):
+    r = _upload(client, manager_h, kind="other", title="x", case="CF-1001", contract="HD-02", data=b"mismatch")
     assert r.status_code == 422 and "không khớp" in r.json()["detail"]
 
 
-def test_staff_rules(client, db, staff_h, staff2_h, admin_h):
-    _upload(client, admin_h, kind="contract_text", title="HĐ 01", code="HD-01", contract="HD-01", data=b"hop dong 01")
-    client.post("/api/documents/HD-01/approve", headers=admin_h)
-    _upload(client, admin_h, kind="receipt", title="UNC", code="UNC-1001", case="CF-1001", data=b"unc 1001")
+def test_staff_rules(client, db, staff_h, staff2_h, manager_h):
+    _upload(client, manager_h, kind="contract_text", title="HĐ 01", code="HD-01", contract="HD-01", data=b"hop dong 01")
+    client.post("/api/documents/HD-01/approve", headers=manager_h)
+    _upload(client, manager_h, kind="receipt", title="UNC", code="UNC-1001", case="CF-1001", data=b"unc 1001")
     r = _upload(client, staff_h, kind="contract_text", title="HĐ", case="CF-1006", data=b"staff contract")
     assert r.status_code == 403
     assert _upload(client, staff_h, kind="email", title="Email", data=b"no case").status_code == 422
@@ -119,33 +119,33 @@ def test_staff_rules(client, db, staff_h, staff2_h, admin_h):
     assert any(e["data"]["action"] == "forbidden" for e in _events(db, "audit.recorded"))
 
 
-def test_document_detail_shows_chunks_from_kgrag(client, admin_h):
+def test_document_detail_shows_chunks_from_kgrag(client, manager_h):
     from document_service import remote
     KG = remote.kgrag()
-    d = _upload(client, admin_h, kind="other", title="x", customer="KH-01", data=b"chi tiet").json()
+    d = _upload(client, manager_h, kind="other", title="x", customer="KH-01", data=b"chi tiet").json()
     KG.rows[("document", d["id"])] = [{"id": "c1", "ord": 0, "section": "", "page": 1, "text": "chi tiet",
                                        "mentions": [], "active": True, "embedded": True}]
-    det = client.get(f"/api/documents/{d['code']}", headers=admin_h).json()
+    det = client.get(f"/api/documents/{d['code']}", headers=manager_h).json()
     assert det["content"] == "chi tiet" and det["chunks"][0]["embedded"] is True
 
 
 # ---------- chính sách
-def _policy(client, admin_h, code="POL-09", content="§1.1 Gia hạn thanh toán tối đa 30 ngày.\n\n§1.2 Chia đợt cần duyệt."):
-    pid = client.post("/api/admin/policies", headers=admin_h, json={"code": code, "title": "Thử"}).json()["id"]
-    v = client.post(f"/api/admin/policies/{pid}/versions", headers=admin_h,
+def _policy(client, manager_h, code="POL-09", content="§1.1 Gia hạn thanh toán tối đa 30 ngày.\n\n§1.2 Chia đợt cần duyệt."):
+    pid = client.post("/api/admin/policies", headers=manager_h, json={"code": code, "title": "Thử"}).json()["id"]
+    v = client.post(f"/api/admin/policies/{pid}/versions", headers=manager_h,
                     json={"version": "v1", "effective_from": "2026-01-01", "content": content}).json()
     return pid, v
 
 
-def test_policy_approve_emits_source_revoke_deactivates(client, db, admin_h, staff_h):
-    _pid, v = _policy(client, admin_h)
+def test_policy_approve_emits_source_revoke_deactivates(client, db, manager_h, staff_h):
+    _pid, v = _policy(client, manager_h)
     assert not _events(db, "chunk.source_upserted")
-    client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h)
+    client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=manager_h)
     src = _events(db, "chunk.source_upserted")[-1]["data"]
     assert src["source_type"] == "policy_version" and src["scope"]["public"] is True and src["meta"]["version"] == "v1"
     hits = client.get("/api/policies/search", params={"q": "gia hạn thanh toán"}, headers=staff_h).json()["results"]
     assert hits and hits[0]["doc_code"] == "POL-09" and hits[0]["section"] == "§1.1"
-    client.post(f"/api/admin/policy-versions/{v['id']}/revoke", headers=admin_h)
+    client.post(f"/api/admin/policy-versions/{v['id']}/revoke", headers=manager_h)
     assert _events(db, "chunk.source_deactivated")[-1]["data"]["source_id"] == v["id"]
     assert client.get("/api/policies/search", params={"q": "gia hạn"}, headers=staff_h).json()["ly_do"] == \
         "khong_co_dieu_khoan_hieu_luc"
@@ -156,13 +156,13 @@ def test_staff_cannot_manage_policies(client, staff_h):
     assert client.post("/api/admin/policies", headers=staff_h, json={"code": "X", "title": "x"}).status_code == 403
 
 
-def test_internal_effective_policy_and_republish(client, db, admin_h):
-    _pid, v = _policy(client, admin_h, code="POL-02")
-    client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h)
+def test_internal_effective_policy_and_republish(client, db, manager_h):
+    _pid, v = _policy(client, manager_h, code="POL-02")
+    client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=manager_h)
     h = {"Authorization": f"Bearer {svc_token('document:read', sub='svc:monolith')}"}
     eff = client.get("/api/internal/policies/effective", params={"code": "POL-02"}, headers=h).json()["policy"]
     assert eff == {"id": v["id"], "code": "POL-02", "version": "v1"}
-    assert client.get("/api/internal/policies/effective", params={"code": "POL-02"}, headers=admin_h).status_code == 403
+    assert client.get("/api/internal/policies/effective", params={"code": "POL-02"}, headers=manager_h).status_code == 403
     n_before = len(_events(db))
     hr = {"Authorization": f"Bearer {svc_token('document:graph')}"}
     assert client.post("/api/internal/republish", headers=hr).json()["republished"] == 2
@@ -215,7 +215,7 @@ def test_reset_also_removes_eval_documents_linked_to_demo(db):
     assert "PL-1006" not in codes and "EM-1011" not in codes and "KEEP-1" in codes
 
 
-def test_policy_search_effective_dates_tc12(client, db, staff_h, admin_h):
+def test_policy_search_effective_dates_tc12(client, db, staff_h, manager_h):
     """Chuyển từ monolith tests/test_api.py: chỉ bản approved còn hiệu lực tại as_of; v0 đã thu hồi không bao giờ trả."""
     import importlib.util
     from pathlib import Path
@@ -229,19 +229,55 @@ def test_policy_search_effective_dates_tc12(client, db, staff_h, admin_h):
     assert ok["results"][0]["section"] == "§2.1" and all(h["version"] != "v0" for h in ok["results"])
     old = client.get("/api/policies/search", params={**q, "as_of": "2025-06-01"}, headers=staff_h).json()
     assert old["results"] == [] and old["ly_do"] == "khong_co_dieu_khoan_hieu_luc"
-    docs = client.get("/api/admin/policies", headers=admin_h).json()
+    docs = client.get("/api/admin/policies", headers=manager_h).json()
     v1 = next(v for v in next(d for d in docs if d["code"] == "POL-01")["versions"] if v["version"] == "v1")
-    assert client.post(f"/api/admin/policy-versions/{v1['id']}/revoke", headers=admin_h).json()["status"] == "revoked"
+    assert client.post(f"/api/admin/policy-versions/{v1['id']}/revoke", headers=manager_h).json()["status"] == "revoked"
     gone = client.get("/api/policies/search", params={**q, "as_of": "2026-11-30"}, headers=staff_h).json()
     assert all(h["doc_code"] != "POL-01" for h in gone["results"])
 
 
-def test_policy_version_lifecycle(client, admin_h):
-    d = client.post("/api/admin/policies", headers=admin_h, json={"code": "POL-09", "title": "Thử"}).json()
-    v = client.post(f"/api/admin/policies/{d['id']}/versions", headers=admin_h,
+def test_policy_version_lifecycle(client, manager_h):
+    d = client.post("/api/admin/policies", headers=manager_h, json={"code": "POL-09", "title": "Thử"}).json()
+    v = client.post(f"/api/admin/policies/{d['id']}/versions", headers=manager_h,
                     json={"version": "v1", "effective_from": "2026-01-01", "content": "§1.1 Quy định zebra"}).json()
     assert v["status"] == "draft"
-    assert client.get("/api/policies/search", params={"q": "zebra"}, headers=admin_h).json()["results"] == []
-    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h).json()["status"] == "approved"
-    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h).status_code == 409
-    assert len(client.get("/api/policies/search", params={"q": "zebra"}, headers=admin_h).json()["results"]) == 1
+    assert client.get("/api/policies/search", params={"q": "zebra"}, headers=manager_h).json()["results"] == []
+    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=manager_h).json()["status"] == "approved"
+    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=manager_h).status_code == 409
+    assert len(client.get("/api/policies/search", params={"q": "zebra"}, headers=manager_h).json()["results"]) == 1
+
+
+# ---------- K15: admin = quản trị HỆ THỐNG (soạn nháp được, KHÔNG duyệt, KHÔNG gắn chứng cứ vào hồ sơ)
+def test_k15_admin_drafts_but_only_manager_approves(client, db, admin_h, manager_h, staff_h):
+    d = _upload(client, admin_h, kind="contract_text", title="HĐ nháp", code="HD-K15", contract="HD-07",
+                data=b"hop dong k15").json()
+    assert d["status"] == "draft"
+    assert client.post(f"/api/documents/{d['id']}/approve", headers=admin_h).status_code == 403
+    assert client.post(f"/api/documents/{d['id']}/approve", headers=staff_h).status_code == 403
+    assert client.post(f"/api/documents/{d['id']}/approve", headers=manager_h).json()["status"] == "approved"
+    assert client.post(f"/api/documents/{d['id']}/revoke", headers=admin_h).status_code == 403
+    r = _upload(client, admin_h, kind="receipt", title="UNC", case="CF-1001", data=b"unc admin k15")
+    assert r.status_code == 403 and "Quản trị hệ thống" in r.json()["detail"]
+    assert client.get("/api/documents", headers=admin_h).status_code == 200          # vẫn XEM được (hỗ trợ)
+    pid, v = _policy(client, admin_h, code="POL-K15")                                   # soạn nháp chính sách: được
+    assert v["status"] == "draft"
+    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h).status_code == 403
+    assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=manager_h).json()["status"] == "approved"
+    assert client.post(f"/api/admin/policy-versions/{v['id']}/revoke", headers=admin_h).status_code == 403
+    assert client.get("/api/admin/policies", headers=manager_h).status_code == 200
+
+
+def test_k15_manager_upload_is_draft_and_internal_upload_as_approves_as_manager(client, db, manager_h):
+    from tests.conftest import MANAGER
+    from tests.keys import KID, PRIV
+    from collectflow_common import auth as cauth
+    svc = {"Authorization": "Bearer " + cauth.sign(PRIV, KID, {"typ": "service", "sub": "svc:eval",
+                                                               "scope": "document:write"}, 5)}
+    r = client.post("/api/internal/documents", headers=svc, files={"file": ("p.txt", b"phu luc k15 manager")},
+                    data={"as_user_id": MANAGER, "as_role": "manager", "kind": "appendix", "title": "PL",
+                          "contract": "HD-06", "approve": "true"})
+    assert r.status_code == 201, r.text
+    assert r.json()["status"] == "approved"
+    from document_service.models import Document
+    db.expire_all()
+    assert db.get(Document, r.json()["id"]).approved_by == MANAGER

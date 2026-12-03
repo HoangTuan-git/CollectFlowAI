@@ -13,7 +13,7 @@ from payment_service.main import app  # noqa: E402
 from payment_service.models import Base  # noqa: E402
 from tests.keys import KID, PRIV, PUB  # noqa: E402
 
-STAFF, STAFF2, ADMIN = "u-staff", "u-staff2", "u-admin"
+STAFF, STAFF2, ADMIN, MANAGER = "u-staff", "u-staff2", "u-admin", "u-manager"
 
 
 class FakeApproval:
@@ -43,11 +43,13 @@ class FakeCore:
     def resolve_case(self, user, case_ref):
         if self.down:
             raise Unavailable("monolith tắt")
-        if user.role != "admin" and user.id != STAFF:
+        if user.role not in ("admin", "manager") and user.id != STAFF:
             raise NotFound("Không tìm thấy hồ sơ.")
         return {"case_id": case_ref, "case_code": "CF-1012", "invoice_id": "inv-12", "invoice_no": "INV-1012", "owners": [STAFF]}
 
     def check_approval(self, inv, action, amount, role, limit):
+        if role not in ("finance_staff", "manager"):         # test double của luật K15 (bản thật: ledger engine)
+            return {"status": "BLOCK", "reasons": ["Vai trò admin không có quyền duyệt nghiệp vụ tài chính."]}
         return {"status": "BLOCK" if self.block else "PASS", "reasons": [self.block or "Trong hạn mức."]}
 
     def advance_case(self, case_id, target, actor):
@@ -74,11 +76,13 @@ class FakeCore:
 class FakeIdentity:
     def __init__(self):
         self.down = False
+        self.roles: dict[str, str] = {}          # uid → vai trò ghi đè (vd identity vừa đổi vai trò)
 
     def user(self, uid):
         if self.down:
             raise Unavailable("identity tắt")
-        return {"id": uid, "role": "admin" if uid == ADMIN else "finance_staff", "approval_limit": 5_000_000, "active": True,
+        role = self.roles.get(uid) or ("admin" if uid == ADMIN else "manager" if uid == MANAGER else "finance_staff")
+        return {"id": uid, "role": role, "approval_limit": 5_000_000, "active": True,
                 "full_name": "Nguyễn Văn An", "email": "[TEST]duyet@example.invalid"}
 
 
@@ -157,3 +161,13 @@ def staff_h():
 @pytest.fixture()
 def staff2_h():
     return hdr(STAFF2, "finance_staff")
+
+
+@pytest.fixture()
+def admin_h():
+    return hdr(ADMIN, "admin")
+
+
+@pytest.fixture()
+def manager_h():
+    return hdr(MANAGER, "manager")

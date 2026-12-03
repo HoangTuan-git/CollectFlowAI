@@ -8,11 +8,10 @@ from sqlalchemy.orm import Session
 from collectflow_common.auth import Principal, sign
 from collectflow_common.errors import Conflict, Forbidden, Invalid, NotFound, Unauthorized
 from collectflow_common.outbox import emit_audit
+from collectflow_common.roles import ROLES  # admin | manager | finance_staff (K15 — tách biệt nhiệm vụ)
 from identity_service.config import settings
 from identity_service.keys import keypair
 from identity_service.models import PRODUCER, Outbox, User
-
-ROLES = ("admin", "finance_staff")
 
 
 def hash_password(password: str) -> str:
@@ -63,7 +62,7 @@ def login(db: Session, email: str, password: str) -> tuple[str, User]:
 
 def _require_admin(db: Session, p: Principal, what: str) -> None:
     if p.role != "admin":
-        detail = f"Chỉ quản trị viên được thực hiện: {what}."
+        detail = f"Chỉ quản trị hệ thống được thực hiện: {what}."
         audit(db, p.id, "forbidden", "user", None, after={"detail": detail})
         db.commit()
         raise Forbidden(detail)
@@ -77,7 +76,8 @@ def get_active(db: Session, user_id: str) -> User:
 
 
 def list_users(db: Session, p: Principal) -> list[User]:
-    _require_admin(db, p, "xem danh sách người dùng")
+    if p.role != "manager":                  # Kế toán trưởng XEM danh bạ để phân công (K15); sửa vẫn chỉ admin
+        _require_admin(db, p, "xem danh sách người dùng")
     return list(db.scalars(select(User).order_by(User.email)))
 
 

@@ -14,7 +14,8 @@ from customer_service import events, remote, service
 from customer_service.db import get_db
 
 router = APIRouter()
-admin_only = remote.auth.require_role("admin")
+admin_only = remote.auth.require_role("admin", "manager")   # nhập CSV/xem khách: quản trị hệ thống + Kế toán trưởng (K15)
+manager_only = remote.auth.require_role("manager")          # phân công người phụ trách = nghiệp vụ (K15)
 
 
 @router.post("/admin/imports/{entity}", tags=["admin"])
@@ -33,7 +34,7 @@ class AssigneeIn(BaseModel):
 
 
 @router.patch("/admin/customers/{customer_id}/assignee", tags=["admin"])
-def set_assignee(customer_id: str, body: AssigneeIn, user: Principal = Depends(admin_only), db: Session = Depends(get_db)):
+def set_assignee(customer_id: str, body: AssigneeIn, user: Principal = Depends(manager_only), db: Session = Depends(get_db)):
     """Phân công: người phụ trách mặc định của khách (thay nạp lại CSV)."""
     return service.set_assignee(db, user, customer_id, body.staff_id)
 

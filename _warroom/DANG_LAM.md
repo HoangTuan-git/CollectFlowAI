@@ -82,6 +82,14 @@ Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3
 
 **K13 — HUỶ 03/12 theo chủ dự án (không làm đăng nhập demo tự do) (chưa ghi file nào vào working tree; làm lại từ đầu khi chủ dự án bảo tiếp) (đăng nhập demo một chạm + khoá tài khoản demo, chủ dự án duyệt; KHÔNG Docker/commit):** services/identity/**, frontend/src/pages/Login.tsx (+ cuối api/*), infrastructure/docker-compose.yml + docker-compose.prod.yml (CHỈ thêm env DEMO_LOGIN), infrastructure/.env.prod.example, docs/DEPLOY.md §4, tests_cluster (file mới).
 
+**K15 — XONG, ĐÃ NHẢ 03/12 (test_all xanh: agent 169→171, approval 16→19, case 99→101, customer 8→9, document 20→22, identity 8→10, ledger 30→32, llm_gateway 47→48, payment 50→52, report 3→4; eval Quy tắc trong tiến trình giữ 18/18, tudo 4/10, vanban 4/8, gialap 99/100; npm run build qua; 0 Docker/DB/Gemini; CHƯA commit; cụm cần seed lại identity+case để có manager@demo.local, tests_cluster/test_k15_roles.py CHƯA chạy; ma trận ở docs/07 §11) (tách vai trò: admin = quản trị HỆ THỐNG, thêm `manager` = Kế toán trưởng/Giám đốc, chủ dự án duyệt; KHÔNG Docker/Gemini/commit):** toàn repo phần kiểm vai trò (services/*/…, ledger engine.check_approval, identity ROLES + seed), frontend (menu/nút theo vai trò), scripts/deploy_check.py, scripts/sim_load.py, agent eval gateway_env, tests + tests_cluster, AGENTS.md, docs/01, docs/07.
+
+**K16 — XONG, ĐÃ NHẢ 03/12 (2 sơ đồ SVG docs/so_do/ + trang xem trực tuyến; theo code, 6 chỗ tài liệu cũ lệch ghi ở README).**
+**K20 — XONG, ĐÃ NHẢ 03/12 (2 sơ đồ MINH HOẠ ít chữ cho người không chuyên: minh_hoa_tong_the.svg ~86 âm tiết, minh_hoa_ai.svg ~63; trang xem có tab Minh hoạ/Kỹ thuật; script sinh tái lập byte-giống).**
+**K17 — XONG, ĐÃ NHẢ 03/12 (đổi tên HIỂN THỊ → GlauxFlow; giữ tên kỹ thuật).** Đã giữ: frontend/src (CHỈ chuỗi hiển thị), frontend/index.html, README.md, docs/** (trừ DEPLOY.md, so_do/), AGENTS.md/CLAUDE.md (chỉ tên sản phẩm).
+**K18 — XONG, ĐÃ NHẢ 03/12 (giới hạn phạm vi câu hỏi AI; 15/15 lạc đề bị chặn, 0/15 chặn nhầm).** Đã giữ: services/agent/agent_service/{agent/packages/dieu_tra/**, runs.py, routes.py} (trừ eval/), services/agent/tests (file mới), eval case mới.
+**K19 — XONG, ĐÃ NHẢ 03/12 (khoá Gemini dự phòng GEMINI_API_KEY_2; llm-gateway 68 test).** Đã giữ: services/llm_gateway/**, infrastructure/docker-compose.yml + prod.yml (CHỈ env llm-gateway), infrastructure/.env*.example, scripts/ensure_env_keys.py (nếu cần), docs/DEPLOY.md.
+
 ## ‹Phiên / thành viên khác›
 
 **Giữ file:** —

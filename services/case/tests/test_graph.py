@@ -40,7 +40,7 @@ def test_seed_marks_rebuild_and_first_process_emits_every_entity(seeded):
     assert pending_count(seeded, Pending) == 0
     up = _events(seeded, "graph.upsert")
     labels = [e["data"]["label"] for e in up]
-    assert labels.count("DebtCase") == 12 and labels.count("Staff") == 3 and "Invoice" not in labels   # Invoice: ledger
+    assert labels.count("DebtCase") == 12 and labels.count("Staff") == 4 and "Invoice" not in labels   # Invoice: ledger
     src = _events(seeded, "chunk.source_upserted")
     assert src and all(e["data"]["source_type"] == "response" and e["data"]["scope"]["owners"] for e in src)
 

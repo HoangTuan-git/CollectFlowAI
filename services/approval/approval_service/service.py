@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
 from collectflow_common.errors import Conflict, Forbidden, NotFound
+from collectflow_common.roles import MANAGER, is_finance, sees_all
 from approval_service import events, remote, transitions
 from approval_service.config import get_as_of
 from approval_service.models import Approval, Proposal
@@ -37,10 +38,20 @@ def _transition(p: Proposal, new: str) -> None:
         raise Conflict(f"Đề xuất đang ở trạng thái {p.status}, không thể chuyển sang {new}.")
 
 
+def _require_finance(db: Session, user: Principal, what: str, entity_id: str | None = None) -> None:
+    """K15 tách biệt nhiệm vụ: quản trị HỆ THỐNG (admin) không làm nghiệp vụ tài chính (tạo/gửi/duyệt/từ chối đề xuất)."""
+    if not is_finance(user.role):
+        detail = f"Quản trị hệ thống không có quyền nghiệp vụ tài chính: {what}."
+        events.audit(db, user.id, "forbidden", "proposal", entity_id, after={"detail": detail})
+        db.commit()
+        raise Forbidden(detail)
+
+
 def create(db: Session, user: Principal, case_ref: str, type: str, amount: int | None, reason: str,
            evidence_refs: list | None = None, agent_run_id: str | None = None) -> Proposal:
     """DRAFT + kết quả Rule Engine (BLOCK vẫn lưu DRAFT nhưng không gửi duyệt được). Loại hành động hợp lệ và việc chỉ
     `collect_remaining` mang số tiền do Rule Engine quyết (monolith trả `amount` đã chuẩn hoá) — không chép luật sang đây."""
+    _require_finance(db, user, "tạo đề xuất")
     case = remote.get("core").resolve_case(user, case_ref)
     if case.get("case_status") in ("RESOLVED", "CLOSED"):
         raise Conflict("Hồ sơ đã đóng, không tạo đề xuất mới.")
@@ -60,6 +71,7 @@ def create(db: Session, user: Principal, case_ref: str, type: str, amount: int |
 
 
 def submit(db: Session, user: Principal, proposal_id: str) -> Proposal:
+    _require_finance(db, user, "gửi duyệt đề xuất", proposal_id)
     p, _case = _load(db, user, proposal_id)
     _transition(p, "PENDING_APPROVAL")
     rr = remote.get("core").check_action(p.invoice_id, p.type, p.amount)["result"]   # snapshot MỚI lúc gửi
@@ -76,12 +88,15 @@ def submit(db: Session, user: Principal, proposal_id: str) -> Proposal:
 
 
 def _can_decide(role: str, limit: int, p: Proposal) -> bool:
-    if role == "admin":
-        return True
+    """Thẩm quyền theo VAI TRÒ + HẠN MỨC (K15): không vai trò nào vượt hạn mức; chuyển cấp chỉ Kế toán trưởng;
+    quản trị hệ thống không quyết định gì. Rule Engine (ledger) kiểm lại cùng luật trên snapshot mới — đây chỉ để
+    phân biệt 403 (thẩm quyền) với 409 (dữ liệu đã đổi)."""
+    if not is_finance(role):
+        return False
+    if p.amount is not None and p.amount > int(limit or 0) and p.type in ("collect_remaining", "escalate_approval"):
+        return False
     if p.type == "escalate_approval":
-        return False
-    if p.type == "collect_remaining" and (p.amount or 0) > limit:
-        return False
+        return role == MANAGER
     return True
 
 
@@ -93,9 +108,12 @@ def _policy(p: Proposal) -> dict:
 
 
 def approve(db: Session, user: Principal, proposal_id: str, note: str | None = None) -> Proposal:
+    _require_finance(db, user, "duyệt đề xuất", proposal_id)
     p, _case = _load(db, user, proposal_id)
     _transition(p, "APPROVED")
     role, limit = remote.fresh_approver(user.id)                 # vai trò + hạn mức TƯƠI từ identity
+    if not is_finance(role):                                     # vai trò vừa bị đổi sang admin sau khi phát token
+        _require_finance(db, Principal(id=user.id, role=role), "duyệt đề xuất", p.id)
     rr = remote.get("core").check_approval(p.invoice_id, p.type, p.amount, role, limit)   # snapshot MỚI lúc duyệt
     if rr["status"] == BLOCK:
         events.audit(db, user.id, "approve_blocked", "proposal", p.id, after=rr)
@@ -124,6 +142,7 @@ def approve(db: Session, user: Principal, proposal_id: str, note: str | None = N
 
 
 def reject(db: Session, user: Principal, proposal_id: str, note: str | None = None) -> Proposal:
+    _require_finance(db, user, "từ chối đề xuất", proposal_id)
     p, _case = _load(db, user, proposal_id)
     _transition(p, "REJECTED")
     role, limit = remote.fresh_approver(user.id)
@@ -152,7 +171,7 @@ def get(db: Session, user: Principal, proposal_id: str) -> Proposal:
 
 def list_proposals(db: Session, user: Principal, status: str | None = None) -> list[Proposal]:
     stmt = select(Proposal).order_by(Proposal.created_at.desc())
-    if user.role != "admin":
+    if not sees_all(user.role):                                  # admin (chỉ đọc) + Kế toán trưởng xem mọi đề xuất
         stmt = stmt.where(Proposal.case_id.in_(remote.get("core").scope(user.id).get("case_ids", [])))
     if status:
         stmt = stmt.where(Proposal.status == status)

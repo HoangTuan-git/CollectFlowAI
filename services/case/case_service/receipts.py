@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from collectflow_common.errors import Invalid, NotFound, ServiceError
 from collectflow_common.ids import new_id
 from case_service import audit, receipt_match as rm, remote
-from case_service.access import get_case_for
+from case_service.access import get_case_for, get_case_for_write
 from case_service.models import DebtCase, Evidence, ReceiptCheck, User, utcnow
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -102,7 +102,7 @@ def get_image(db: Session, user: User, ref: str, receipt_id: str) -> tuple[bytes
 
 def upload(db: Session, user: User, ref: str, filename: str | None, data: bytes) -> ReceiptCheck:
     """Lưu ảnh + chứng cứ (commit), rồi trích + đối chiếu. Trả bản ghi đã có kết quả (kể cả CHUA_TRICH_DUOC)."""
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "tải biên lai")
     if not data:
         raise Invalid("Tệp ảnh rỗng.")
     if len(data) > MAX_BYTES:
@@ -191,7 +191,7 @@ def _save(db: Session, user: User, c: DebtCase, rc: ReceiptCheck, ex: rm.Extract
 def manual(db: Session, user: User, ref: str, receipt_id: str, amount: int, txn_ref: str | None,
            paid_at: str | None, provider: str | None) -> ReceiptCheck:
     """Nhân viên nhập tay (0 lượt Gemini). Dấu hiệu bất thường mô hình đã báo (nếu có) được GIỮ — nhập tay không xoá được."""
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "nhập tay biên lai")
     rc = _get(db, c, receipt_id)
     raw = {"amount": amount, "txn_ref": txn_ref, "paid_at": paid_at, "provider": provider,
            "anomalies": list((rc.llm_extracted or {}).get("anomalies") or []),
@@ -208,7 +208,7 @@ def manual(db: Session, user: User, ref: str, receipt_id: str, amount: int, txn_
 
 def recheck(db: Session, user: User, ref: str, receipt_id: str) -> ReceiptCheck:
     """Đối chiếu lại với sổ MỚI NHẤT (vd ngân hàng vừa báo về), dùng dữ liệu đã trích/nhập — 0 lượt Gemini."""
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "đối chiếu lại biên lai")
     rc = _get(db, c, receipt_id)
     if rc.extracted is None:
         raise Invalid("Biên lai chưa có dữ liệu trích; hãy nhập tay số tiền + mã giao dịch.")

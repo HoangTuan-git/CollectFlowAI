@@ -56,11 +56,18 @@ def reseed(_db=None, _pw=None):
     fakes.CORE.restore()
 
 
+def _manager(db):
+    from sqlalchemy import select
+    from case_service.models import User
+    return db.scalar(select(User).where(User.email == "manager@demo.local"))
+
+
 class InProcessEnv:
     """Setup qua services của case/ledger (như người dùng thật), điều tra qua agent-service thật."""
 
-    def __init__(self, db, staff, admin):
+    def __init__(self, db, staff, admin, manager=None):
         self.db, self.staff, self.admin = db, staff, admin
+        self.manager = manager if manager is not None else _manager(db)   # K15: tải/duyệt văn bản = Kế toán trưởng
 
     def setup(self, case: dict) -> None:
         from case_service import cases as case_service
@@ -79,7 +86,7 @@ class InProcessEnv:
                 case_service.add_response(self.db, self.staff, case["case"], step["text"], step.get("channel", "email"),
                                           bool(step.get("claims_paid", False)))
             elif step["kind"] == "document":
-                who = self.admin if step.get("by", "admin") == "admin" else self.staff
+                who = self.manager if step.get("by", "admin") == "admin" else self.staff   # như gateway_env (K15)
                 fakes.DOCUMENT.upload_as(who.id, who.role, filename=step["code"] + ".md", data=step["text"].encode(),
                                          kind=step["doc_kind"], title=step["title"], code=step["code"],
                                          case_ref=step.get("case"), contract_code=step.get("contract"), approve=True)

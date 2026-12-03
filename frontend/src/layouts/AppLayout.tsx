@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "@/auth/AuthContext"
+import type { Role } from "@/api/types"
 import { ROLE_LABEL, displayName } from "@/components/format"
 import Logo, { LogoMark } from "@/components/Logo"
 import ThemeSwitch, { ThemeGlyph } from "@/components/ThemeSwitch"
@@ -23,19 +24,23 @@ const ICON = {
   close: I(<path d="M6 6l12 12M18 6L6 18" />),
 }
 
-interface Item { to: string; label: string; icon: ReactNode; admin?: boolean }
+// `roles`: vai trò thấy mục (không ghi ⇒ mọi vai trò). K15: admin = quản trị HỆ THỐNG ⇒ không thấy mục nghiệp vụ tài chính
+// (Agent, Phê duyệt, Thanh toán); Kế toán trưởng thấy Phê duyệt + Phân công + Chính sách. `admin: true` = nhóm "Quản trị".
+const FIN: Role[] = ["finance_staff", "manager"]
+const HIGH: Role[] = ["admin", "manager"]
+interface Item { to: string; label: string; icon: ReactNode; admin?: boolean; roles?: Role[] }
 const ITEMS: Item[] = [
   { to: "/", label: "Tổng quan", icon: ICON.home },
   { to: "/cases", label: "Hồ sơ công nợ", icon: ICON.cases },
-  { to: "/agent", label: "AI Agent Workspace", icon: ICON.agent },
-  { to: "/agent/batches", label: "Điều tra hàng loạt", icon: ICON.agent },
-  { to: "/approvals", label: "Phê duyệt", icon: ICON.approve },
-  { to: "/payments", label: "Thanh toán", icon: ICON.pay },
-  { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true },
-  { to: "/admin/data-sources", label: "Nguồn dữ liệu", icon: ICON.data, admin: true },
-  { to: "/admin/audit", label: "Nhật ký", icon: ICON.audit, admin: true },
-  { to: "/admin/assignments", label: "Phân công", icon: ICON.assign, admin: true },
-  { to: "/admin/settings", label: "Cài đặt", icon: ICON.settings, admin: true },
+  { to: "/agent", label: "AI Agent Workspace", icon: ICON.agent, roles: FIN },
+  { to: "/agent/batches", label: "Điều tra hàng loạt", icon: ICON.agent, roles: FIN },
+  { to: "/approvals", label: "Phê duyệt", icon: ICON.approve, roles: FIN },
+  { to: "/payments", label: "Thanh toán", icon: ICON.pay, roles: FIN },
+  { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true, roles: HIGH },
+  { to: "/admin/data-sources", label: "Nguồn dữ liệu", icon: ICON.data, admin: true, roles: HIGH },
+  { to: "/admin/audit", label: "Nhật ký", icon: ICON.audit, admin: true, roles: HIGH },
+  { to: "/admin/assignments", label: "Phân công", icon: ICON.assign, admin: true, roles: HIGH },
+  { to: "/admin/settings", label: "Cài đặt", icon: ICON.settings, admin: true, roles: ["admin"] },
 ]
 
 export default function AppLayout() {
@@ -55,9 +60,8 @@ export default function AppLayout() {
     setSeen(true)
     try { localStorage.setItem("gf-drawer-seen", "1") } catch { /* chặn lưu */ }
   }, [open, seen])
-  const isAdmin = user?.role === "admin"
   // Ẩn menu theo vai trò chỉ để tiện dùng; backend vẫn chặn quyền.
-  const items = ITEMS.filter((i) => !i.admin || isAdmin)
+  const items = ITEMS.filter((i) => !i.roles || (user?.role != null && i.roles.includes(user.role)))   // K15: 3 vai trò
   const current = items.filter((i) => i.to === "/" ? pathname === "/" : pathname === i.to || pathname.startsWith(i.to + "/"))
     .sort((a, b) => b.to.length - a.to.length)[0]
   useEffect(() => { setOpen(false) }, [pathname])

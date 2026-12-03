@@ -20,7 +20,7 @@ from identity_service.db import get_db
 from identity_service.keys import jwks, keypair
 from identity_service.models import User, user_public
 
-Role = Literal["admin", "finance_staff"]
+Role = Literal["admin", "manager", "finance_staff"]
 
 
 class ORM(BaseModel):
@@ -136,8 +136,16 @@ def me(p: Principal = Depends(_user), db: Session = Depends(get_db)):
     return service.get_active(db, p.id)
 
 
+def _admin_or_manager(p: Principal = Depends(_user), db: Session = Depends(get_db)) -> Principal:
+    if p.role not in ("admin", "manager"):
+        service.deny(db, p, f"Vai trò {p.role} không được phép (cần: admin, manager).")
+        raise Forbidden("Bạn không có quyền thực hiện thao tác này.")
+    return p
+
+
 @public.get("/admin/users", response_model=list[UserOut])
-def list_users(p: Principal = Depends(_admin), db: Session = Depends(get_db)):
+def list_users(p: Principal = Depends(_admin_or_manager), db: Session = Depends(get_db)):
+    """XEM danh bạ người dùng: admin + Kế toán trưởng (cần để phân công hồ sơ — K15). Tạo/sửa: CHỈ admin."""
     return service.list_users(db, p)
 
 

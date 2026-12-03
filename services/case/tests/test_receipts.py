@@ -291,9 +291,13 @@ def test_staff2_gets_404_and_audit(client, staff_h, staff2_h, db, llm):
     assert client.get(f"/api/cases/CF-1002/receipts/{b['id']}/image", headers=staff_h).status_code == 404
 
 
-def test_admin_can_upload(client, admin_h, llm):
+def test_manager_can_upload_admin_cannot(client, admin_h, manager_h, llm):
+    """K15: Kế toán trưởng tải biên lai trên mọi hồ sơ; quản trị hệ thống chỉ XEM (403, 0 lượt LLM)."""
     llm.data = raw(txn_ref="BANK-DEMO-1005", amount=1_800_000)
-    assert upload(client, admin_h, "CF-1005").json()["verdict"] == "KHOP"
+    r = upload(client, admin_h, "CF-1005")
+    assert r.status_code == 403 and llm.calls == []
+    assert client.get("/api/cases/CF-1005/receipts", headers=admin_h).status_code == 200
+    assert upload(client, manager_h, "CF-1005").json()["verdict"] == "KHOP"
 
 
 @pytest.mark.parametrize("data,name,mime", [

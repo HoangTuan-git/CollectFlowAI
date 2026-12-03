@@ -279,7 +279,7 @@ def test_seed_is_idempotent(seeded):
     from ledger_service.models import Invoice
     with SessionLocal() as s:
         assert s.scalar(select(func.count()).select_from(DebtCase)) == 12
-        assert s.scalar(select(func.count()).select_from(User)) == 3
+        assert s.scalar(select(func.count()).select_from(User)) == 4          # K15: + Kế toán trưởng
     CORE.led_db.expire_all()
     assert CORE.led_db.scalar(select(func.count()).select_from(Invoice)) == 12
 
@@ -344,7 +344,7 @@ def test_internal_portal_context_and_response(client, db):
 
 
 # ---------- phân công (03/12): admin chuyển người phụ trách hồ sơ
-def test_admin_reassigns_cases_scope_moves(client, db, admin_h, staff_h, staff2_h):
+def test_manager_reassigns_cases_scope_moves(client, db, admin_h, manager_h, staff_h, staff2_h):
     from case_service.models import DebtCase, Outbox, User
     staff2 = db.scalar(select(User).where(User.email == "staff2@demo.local"))
     staff = db.scalar(select(User).where(User.email == "staff@demo.local"))
@@ -354,7 +354,7 @@ def test_admin_reassigns_cases_scope_moves(client, db, admin_h, staff_h, staff2_
     # staff không được chuyển
     assert client.post("/api/admin/cases/reassign", headers=staff_h,
                        json={"case_ids": [c.id], "owner_id": staff2.id}).status_code == 403
-    r = client.post("/api/admin/cases/reassign", headers=admin_h,
+    r = client.post("/api/admin/cases/reassign", headers=manager_h,
                     json={"case_ids": [c.id, c.id], "owner_id": staff2.id, "reason": "Cân tải"})
     assert r.status_code == 200, r.text
     assert r.json()["moved"] == ["CF-1001"] and r.json()["owner_name"] == staff2.full_name
@@ -365,14 +365,47 @@ def test_admin_reassigns_cases_scope_moves(client, db, admin_h, staff_h, staff2_
     assert any(e["type"] == "case.scope_changed" and e["data"]["case_id"] == c.id for e in envs)   # ledger/customer/đồ thị
     assert any(e["type"] == "audit.recorded" and e["data"]["action"] == "reassign"
                and e["data"]["after"]["owner_id"] == staff2.id and e["data"]["after"]["ly_do"] == "Cân tải" for e in envs)
-    again = client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [c.id], "owner_id": staff2.id})
+    again = client.post("/api/admin/cases/reassign", headers=manager_h, json={"case_ids": [c.id], "owner_id": staff2.id})
     assert again.json()["moved"] == [] and again.json()["unchanged"] == 1                # đã là người đó ⇒ không đổi
     # chặn: người nhận không tồn tại / bị khoá; danh sách rỗng; hồ sơ không có
-    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [c.id], "owner_id": "khong-co"}).status_code == 422
+    assert client.post("/api/admin/cases/reassign", headers=manager_h, json={"case_ids": [c.id], "owner_id": "khong-co"}).status_code == 422
     staff.active = False
     db.commit()
-    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [c.id], "owner_id": staff.id}).status_code == 422
+    assert client.post("/api/admin/cases/reassign", headers=manager_h, json={"case_ids": [c.id], "owner_id": staff.id}).status_code == 422
     staff.active = True
     db.commit()
-    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": [], "owner_id": staff.id}).status_code == 422
-    assert client.post("/api/admin/cases/reassign", headers=admin_h, json={"case_ids": ["x"], "owner_id": staff.id}).status_code == 422
+    assert client.post("/api/admin/cases/reassign", headers=manager_h, json={"case_ids": [], "owner_id": staff.id}).status_code == 422
+    assert client.post("/api/admin/cases/reassign", headers=manager_h, json={"case_ids": ["x"], "owner_id": staff.id}).status_code == 422
+
+
+# ---------- K15: ma trận quyền hồ sơ (admin = quản trị HỆ THỐNG chỉ đọc; manager = Kế toán trưởng thấy + làm mọi hồ sơ)
+def test_k15_admin_reads_all_cases_but_cannot_write(client, db, admin_h):
+    from case_service.models import CustomerResponse, Evidence
+    assert len(client.get("/api/cases", headers=admin_h).json()) == 12                      # xem tất cả (hỗ trợ)
+    assert client.get("/api/cases/CF-1006", headers=admin_h).status_code == 200
+    assert client.get("/api/dashboard", headers=admin_h).status_code == 200
+    n_resp = db.scalar(select(func.count()).select_from(CustomerResponse))
+    n_ev = db.scalar(select(func.count()).select_from(Evidence))
+    writes = [
+        client.post("/api/cases/CF-1006/responses", headers=admin_h, json={"text": "x", "channel": "email"}),
+        client.post("/api/cases/CF-1006/evidence", headers=admin_h, json={"ref_type": "note", "note": "x"}),
+        client.patch("/api/cases/CF-1006/status", headers=admin_h, json={"status": "INVESTIGATING"}),
+        client.put("/api/cases/CF-1011/responses/khong-co/intents", headers=admin_h, json={"intents": []}),
+    ]
+    assert [w.status_code for w in writes] == [403, 403, 403, 403]
+    assert all("Quản trị hệ thống" in w.json()["detail"] for w in writes)
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(CustomerResponse)) == n_resp
+    assert db.scalar(select(func.count()).select_from(Evidence)) == n_ev
+    assert audit_actions(db, "forbidden") >= 4
+    assert client.get("/api/admin/status", headers=admin_h).status_code == 200              # hệ thống: admin
+
+
+def test_k15_manager_sees_and_works_all_cases_but_not_system(client, db, manager_h):
+    assert len(client.get("/api/cases", headers=manager_h).json()) == 12
+    r = client.post("/api/cases/CF-1006/responses", headers=manager_h, json={"text": "KTT ghi", "channel": "phone"})
+    assert r.status_code == 201
+    assert client.post("/api/cases/CF-1006/evidence", headers=manager_h, json={"ref_type": "note", "note": "KTT"}).status_code == 201
+    assert client.patch("/api/cases/CF-1006/status", headers=manager_h, json={"status": "INVESTIGATING"}).status_code == 200
+    assert client.get("/api/admin/status", headers=manager_h).status_code == 403             # trạng thái hệ thống: chỉ admin
+    assert client.post("/api/admin/cases/open-overdue", headers=manager_h).status_code == 200  # tích hợp dữ liệu: được

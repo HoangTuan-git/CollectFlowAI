@@ -17,7 +17,9 @@ from case_service.schemas import (CaseDetail, CaseOut, CaseStatus, CaseSummary, 
 from case_service.security import get_current_user, require_role
 
 router = APIRouter()
-admin_only = require_role("admin")
+admin_only = require_role("admin")                       # quản trị HỆ THỐNG (trạng thái hệ thống)
+data_roles = require_role("admin", "manager")             # tích hợp dữ liệu: mở hồ sơ quá hạn (K15)
+manager_only = require_role("manager")                    # phân công hồ sơ = nghiệp vụ (K15)
 
 
 # ---------- hồ sơ (UC05, UC08)
@@ -34,8 +36,8 @@ class ReassignIn(BaseModel):
 
 
 @router.post("/admin/cases/reassign", tags=["admin"])
-def reassign(body: ReassignIn, user: User = Depends(admin_only), db: Session = Depends(get_db)):
-    """Phân công: chuyển người phụ trách cho một hoặc nhiều hồ sơ (chỉ admin)."""
+def reassign(body: ReassignIn, user: User = Depends(manager_only), db: Session = Depends(get_db)):
+    """Phân công: chuyển người phụ trách cho một hoặc nhiều hồ sơ (chỉ Kế toán trưởng — K15)."""
     return cases.reassign_cases(db, user, body.case_ids, body.owner_id, body.reason)
 
 
@@ -116,7 +118,7 @@ def get_dashboard(user: User = Depends(get_current_user), db: Session = Depends(
 
 # ---------- admin (UC06, UC04)
 @router.post("/admin/cases/open-overdue", tags=["admin"])
-def open_overdue(dry_run: bool = True, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+def open_overdue(dry_run: bool = True, user: User = Depends(data_roles), db: Session = Depends(get_db)):
     return case_opening.open_overdue_cases(db, user, dry_run)
 
 

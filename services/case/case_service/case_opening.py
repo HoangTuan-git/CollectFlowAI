@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from case_service import audit, remote
-from case_service.access import require_admin
+from case_service.access import require_roles
 from case_service.models import DebtCase
 from case_service.transitions import CASE_CLOSED_STATUSES
 
@@ -27,7 +27,7 @@ def _next_number(db: Session) -> int:
 
 
 def open_overdue_cases(db: Session, user, dry_run: bool = True) -> dict:
-    require_admin(db, user, "case", "mở hồ sơ cho hóa đơn quá hạn")
+    require_roles(db, user, "case", "mở hồ sơ cho hóa đơn quá hạn", "admin", "manager")
     open_inv = set(db.scalars(select(DebtCase.invoice_id).where(DebtCase.status.not_in(CASE_CLOSED_STATUSES))).all())
     ev = remote.ledger().evaluate(all_invoices=True)
     cand = {i: e for i, e in ev.items() if i not in open_inv and e["evaluation"]["balance"] > 0

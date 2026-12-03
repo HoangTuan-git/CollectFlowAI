@@ -18,6 +18,7 @@ from tests.keys import PRIV, PUB, KID  # noqa: E402
 STAFF = det_id("user", "staff@demo.local")
 STAFF2 = det_id("user", "staff2@demo.local")
 ADMIN = det_id("user", "admin@demo.local")
+MANAGER = det_id("user", "manager@demo.local")
 
 # Dữ liệu liên kết của demo (monolith là nguồn): hồ sơ → hợp đồng → khách, người phụ trách
 CASES = {f"CF-{1000 + i}": (f"HD-{i:02d}", f"KH-{i:02d}", STAFF) for i in range(1, 13)}
@@ -31,7 +32,7 @@ class FakeMonolith:
         out = {"case_code": None, "case_id": None, "contract_code": None, "contract_id": None,
                "customer_code": None, "customer_id": None, "owners": []}
         if case_ref:
-            if case_ref not in CASES or (user.role != "admin" and CASES[case_ref][2] != user.id):
+            if case_ref not in CASES or (user.role not in ("admin", "manager") and CASES[case_ref][2] != user.id):
                 raise NotFound("Không tìm thấy hồ sơ.")
             hd, kh, owner = CASES[case_ref]
             out.update(case_code=case_ref, case_id=det_id("case", case_ref), contract_code=hd, customer_code=kh,
@@ -99,6 +100,11 @@ def hdr(uid, role):
 @pytest.fixture()
 def admin_h():
     return hdr(ADMIN, "admin")
+
+
+@pytest.fixture()
+def manager_h():
+    return hdr(MANAGER, "manager")
 
 
 @pytest.fixture()

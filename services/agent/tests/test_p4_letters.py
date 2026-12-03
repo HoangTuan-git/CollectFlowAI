@@ -276,11 +276,15 @@ def test_approve_reject_and_scope(lc):
     assert lc.post(f"/api/letters/{x['id']}/approve", headers=H("staff@demo.local"), json={}).status_code == 409
     assert lc.patch(f"/api/letters/{x['id']}", headers=H("staff@demo.local"), json={"content": x["content"]}).status_code == 409
     assert _audit_has("letter_approve")
-    # admin từ chối bản nháp mới
+    # K15: quản trị hệ thống XEM được nhưng không sửa/duyệt/từ chối; Kế toán trưởng từ chối bản nháp mới
     _rules(lc)
     y = lc.get("/api/cases/CF-1001/letters", headers=H("admin@demo.local")).json()[0]
     assert y["status"] == "DRAFT"
-    r = lc.post(f"/api/letters/{y['id']}/reject", headers=H("admin@demo.local"), json={"note": "Chưa phù hợp"})
+    for call in (lambda h: lc.post(f"/api/letters/{y['id']}/reject", headers=h, json={"note": "x"}),
+                 lambda h: lc.post(f"/api/letters/{y['id']}/approve", headers=h, json={}),
+                 lambda h: lc.patch(f"/api/letters/{y['id']}", headers=h, json={"content": y["content"]})):
+        assert call(H("admin@demo.local")).status_code == 403
+    r = lc.post(f"/api/letters/{y['id']}/reject", headers=H("manager@demo.local"), json={"note": "Chưa phù hợp"})
     assert r.status_code == 200 and r.json()["status"] == "REJECTED" and r.json()["decision_note"] == "Chưa phù hợp"
     assert _audit_has("letter_reject")
     statuses = sorted(z["status"] for z in lc.get("/api/cases/CF-1001/letters", headers=H("staff@demo.local")).json())

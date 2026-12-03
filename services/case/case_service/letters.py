@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from collectflow_common.errors import Conflict, Invalid, ServiceError, Unavailable
 from case_service import audit, letter_html, remote
-from case_service.access import get_case_for
+from case_service.access import get_case_for, get_case_for_write
 from case_service.config import settings
 from case_service.models import OutgoingLetter, User, utcnow
 
@@ -95,7 +95,7 @@ def _to_dict(x: OutgoingLetter) -> dict:
 
 def approve_and_send(db: Session, user: User, ref: str, subject: str, body: str, idempotency_key: str,
                      agent_run_id: str | None = None) -> dict:
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "gửi thư cho khách")   # K15: gửi thư cho khách là nghiệp vụ ⇒ admin (quản trị hệ thống) 403
     key = (idempotency_key or "").strip()
     if not 8 <= len(key) <= 64:
         raise Invalid("Thiếu khoá chống gửi trùng (idempotency_key).")

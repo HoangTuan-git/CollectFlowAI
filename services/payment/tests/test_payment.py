@@ -113,3 +113,32 @@ def test_internal_requests_satisfy_case_detail_contract(client, staff_h, fakes):
     assert required <= set(row) and all(row[k] is not None for k in required)
     # P1: DB chỉ còn hash ⇒ nội bộ chỉ có 2 ký tự gợi ý để nhân viên đối chiếu khi khách gọi, KHÔNG có mã rõ
     assert "verify_code" not in row and row["verify_hint"] and len(row["verify_hint"]) == 2
+
+
+# ---------- K15: quản trị HỆ THỐNG không phát hành / không báo kết quả; Kế toán trưởng làm được trên mọi hồ sơ
+def test_k15_admin_cannot_issue_or_callback_manager_can(client, db, staff_h, admin_h, manager_h, fakes):
+    fakes["approval"].add("p1")
+    r = _issue(client, admin_h)
+    assert r.status_code == 403 and "Quản trị hệ thống" in r.json()["detail"]
+    assert db.query(PaymentRequest).count() == 0
+    r = _issue(client, manager_h)
+    assert r.status_code == 201
+    ref = r.json()["provider_ref"]
+    assert client.post("/api/payments/mock/callback", headers=admin_h,
+                       json={"provider_ref": ref, "result": "SUCCESS"}).status_code == 403
+    assert fakes["core"].payments == {}
+    assert len(client.get("/api/payment-requests", headers=admin_h).json()) == 1          # XEM được (chỉ đọc)
+    assert len(client.get("/api/payment-requests", headers=manager_h).json()) == 1
+    assert client.post("/api/payments/mock/callback", headers=manager_h,
+                       json={"provider_ref": ref, "result": "SUCCESS"}).json()["request_status"] == "SUCCEEDED"
+
+
+def test_k15_issue_uses_fresh_roles(client, db, staff_h, fakes):
+    """Vai trò TƯƠI: người phát hành vừa bị đổi sang admin ⇒ 403; người đã duyệt nay là admin ⇒ Rule Engine chặn (409)."""
+    fakes["approval"].add("p1")
+    fakes["identity"].roles["u-staff"] = "admin"
+    assert _issue(client, staff_h).status_code == 403
+    fakes["identity"].roles.clear()
+    fakes["approval"].add("p2", approver="u-admin")
+    r = _issue(client, staff_h, "p2")
+    assert r.status_code == 409 and "Rule Engine" in r.json()["detail"]

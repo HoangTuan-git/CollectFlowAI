@@ -37,7 +37,8 @@ class FakeIdentity:
         from collectflow_common.errors import NotFound
         users = {STAFF: {"id": STAFF, "role": "finance_staff", "active": True},
                  "u-khoa": {"id": "u-khoa", "role": "finance_staff", "active": False},
-                 "u-admin": {"id": "u-admin", "role": "admin", "active": True}}
+                 "u-admin": {"id": "u-admin", "role": "admin", "active": True},
+                 "u-manager": {"id": "u-manager", "role": "manager", "active": True}}
         if user_id not in users:
             raise NotFound("Không tìm thấy người dùng.")
         return users[user_id]
@@ -78,6 +79,11 @@ def svc(*scopes):
 @pytest.fixture()
 def admin_h():
     return hdr("u-admin", "admin")
+
+
+@pytest.fixture()
+def manager_h():
+    return hdr("u-manager", "manager")
 
 
 @pytest.fixture()

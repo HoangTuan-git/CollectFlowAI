@@ -86,3 +86,9 @@ def test_projection_owners_from_case_and_no_money(client, db, fakes):
     ex = client.get("/api/internal/graph/export", headers=svc("ledger:graph")).json()["projections"]
     assert len(ex) == 2
     assert client.get("/api/internal/graph/export", headers=svc("ledger:read")).status_code == 403
+
+
+def test_k15_manager_imports_ledger_csv(client, db):
+    """K15: nhập CSV sổ = tích hợp dữ liệu ⇒ quản trị hệ thống + Kế toán trưởng; nhân viên tài chính không."""
+    r = _imp(client, "invoices", INV, hdr("u-manager", "manager"))
+    assert r.status_code == 200 and r.json()["created"] == 1

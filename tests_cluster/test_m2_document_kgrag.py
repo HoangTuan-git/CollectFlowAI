@@ -27,13 +27,14 @@ def test_policy_search_via_document_service(api, staff):
     assert r["results"][0]["doc_code"] == "POL-01" and r["results"][0]["section"] == "§2.1"
 
 
-def test_upload_approve_then_chunks_appear_in_kgrag(api, admin):
+def test_upload_approve_then_chunks_appear_in_kgrag(api, admin, manager):
     code = f"PL-T{uuid.uuid4().hex[:6].upper()}"
     body = f"[TEST] Điều 1. Gia hạn hạn thanh toán hóa đơn INV-1006 sang ngày 25/12/2026. {code}".encode()
-    d = api.post("/documents", headers=admin, files={"file": (f"{code}.md", body)},
+    d = api.post("/documents", headers=manager, files={"file": (f"{code}.md", body)},
                  data={"kind": "appendix", "title": f"[TEST] {code}", "code": code, "contract": "HD-06"}).json()
     assert d["status"] == "draft" and d["contract_code"] == "HD-06"
-    assert api.post(f"/documents/{d['id']}/approve", headers=admin).json()["status"] == "approved"
+    assert api.post(f"/documents/{d['id']}/approve", headers=admin).status_code == 403      # K15: admin không duyệt
+    assert api.post(f"/documents/{d['id']}/approve", headers=manager).json()["status"] == "approved"
     det = _poll(lambda: (x := api.get(f"/documents/{code}", headers=admin).json())["chunks"] and x)
     assert det and det["chunks"][0]["mentions"] == ["INV-1006"]          # kg-rag đã tách đoạn qua sự kiện
 

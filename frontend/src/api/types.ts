@@ -1,5 +1,5 @@
 // Kiểu dữ liệu khớp backend/app/schemas/api.py (OpenAPI).
-export type Role = "admin" | "finance_staff"
+export type Role = "admin" | "manager" | "finance_staff"
 export type CaseStatus = "NEW" | "INVESTIGATING" | "WAITING_EVIDENCE" | "DISPUTED" | "EXTENDED" | "PROPOSED" | "IN_PAYMENT" | "RESOLVED" | "CLOSED"
 export type ActionType = "collect_remaining" | "wait_verification" | "stop_reminder" | "request_evidence" | "escalate_approval"
 

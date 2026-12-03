@@ -70,3 +70,11 @@ def test_usage_counts_only_current_month(db):
     db.add(LlmTaskLog(model="m", status="failed", user_id="u1"))
     db.commit()
     assert quota.used(db, "u1") == 1
+
+
+def test_k15_manager_cannot_manage_ai_quota(client):
+    """K15: hạn mức AI là cấu hình HỆ THỐNG ⇒ chỉ admin; Kế toán trưởng (quyền tài chính cao nhất) không."""
+    m = _user("u-m", "manager")
+    assert client.get("/api/admin/ai-quota", headers=m).status_code == 403
+    assert client.put("/api/admin/ai-quota", headers=m, json={"monthly_total": 10}).status_code == 403
+    assert client.get("/api/admin/ai-quota", headers=_user()).status_code == 200

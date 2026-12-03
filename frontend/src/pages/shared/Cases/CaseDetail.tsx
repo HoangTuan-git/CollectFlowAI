@@ -3,7 +3,8 @@ import { Link, useParams } from "react-router-dom"
 import { api, fetchReceiptImage, receiptsApi } from "@/api/client"
 import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, Intent, ReceiptCheck, ReceiptVerdict } from "@/api/types"
 import { useAuth } from "@/auth/AuthContext"
-import { DocKindBadge } from "@/components/graph"
+import { useCanWrite } from "@/auth/roles"
+import { DocKindBadge, GraphView } from "@/components/graph"
 import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad, SkeletonDetail, Skeleton } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
 import CaseTimeline from "./CaseTimeline"
@@ -12,6 +13,7 @@ import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LAB
 
 export default function CaseDetailPage() {
   const { id = "" } = useParams()
+  const canWrite = useCanWrite()
   const { data: d, error, loading, reload } = useLoad(() => api.get<CaseDetail>(`/cases/${id}`), [id])
 
   if (loading && !d) return <SkeletonDetail />
@@ -26,7 +28,9 @@ export default function CaseDetailPage() {
         <span className="text-slate-400">/</span>
         <h1 className="font-mono text-xl font-bold">{d.case.code}</h1>
         <Badge tone={statusTone(d.case.status)}>{CASE_STATUS_LABEL[d.case.status]}</Badge>
-        <Link to={`/agent?case=${d.case.id}`} className="ml-auto rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent hover:opacity-90">Điều tra bằng AI Agent</Link>
+        {canWrite
+          ? <Link to={`/agent?case=${d.case.id}`} className="ml-auto rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent hover:opacity-90">Điều tra bằng AI Agent</Link>
+          : <span className="ml-auto"><Badge tone="gray">Chỉ xem (quản trị hệ thống)</Badge></span>}
       </div>
       {error && <Alert>{error}</Alert>}
 
@@ -123,6 +127,7 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
 }
 
 function ResponsesCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
+  const canWrite = useCanWrite()
   const [text, setText] = useState("")
   const [channel, setChannel] = useState("email")
   const [claims, setClaims] = useState(false)
@@ -145,7 +150,7 @@ function ResponsesCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
           </li>
         ))}
       </ul>
-      <form onSubmit={submit} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+      {canWrite && <form onSubmit={submit} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
         <Field label="Nội dung phản hồi"><textarea className={inputCls} rows={2} required value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <div className="flex flex-wrap items-center gap-3">
           <select className={`${inputCls} max-w-[140px]`} value={channel} onChange={(e) => setChannel(e.target.value)}>
@@ -155,12 +160,13 @@ function ResponsesCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
           <Button type="submit" disabled={act.busy || !text.trim()}>Thêm phản hồi</Button>
         </div>
         {act.error && <Alert>{act.error}</Alert>}
-      </form>
+      </form>}
     </Card>
   )
 }
 
 function EvidenceCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
+  const canWrite = useCanWrite()
   const [refType, setRefType] = useState("note")
   const [refId, setRefId] = useState("")
   const [source, setSource] = useState("")
@@ -179,7 +185,7 @@ function EvidenceCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
           <li key={e.id} className="rounded-md bg-slate-50 p-2"><Badge>{e.ref_type}</Badge> {e.ref_id && <span className="font-mono text-xs">{e.ref_id}</span>} {e.source && <span className="text-slate-500">({e.source})</span>} {e.note}</li>
         ))}
       </ul>
-      <form onSubmit={submit} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+      {canWrite && <form onSubmit={submit} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
         <div className="grid gap-2 sm:grid-cols-3">
           <Field label="Loại"><select className={inputCls} value={refType} onChange={(e) => setRefType(e.target.value)}>
             <option value="note">Ghi chú</option><option value="payment">Giao dịch</option><option value="contract">Hợp đồng</option><option value="document">Tài liệu</option>
@@ -190,12 +196,13 @@ function EvidenceCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
         <Field label="Ghi chú"><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Button type="submit" disabled={act.busy || (!note.trim() && !refId.trim())}>Thêm chứng cứ</Button>
         {act.error && <Alert>{act.error}</Alert>}
-      </form>
+      </form>}
     </Card>
   )
 }
 
 function ProposalsCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
+  const canWrite = useCanWrite()
   const [type, setType] = useState<ActionType>(d.evaluation.recommended)
   const [amount, setAmount] = useState(d.evaluation.recommended_amount != null ? String(d.evaluation.recommended_amount) : "")
   const [reason, setReason] = useState("")
@@ -216,7 +223,7 @@ function ProposalsCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
         <div className="space-y-2">
           {d.proposals.map((p) => (
             <ProposalCard key={p.id} p={p}>
-              {p.status === "DRAFT" && (
+              {canWrite && p.status === "DRAFT" && (
                 <Button variant="secondary" disabled={sub.busy || p.rule_result?.status === "BLOCK"} onClick={() => submit(p.id)}>Gửi duyệt</Button>
               )}
             </ProposalCard>
@@ -225,7 +232,7 @@ function ProposalsCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
       )}
       {sub.error && <div className="mt-2"><Alert>{sub.error}</Alert></div>}
       <div className="mt-1 text-xs text-slate-500">Kết quả Rule Engine được tính lại lúc gửi duyệt, duyệt và phát hành. Đề xuất bị chặn không gửi duyệt được.</div>
-      <form onSubmit={create} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+      {canWrite && <form onSubmit={create} className="mt-3 space-y-2 border-t border-slate-100 pt-3">
         <div className="text-xs font-semibold uppercase text-slate-500">Tạo đề xuất thủ công</div>
         <div className="grid gap-2 sm:grid-cols-3">
           <Field label="Loại hành động"><select className={inputCls} value={type} onChange={(e) => setType(e.target.value as ActionType)}>
@@ -236,7 +243,7 @@ function ProposalsCard({ d, onDone }: { d: CaseDetail; onDone: () => void }) {
         </div>
         <Button type="submit" disabled={act.busy || !reason.trim()}>Tạo bản nháp</Button>
         {act.error && <Alert>{act.error}</Alert>}
-      </form>
+      </form>}
     </Card>
   )
 }
@@ -246,6 +253,7 @@ const INTENTS: Intent[] = ["claims_paid", "disputes_service", "disputes_amount",
 
 // D14: ý định khách (lời khách, không phải sự thật). Nhân viên sửa được; ý định do nhân viên đặt thì Agent không ghi đè.
 function IntentsEditor({ caseId, r, onDone }: { caseId: string; r: CustomerResponse; onDone: () => void }) {
+  const canWrite = useCanWrite()
   const [editing, setEditing] = useState(false)
   const [sel, setSel] = useState<Intent[]>(r.intents ?? [])
   const act = useAction()
@@ -261,7 +269,7 @@ function IntentsEditor({ caseId, r, onDone }: { caseId: string; r: CustomerRespo
           : r.intents.length === 0 ? <span className="text-slate-500">không có</span>
           : r.intents.map((i) => <Badge key={i} tone="violet">{INTENT_LABEL[i] ?? i}</Badge>)}
         {r.intent_source && <span className="text-slate-400">({INTENT_SOURCE_LABEL[r.intent_source] ?? r.intent_source})</span>}
-        <button type="button" className="ml-1 text-indigo-700 hover:underline" onClick={() => { setSel(r.intents ?? []); setEditing(!editing) }}>{editing ? "Huỷ" : "Sửa"}</button>
+        {canWrite && <button type="button" className="ml-1 text-indigo-700 hover:underline" onClick={() => { setSel(r.intents ?? []); setEditing(!editing) }}>{editing ? "Huỷ" : "Sửa"}</button>}
       </div>
       {r.intent_quotes?.length ? (
         <ul className="pl-4 text-xs text-slate-500">{r.intent_quotes.map((q, i) => <li key={i}>&ldquo;{q.quote}&rdquo; → {INTENT_LABEL[q.intent] ?? q.intent}</li>)}</ul>
@@ -285,8 +293,9 @@ function IntentsEditor({ caseId, r, onDone }: { caseId: string; r: CustomerRespo
 const STAFF_DOC_KINDS = ["email", "receipt", "minutes", "other"]
 
 function DocumentsCard({ caseId }: { caseId: string }) {
+  const canWrite = useCanWrite()
   const { session } = useAuth()
-  const isAdmin = session?.user.role === "admin"
+  const isAdmin = session?.user.role === "manager"   // K15: tải hợp đồng/phụ lục vào hồ sơ = Kế toán trưởng
   const docs = useLoad(() => api.get<DocumentOut[]>(`/documents?case=${caseId}`), [caseId])
   const [open, setOpen] = useState<DocumentDetail | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -336,7 +345,7 @@ function DocumentsCard({ caseId }: { caseId: string }) {
           </ol>
         </div>
       )}
-      <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
+      {canWrite && <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
         <Field label="Tệp (TXT, MD, PDF, DOCX tối đa 5 MB)"><input type="file" accept=".txt,.md,.pdf,.docx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
         <Field label="Loại">
           <select className={`${inputCls} max-w-[150px]`} value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -346,7 +355,7 @@ function DocumentsCard({ caseId }: { caseId: string }) {
         <Field label="Tiêu đề"><input className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Email khách báo chuyển khoản" /></Field>
         <Button type="submit" disabled={!file || act.busy}>Tải lên</Button>
         {act.error && <div className="w-full"><Alert>{act.error}</Alert></div>}
-      </form>
+      </form>}
     </Card>
   )
 }
@@ -360,6 +369,7 @@ const VERDICT: Record<ReceiptVerdict, { label: string; tone: "green" | "red" | "
 }
 
 function ReceiptsCard({ caseId, onDone }: { caseId: string; onDone: () => void }) {
+  const canWrite = useCanWrite()
   const list = useLoad(() => receiptsApi.list(caseId), [caseId])
   const [file, setFile] = useState<File | null>(null)
   const act = useAction()
@@ -378,20 +388,21 @@ function ReceiptsCard({ caseId, onDone }: { caseId: string; onDone: () => void }
         {list.data?.length === 0 && <Empty>Chưa có biên lai.</Empty>}
         {list.data?.map((r) => <ReceiptItem key={r.id} caseId={caseId} r={r} onDone={() => { list.reload(); onDone() }} />)}
       </div>
-      <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
+      {canWrite && <form onSubmit={upload} className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3 text-sm">
         <Field label="Ảnh biên lai (JPEG, PNG, WebP tối đa 4 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
         <Button type="submit" disabled={!file || act.busy}>{act.busy ? "Đang đọc ảnh và đối chiếu..." : "Tải lên và kiểm tra"}</Button>
         {act.error && <div className="w-full"><Alert>{act.error}</Alert></div>}
-      </form>
+      </form>}
     </Card>
   )
 }
 
 function ReceiptItem({ caseId, r, onDone }: { caseId: string; r: ReceiptCheck; onDone: () => void }) {
+  const canWrite = useCanWrite()
   const v = VERDICT[r.verdict] ?? VERDICT.CHUA_TRICH_DUOC
   const x = r.extracted
   const [img, setImg] = useState<string | null>(null)
-  const [manual, setManual] = useState(r.verdict === "CHUA_TRICH_DUOC")
+  const [manual, setManual] = useState(r.verdict === "CHUA_TRICH_DUOC" && canWrite)
   const [amount, setAmount] = useState(x?.amount != null ? String(x.amount) : "")
   const [ref, setRef] = useState(x?.txn_ref ?? "")
   const [paidAt, setPaidAt] = useState(x?.paid_at_text ?? "")
@@ -420,8 +431,8 @@ function ReceiptItem({ caseId, r, onDone }: { caseId: string; r: ReceiptCheck; o
         <span className="text-xs text-slate-500">{fmtDate(r.created_at)} · {(r.size / 1024).toFixed(0)} KB · {r.source === "manual" ? "nhập tay" : r.source === "llm" ? "AI đọc ảnh" : "chưa có dữ liệu"}</span>
         <span className="ml-auto flex gap-3 text-xs">
           <button type="button" className="text-indigo-700 hover:underline" onClick={toggleImage}>{img ? "Ẩn ảnh" : "Xem ảnh"}</button>
-          {x && <button type="button" className="text-indigo-700 hover:underline" onClick={recheck} disabled={act.busy}>Đối chiếu lại</button>}
-          <button type="button" className="text-indigo-700 hover:underline" onClick={() => setManual(!manual)}>{manual ? "Huỷ nhập tay" : "Nhập tay"}</button>
+          {canWrite && x && <button type="button" className="text-indigo-700 hover:underline" onClick={recheck} disabled={act.busy}>Đối chiếu lại</button>}
+          {canWrite && <button type="button" className="text-indigo-700 hover:underline" onClick={() => setManual(!manual)}>{manual ? "Huỷ nhập tay" : "Nhập tay"}</button>}
         </span>
       </div>
       {r.reasons && r.reasons.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">{r.reasons.map((s, i) => <li key={i}>{s}</li>)}</ul>}
@@ -444,7 +455,7 @@ function ReceiptItem({ caseId, r, onDone }: { caseId: string; r: ReceiptCheck; o
         </div>
       )}
       {img && <img src={img} alt={`Biên lai ${r.filename}`} className="mt-2 max-h-96 rounded border border-slate-200" />}
-      {manual && (
+      {canWrite && manual && (
         <form onSubmit={saveManual} className="mt-2 grid gap-2 border-t border-slate-100 pt-2 sm:grid-cols-4">
           <Field label="Số tiền (VND)"><input className={inputCls} type="number" min={1} required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Mã giao dịch"><input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>

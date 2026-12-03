@@ -12,8 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
-from collectflow_common.errors import Invalid, NotFound, ServiceError
-from collectflow_common.outbox import emit
+from collectflow_common.errors import Forbidden, Invalid, NotFound, ServiceError
+from collectflow_common.outbox import emit, emit_audit
+from collectflow_common.roles import is_finance
 
 from agent_service import api
 from agent_service import llm_gateway as llm_client
@@ -23,6 +24,7 @@ from agent_service.agent.harness.types import RunContext
 from agent_service.agent.packages.dieu_tra import build_package
 from agent_service.agent.packages.dieu_tra.llm_mode import run_llm
 from agent_service.agent.packages.dieu_tra.intake import run_intake
+from agent_service.agent.packages.dieu_tra.pham_vi import THONG_BAO_NGOAI_PHAM_VI, kiem_pham_vi
 from agent_service.agent.packages.dieu_tra.rules_mode import run_rules
 from agent_service.agent.packages.dieu_tra.thu_giai_trinh import GHI_CHU_CHUNG, chua_san_sang
 from agent_service import letters
@@ -59,6 +61,34 @@ def get_run(db: Session, user: Principal, run_id: str) -> dict:
     return {"run": run, "tool_traces": traces}
 
 
+def require_finance(db: Session, user: Principal, what: str, entity: str = "debt_case", entity_id: str | None = None) -> None:
+    """K15 tách biệt nhiệm vụ: quản trị HỆ THỐNG (admin) không điều tra / tạo đề xuất / sửa-duyệt thư giải trình.
+    Kiểm bằng CODE ở tầng nghiệp vụ (route lẫn lô K11 đi qua đây) — 403 + audit, KHÔNG tạo lượt chạy."""
+    if not is_finance(user.role):
+        detail = f"Quản trị hệ thống không có quyền nghiệp vụ tài chính: {what}."
+        emit_audit(db, Outbox, PRODUCER, user.id, "forbidden", entity, entity_id, after={"detail": detail})
+        db.commit()
+        raise Forbidden(detail)
+
+
+AUDIT_QUESTION_CHARS = 200
+
+
+def require_in_scope(db: Session, user: Principal, case: dict, question: str | None, mode: str) -> None:
+    """K18: GIỚI HẠN PHẠM VI câu hỏi tự do bằng CODE (dieu_tra/pham_vi.py, hàm thuần) — chạy SAU kiểm quyền hồ sơ, TRƯỚC khi
+    kiểm hạn mức AI / tạo lượt chạy / gọi LLM; áp cho cả hai chế độ (route lẫn lô K11 — lô không có question nên luôn qua).
+    Lạc đề ⇒ audit `investigate_off_topic` (câu hỏi cắt ≤ 200 ký tự) + 422 lịch sự."""
+    verdict = kiem_pham_vi(question)
+    if verdict.hop_le:
+        return
+    q = (question or "").strip()
+    emit_audit(db, Outbox, PRODUCER, user.id, "investigate_off_topic", "debt_case", case.get("case_id"),
+               after={"ly_do": verdict.ly_do, "mode": mode, "question_chars": len(q),
+                      "question": q[:AUDIT_QUESTION_CHARS] + ("…" if len(q) > AUDIT_QUESTION_CHARS else "")})
+    db.commit()
+    raise Invalid(THONG_BAO_NGOAI_PHAM_VI.format(ly_do=verdict.ly_do))
+
+
 class AiQuotaBlocked(ServiceError):
     """Hết hạn mức AI tháng ⇒ KHÔNG mở lượt chạy LLM (chặn AI, nhân viên vẫn chạy được chế độ Quy tắc)."""
     status_code = 429
@@ -75,10 +105,12 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
     intake lẫn Agent (cùng một bộ đếm); mọi thứ khác (quyền, guard, chốt số, audit, vết tool) giữ y nguyên route thường.
     P4 (K12): thư sẵn sàng ⇒ DRAFT trong `explanation_letters` (letters.py), CÙNG giao dịch; chế độ llm thêm MỘT lượt diễn đạt
     (route/eval: cùng bộ chuyển Gemini của Agent; test: `letter_llm`)."""
+    require_finance(db, user, "điều tra hồ sơ bằng agent")   # K15: trước mọi lời gọi khác (0 lượt LLM, 0 run)
     case = api.case().load_case(case_ref)    # kiểm quyền TRƯỚC khi tạo run
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
         raise Invalid("Chế độ agent phải là 'llm' hoặc 'rules'.")
+    require_in_scope(db, user, case, question, mode)      # K18: câu hỏi lạc đề ⇒ 422, 0 run, 0 lượt LLM, 0 hạn mức
     if mode == "llm" and llm is None:                     # Gemini thật (route) — test tiêm LLM giả thì không tốn hạn mức
         try:
             llm_client.check_ai_quota(user.id)

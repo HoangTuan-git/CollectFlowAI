@@ -27,7 +27,7 @@ function UserRow({ u, onDone }: { u: UserOut; onDone: () => void }) {
     <tr>
       <Td className="py-4!">{tenHienThi(u.full_name)}<div className="mt-0.5 text-xs text-slate-400">{u.email}</div></Td>
       <Td className="py-4!"><select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as Role)}>
-        <option value="finance_staff">{ROLE_LABEL.finance_staff}</option><option value="admin">{ROLE_LABEL.admin}</option></select></Td>
+        <option value="finance_staff">{ROLE_LABEL.finance_staff}</option><option value="manager">{ROLE_LABEL.manager}</option><option value="admin">{ROLE_LABEL.admin}</option></select></Td>
       <Td className="py-4!"><input className={`${inputCls} w-36`} type="number" min={0} value={limit} onChange={(e) => setLimit(e.target.value)} /><div className="mt-1.5 pl-1 text-xs text-slate-400">{vnd(Number(limit) || 0)}</div></Td>
       <Td className="py-4!"><Badge tone={u.active ? "green" : "gray"}>{u.active ? "Hoạt động" : "Đã khoá"}</Badge></Td>
       <Td className="py-4!">
@@ -81,7 +81,7 @@ export default function Settings() {
           <Field label="Họ tên"><input className={inputCls} required value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
           <Field label="Mật khẩu (tối thiểu 6 ký tự)"><input className={inputCls} type="password" minLength={6} required autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
           <Field label="Vai trò"><select className={inputCls} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
-            <option value="finance_staff">{ROLE_LABEL.finance_staff}</option><option value="admin">{ROLE_LABEL.admin}</option></select></Field>
+            <option value="finance_staff">{ROLE_LABEL.finance_staff}</option><option value="manager">{ROLE_LABEL.manager}</option><option value="admin">{ROLE_LABEL.admin}</option></select></Field>
           <Field label="Hạn mức duyệt (VND)"><input className={inputCls} type="number" min={0} value={f.approval_limit} onChange={(e) => setF({ ...f, approval_limit: e.target.value })} /></Field>
           <div className="flex items-end"><Button type="submit" disabled={create.busy}>Tạo người dùng</Button></div>
         </form>

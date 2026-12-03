@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from collectflow_common.errors import Conflict, Invalid, ServiceError
+from collectflow_common.roles import FINANCE_ROLES, sees_all
 from case_service import audit, rag_events, remote
-from case_service.access import get_case_for
+from case_service.access import get_case_for, get_case_for_write
 from case_service.models import CustomerResponse, DebtCase, Evidence, OutgoingLetter, User, utcnow
 from case_service.transitions import InvalidTransition, assert_transition, can_transition
 
@@ -59,7 +60,7 @@ def _rows(db: Session, cases: list[DebtCase]) -> list[dict]:
 def list_cases(db: Session, user: User, status: str | None = None, q: str | None = None,
                owner: str | None = None) -> list[dict]:
     stmt = select(DebtCase).order_by(DebtCase.code)
-    if user.role != "admin":
+    if not sees_all(user.role):                     # admin (chỉ đọc) + Kế toán trưởng thấy mọi hồ sơ
         stmt = stmt.where(DebtCase.owner_id == user.id)
     if status:
         stmt = stmt.where(DebtCase.status == status)
@@ -136,7 +137,7 @@ def check_rules(db: Session, user: User, ref: str, action: str | None = None, am
 
 
 def add_response(db: Session, user: User, ref: str, text: str, channel: str, claims_paid: bool = False) -> CustomerResponse:
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "ghi phản hồi khách")
     if not text.strip():
         raise Invalid("Nội dung phản hồi không được rỗng.")
     if channel not in CHANNELS:
@@ -181,7 +182,7 @@ def set_response_intents(db: Session, user: User, ref: str, response_id: str, in
                          quotes: list[dict] | None, source: str, *, run_id: str | None = None) -> CustomerResponse:
     """D14: ghi ý định khách. Kiểm bằng CODE: ý định thuộc danh mục của Rule Engine; nguồn agent/keyword phải có trích
     NGUYÊN VĂN cho từng ý định; ý định do staff đặt không bị agent/keyword ghi đè. Ý định chỉ là LỜI KHÁCH."""
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "ghi ý định phản hồi")
     r = db.get(CustomerResponse, response_id)
     if r is None or r.case_id != c.id:
         raise Invalid("Phản hồi không thuộc hồ sơ này.")
@@ -233,7 +234,7 @@ def latest_for_invoices(db: Session, invoice_ids: list[str]) -> dict[str, dict |
 
 def add_evidence(db: Session, user: User, ref: str, ref_type: str, ref_id: str | None = None,
                  source: str | None = None, note: str | None = None) -> Evidence:
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "ghi chứng cứ")
     if ref_type not in EVIDENCE_TYPES:
         raise Invalid("Loại chứng cứ phải là payment, contract, document hoặc note.")
     e = Evidence(case_id=c.id, ref_type=ref_type, ref_id=ref_id, source=source, note=note)
@@ -282,7 +283,7 @@ def payment_failed(db: Session, case: DebtCase | None) -> None:
 
 
 def change_status(db: Session, user: User, ref: str, new_status: str) -> DebtCase:
-    c = get_case_for(db, user, ref)
+    c = get_case_for_write(db, user, ref, "đổi trạng thái hồ sơ")
     set_case_status(db, user, c, new_status)
     db.commit()
     return c
@@ -315,24 +316,24 @@ def inspect_timeline(db: Session, user: User, ref: str) -> dict:
     }
 
 
-# ---------- phân công: chuyển người phụ trách hồ sơ (chỉ admin; 03/12)
-ASSIGNABLE_ROLES = ("finance_staff", "admin")
+# ---------- phân công: chuyển người phụ trách hồ sơ (03/12; K15: CHỈ Kế toán trưởng — phân công là nghiệp vụ)
+ASSIGNABLE_ROLES = FINANCE_ROLES            # nhân viên tài chính / Kế toán trưởng; quản trị hệ thống không phụ trách hồ sơ
 
 
 def reassign_cases(db: Session, user: User, case_ids: list[str], owner_id: str, reason: str | None = None) -> dict:
-    """Chuyển MỘT hoặc NHIỀU hồ sơ sang người phụ trách khác. Chỉ admin. Người nhận phải có trong bản sao users, còn hoạt
+    """Chuyển MỘT hoặc NHIỀU hồ sơ sang người phụ trách khác. Chỉ Kế toán trưởng (K15). Người nhận phải có trong bản sao users, còn hoạt
     động, vai trò nghiệp vụ. Đổi `owner_id` ⇒ `before_flush` (graph.py) phát `case.scope_changed` cùng giao dịch ⇒ ledger,
     customer, đồ thị cập nhật phạm vi (người cũ hết thấy, người mới thấy). Mỗi hồ sơ một dòng nhật ký (trước/sau + lý do)."""
-    from case_service.access import require_admin
+    from case_service.access import require_roles
 
-    require_admin(db, user, "debt_case", "chuyển người phụ trách hồ sơ")
+    require_roles(db, user, "debt_case", "chuyển người phụ trách hồ sơ", "manager")
     target = db.get(User, owner_id)
     if target is None:
         raise Invalid("Không tìm thấy nhân viên nhận (có thể tài khoản mới chưa đồng bộ — thử lại sau vài giây).")
     if not target.active:
         raise Invalid("Nhân viên nhận đang bị khoá.")
     if target.role not in ASSIGNABLE_ROLES:
-        raise Invalid("Chỉ giao hồ sơ cho nhân viên tài chính hoặc quản trị viên.")
+        raise Invalid("Chỉ giao hồ sơ cho nhân viên tài chính hoặc Kế toán trưởng.")
     ids = list(dict.fromkeys(i for i in case_ids if i))
     if not ids:
         raise Invalid("Chưa chọn hồ sơ nào.")

@@ -155,7 +155,7 @@ export default function AgentWorkspace() {
           </div>
         </div>
         <div className="flex items-end gap-2">
-          <textarea ref={ask} rows={1} value={question} disabled={running} maxLength={1000}
+          <textarea ref={ask} rows={1} value={question} disabled={running} maxLength={500}
             onChange={(e) => { setQuestion(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
             placeholder={picked ? "Hỏi gì về hồ sơ này? Để trống để Glaux tự điều tra toàn bộ. (Enter gửi, Shift+Enter xuống dòng)" : "Chọn hồ sơ trước, rồi đặt câu hỏi…"}
@@ -189,7 +189,7 @@ export default function AgentWorkspace() {
             <div className="mb-2 text-xs text-slate-500">Lượt chạy {run.run.id.slice(0, 8)} - bắt đầu {fmtDate(run.run.started_at)}{run.run.question ? ` - câu hỏi: "${run.run.question}"` : ""}</div>
             {res ? <AgentResultView r={res} /> : <Alert tone="amber">Lượt chạy không có kết quả (trạng thái {run.run.status}).</Alert>}
           </Card>
-          <Card title="Thư giải trình gửi khách">
+          <Card title="Thư giải trình gửi khách (chủ hồ sơ/Kế toán trưởng duyệt trước khi gửi)">
             {/* K12/P4: thư đã lưu (luồng duyệt) ⇒ danh sách thư của hồ sơ, thư đã duyệt có nút gửi email; lượt chạy cũ chưa có bảng thư ⇒ khung soạn + gửi cũ */}
             {(res?.thu_giai_trinh as (ThuGiaiTrinh & { letter_id?: string }) | undefined)?.letter_id
               ? <LettersPanel caseRef={run.run.case_id} reloadKey={run.run.id} />

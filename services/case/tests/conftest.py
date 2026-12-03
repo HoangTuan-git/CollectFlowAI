@@ -27,6 +27,11 @@ def admin_h(client):
 
 
 @pytest.fixture()
+def manager_h(client):
+    return login("manager@demo.local")
+
+
+@pytest.fixture()
 def staff_h(client):
     return login("staff@demo.local")
 

@@ -164,7 +164,7 @@ def test_mask_contact():
     assert portal.mask_contact("") is None and portal.mask_contact("abc") == "***"
 
 # ---------- K12/P4: thư giải trình ĐÃ DUYỆT trên cổng tầng 2 (agent-service giả, chỉ đọc)
-LETTER = {"id": "L1", "case_id": "case-12", "loai": "thu_phan_con_lai", "tieu_de": "CollectFlow — thông tin hoá đơn INV-0012",
+LETTER = {"id": "L1", "case_id": "case-12", "loai": "thu_phan_con_lai", "tieu_de": "GlauxFlow — thông tin hoá đơn INV-0012",
           "noi_dung": "Kính gửi Quý khách, Số còn lại cần thanh toán là 2.500.000đ. Quý khách chỉ thanh toán theo yêu cầu có "
                       "mã xác minh (mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách).",
           "duyet_luc": "2026-12-03T09:00:00", "cho_ma_xac_minh": "mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách"}

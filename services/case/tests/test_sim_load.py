@@ -20,7 +20,7 @@ from tests.core import CORE, RoutedClient, login
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "data_sim"
-USERS = ("admin@demo.local", "staff@demo.local", "staff2@demo.local")
+USERS = ("admin@demo.local", "manager@demo.local", "staff@demo.local", "staff2@demo.local")
 
 
 def _sim_load():

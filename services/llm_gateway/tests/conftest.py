@@ -22,9 +22,11 @@ def _fresh():
     gateway._limiter.reset()
     gateway._embed_limiter.reset()
     gateway.set_call_budget(None)
+    gateway._keys.reset()
     yield
     gateway._limiter.reset()
     gateway._embed_limiter.reset()
+    gateway._keys.reset()
 
 
 @pytest.fixture()
