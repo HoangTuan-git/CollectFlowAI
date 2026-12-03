@@ -5,7 +5,7 @@
 // - Ba màu: VALID xanh · ALREADY_PAID / EXPIRED vàng · NOT_FOUND đỏ. VALID + ISSUED ⇒ "Thanh toán qua MoMo" (MoMo MOCK).
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom"
-import { mockPayPublic, verifyPaymentCode } from "@/api/client"
+import { ApiError, mockPayPublic, momoApi, verifyPaymentCode } from "@/api/client"
 import type { PublicMockPayResult, PublicVerifyResult } from "@/api/types"
 import { errText, inputCls } from "@/components/ui"
 import PortalDetail from "./PortalDetail"
@@ -22,24 +22,45 @@ const STATUS_TEXT: Record<string, string> = {
 }
 const ALPHA = /[^23456789ABCDEFGHJKMNPQRSTUVWXYZ]/g   // bảng chữ của mã (bỏ 0/O/1/I/L)
 
-/** Chuẩn hoá ô nhập về dạng CF-XXXXX-XXXXX (mã cũ 8 ký tự: XXXX-XXXX). Máy chủ chấp nhận cả không gạch / chữ thường. */
+/** Chuẩn hoá ô nhập về dạng CF-XXXXX-XXXXX (mã cũ 8 ký tự: XXXX-XXXX). Máy chủ chấp nhận cả không gạch / chữ thường.
+ *  Chạy lại sau MỖI phím gõ ⇒ phải bất biến: tidy(tidy(x)) === tidy(x). Tiền tố "CF" chỉ nhận khi có dấu phân cách ngay sau
+ *  (CF-…) hoặc tổng > 10 ký tự — vì mã cũ cũng có thể bắt đầu bằng chữ CF (mã demo CFDM-K9QX). */
 export function tidy(raw: string): string {
-  let s = raw.toUpperCase().replace(/[\s\-_.]/g, "")
-  if (s.startsWith("CF") && s.length > 10) s = s.slice(2)
-  s = s.replace(ALPHA, "").slice(0, 10)
-  if (s.length <= 8 && raw.replace(/[^0-9A-Za-z]/g, "").length <= 8 && !/^cf/i.test(raw.trim())) {
-    return s.length > 4 ? `${s.slice(0, 4)}-${s.slice(4)}` : s
+  const up = raw.toUpperCase().trimStart()
+  let s = up.replace(/[\s\-_.]/g, "")
+  const prefixed = /^CF[\s\-_.]/.test(up) || (s.startsWith("CF") && s.length > 10)
+  if (prefixed) s = s.slice(2)
+  s = s.replace(ALPHA, "")
+  if (!prefixed) {
+    if (s.length <= 8) return s.length > 4 ? `${s.slice(0, 4)}-${s.slice(4)}` : s   // mã cũ (hoặc đang gõ dở)
+    if (s.startsWith("CF")) return s                                                // CF… gõ liền, chưa đủ ⇒ để nguyên
   }
+  s = s.slice(0, 10)
   return `CF-${s.slice(0, 5)}${s.length > 5 ? `-${s.slice(5)}` : ""}`
 }
 // Địa chỉ hiện trên nhãn tin cậy: máy chạy thử (localhost/127.0.0.1/::1) ⇒ tên miền GIẢ LẬP cho dễ hiểu;
 // mọi nơi khác ⇒ đúng host thật (không bao giờ hiện tên cố định trên bản thật).
-const DEMO_DOMAIN = (import.meta.env.VITE_DEMO_DOMAIN as string | undefined) || "xacminh.glauxflow.vn"
+const DEMO_DOMAIN = (import.meta.env.VITE_DEMO_DOMAIN as string | undefined) || "glauxflow.click"   // = tên miền thật của bản triển khai
 function pageHost(): string {
   const h = window.location.hostname
   return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".localhost") ? DEMO_DOMAIN : window.location.host
 }
-const codeLen = (c: string) => c.replace(/^CF-?/, "").replace(/-/g, "").length
+const codeLen = (c: string) => c.replace(/^CF-/, "").replace(/-/g, "").length   // chỉ bỏ tiền tố "CF-" (mã cũ CFDM-… giữ nguyên)
+
+// MoMo SANDBOX: trước khi sang trang MoMo, nhớ {mã, orderId} trong sessionStorage của TAB này (mã không đi qua MoMo).
+// MoMo trả khách về /verify?partnerCode=…&orderId=…&resultCode=… ⇒ chỉ xử lý khi orderId khớp cái đã nhớ; kết quả lấy từ
+// máy chủ (máy chủ tự hỏi MoMo), KHÔNG tin resultCode trên URL.
+const MOMO_KEY = "glauxflow.momoPending"
+function momoReturn(search: string): { code: string; order_id: string } | null {
+  const orderId = new URLSearchParams(search).get("orderId")
+  if (!orderId) return null
+  try {
+    const p = JSON.parse(sessionStorage.getItem(MOMO_KEY) ?? "null") as { code?: string; order_id?: string } | null
+    return p?.code && p.order_id === orderId ? { code: p.code, order_id: orderId } : null
+  } catch {
+    return null
+  }
+}
 
 function codeFromLocation(hash: string, search: string): string {
   const h = decodeURIComponent(hash.replace(/^#/, "")).replace(/^code=/, "")
@@ -72,12 +93,29 @@ function MockPay({ r, code, onDone }: { r: PublicVerifyResult; code: string; onD
       setBusy(false)
     }
   }
+  /** MoMo SANDBOX: máy chủ tạo đơn (số tiền của yêu cầu) ⇒ sang trang test của MoMo. Máy chủ chưa bật (404) ⇒ khung MOCK. */
+  async function startMomo() {
+    setBusy(true)
+    setErr(null)
+    try {
+      const o = await momoApi.create(code)
+      sessionStorage.setItem(MOMO_KEY, JSON.stringify({ code, order_id: o.order_id }))
+      window.location.assign(o.pay_url)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setConfirm(true)
+      else setErr(errText(e))
+      setBusy(false)
+    }
+  }
   if (!confirm) {
     return (
-      <button type="button" onClick={() => setConfirm(true)}
-        className="mt-3 w-full rounded-full bg-[#a50064] px-3 py-2.5 text-sm font-semibold text-white shadow-[0_10px_30px_-12px_rgba(165,0,100,.7)] transition hover:opacity-90">
-        Thanh toán qua MoMo
-      </button>
+      <>
+        {err && <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800">{err}</div>}
+        <button type="button" onClick={startMomo} disabled={busy}
+          className="mt-3 w-full rounded-full bg-[#a50064] px-3 py-2.5 text-sm font-semibold text-white shadow-[0_10px_30px_-12px_rgba(165,0,100,.7)] transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60">
+          {busy ? "Đang chuyển sang MoMo…" : "Thanh toán qua MoMo"}
+        </button>
+      </>
     )
   }
   return (
@@ -167,6 +205,17 @@ export default function VerifyPayment() {
     setInput(tidy(code))
     check(code)
   }, [code, check])
+
+  // quay về từ MoMo: bỏ tham số MoMo khỏi địa chỉ (đưa mã về sau dấu #), rồi nhờ máy chủ xác nhận với MoMo
+  const [momoBack] = useState(() => momoReturn(loc.search))
+  useEffect(() => {
+    if (!momoBack) return
+    nav({ pathname: "/verify", hash: tidy(momoBack.code) }, { replace: true })
+    momoApi.confirm(momoBack.code, momoBack.order_id)
+      .then((m) => { setPaid(m); check(momoBack.code, true) })
+      .catch((e) => setErr(errText(e)))
+      .finally(() => sessionStorage.removeItem(MOMO_KEY))
+  }, [momoBack, nav, check])
 
   function onPaid(m: PublicMockPayResult) {
     setPaid(m)
