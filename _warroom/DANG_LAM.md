@@ -80,6 +80,8 @@ Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3
 **K12 — XONG, ĐÃ NHẢ 03/12 (P4 code + pytest: agent 164, payment 50, identity 7; npm run build qua; CHƯA lên cụm, chưa commit; 0 Docker/Gemini, không ghi DB; kết quả ở H04 mục Báo cáo) (P4 thư giải trình có luồng duyệt — theo H04 §4, chủ dự án duyệt; KHÔNG Docker/Gemini/commit):** Payments/index.tsx (nút "Chép thư kèm mã"), Caddyfile.dev (route thư) cũng đã sửa. services/agent/** (trừ eval/, harness/), services/agent/alembic/versions (ag_0003 mới), services/payment/payment_service/{portal,remote,config}.py + tests, services/identity/identity_service/clients.py, infrastructure/docker-compose.yml (chỉ thêm env cần cho P4), frontend/src (AgentWorkspace, Cases, public/PortalDetail, cuối api/*), docs/07 (§9.3), tests_cluster (file mới).
 **Phiên A — XONG, ĐÃ NHẢ 03/12 (M38: đã triển khai lên VPS 207.148.124.245, chờ DNS) (chuẩn bị triển khai thật):** infrastructure/docker-compose.prod.yml, infrastructure/.env.prod.example, docs/DEPLOY.md; cụm prod thử `collectflow-prod` (build + chạy cục bộ, 0 Gemini).
 
+**K13 — HUỶ 03/12 theo chủ dự án (không làm đăng nhập demo tự do) (chưa ghi file nào vào working tree; làm lại từ đầu khi chủ dự án bảo tiếp) (đăng nhập demo một chạm + khoá tài khoản demo, chủ dự án duyệt; KHÔNG Docker/commit):** services/identity/**, frontend/src/pages/Login.tsx (+ cuối api/*), infrastructure/docker-compose.yml + docker-compose.prod.yml (CHỈ thêm env DEMO_LOGIN), infrastructure/.env.prod.example, docs/DEPLOY.md §4, tests_cluster (file mới).
+
 ## ‹Phiên / thành viên khác›
 
 **Giữ file:** —
