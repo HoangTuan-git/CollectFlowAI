@@ -247,6 +247,13 @@ services:
       # đặc tả bản nộp P1/P2: khoá HMAC băm mã xác minh + OTP (DB chỉ lưu hash). Trống ⇒ khoá dev mặc định + cảnh báo.
       VERIFY_SECRET: ${VERIFY_SECRET:-}
       DEMO_SHOW_OTP: ${DEMO_SHOW_OTP:-true}
+      # MoMo SANDBOX (môi trường test công khai của MoMo): MOMO_MODE=sandbox + 3 khoá ⇒ nút thanh toán sang trang test MoMo.
+      # Trống ⇒ MoMo MOCK như cũ. Khoá CHỈ trong .env (không commit).
+      MOMO_MODE: ${MOMO_MODE:-off}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng
