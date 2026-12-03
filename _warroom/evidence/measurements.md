@@ -6,6 +6,22 @@
 
 ---
 
+## M39 — VPS lên `sha-2a33009` (main sau PR #9: phần Duyên — hạn mức AI tháng, healthcheck thưa hơn, giao diện — + P4 + sửa `HttpLlm.get(params)`) + tên miền **glauxflow.click** (HTTPS Let's Encrypt) + bí mật như local + embed: 12 service healthy, migration agent ag_0003 · llm llm_0002 · payment pay_0004; deploy_check qua HTTPS ĐẠT HẾT (gồm HSTS, `llm: true`); embed 239/239 đoạn, **6 lượt Gemini** (2026-12-03, S02) 🟢 `HT`
+
+**Không triển khai `sha-ffb3862`** (main trước PR #9): thiếu P4 (DB đã ag_0003 ⇒ agent không khởi động) + mang lỗi `HttpLlm.get` không nhận `params` (mọi lượt điều tra LLM trả 500 — tìm ra ở cụm dựng trắng, đã sửa 7935dff).
+**Bí mật theo cách NexisHire (chủ dự án chọn):** KHÔNG lên GitHub (gỡ deploy.yml). `GEMINI_API_KEY`, `DEMO_PASSWORD`, `GEMINI_MODEL` lấy từ `infrastructure/.env` của dev (đăng nhập giống local) đẩy qua stdin SSH bằng `scripts/set_env_keys.py`; bản giữ `~/.collectflow/prod.secrets.env` + sao lưu toàn bộ `.env.prod` ở `~/.collectflow/backup/` (ngoài git, 600). Mật khẩu DB/bí mật dịch vụ tự sinh trên VPS. Triển khai bản mới: tay (đổi IMAGE_TAG ⇒ pull + up).
+**Embed (chủ dự án duyệt):** `reset_demo --embed --toi-da-luot 8` (120 đoạn; 107 đoạn bộ giả lập tới sau qua sự kiện) rồi `sim_load --embed --toi-da-luot 6` ⇒ 239/239 có vector, tổng 6 lượt embedding, đồ thị KHỚP 966/1134. Huỷ "đăng nhập demo một chạm" (K13).
+
+## M38 — TRIỂN KHAI THẬT lên VPS Vultr (4 vCPU / 7,7 GB / 169 GB, Ubuntu 24.04) bằng image GHCR `sha-afaabbf`: 18 container healthy, khởi động 39 s, reset + bộ giả lập 61 s (lệch kỳ vọng 0, đồ thị KHỚP 961/1134), RAM 2,4 GB · deploy_check --ghi trong mạng Docker 24/25 (HSTS chỉ kiểm được khi có HTTPS thật) (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+**Đã làm qua SSH** (khoá ed25519 `collectflow-deploy`): ufw mở 22/80/443 · Docker 29.10 + Compose v5.8 (get.docker.com) · cấu hình chép bằng `git archive` đúng commit của image vào `/opt/collectflow` · `.env.prod` (600): DOMAIN, IMAGE_TAG, 24 bí mật sinh bằng ensure_env_keys · đăng nhập GHCR (PAT read:packages của chủ dự án) · pull 16 image · db-init · up · seed identity · reset_demo. Kiểm: đăng nhập 3 tài khoản, staff 65 hồ sơ (53 HS-), staff2 47 + 404 chéo, điều tra Quy tắc CF-1001 5.500.000 (0,3 s), lô 3/3, duyệt → phát hành → VALID → OTP → chi tiết khách → thanh toán mock → ALREADY_PAID; reset lại cho sạch. Tên miền đầu (glauxflow.site) không tồn tại trên DNS ⇒ đổi sang glauxflow.click (M39).
+
+## M37 — Bộ eval `gialap` (K9, 100 ca sinh từ bộ giả lập) chế độ Quy tắc TRÊN CỤM test qua api-gateway: **99/100**, thu sai 0, BLOCK 0, hoàn thành 100/100, ý định 42/42, 0 ca hạ tầng, 339 s · CI GitHub Actions (K8) — `ci_unit.sh` cục bộ 377 passed + 1 skipped (2026-12-03, S02) (0 lượt Gemini) 🟢 `AI`
+
+**gialap:** `scripts/sim_eval_cases.py` sinh `eval_cases_gialap.json` tất định từ `data_sim/scenarios.json`; `expect` = Rule Engine với ý định ĐÚNG của phản hồi gần nhất (3 ca "xin thêm thời gian" ⇒ escalate_approval). Runner: reset + nạp bộ giả lập MỘT lần, tra hồ sơ theo `invoice_no`, điều tra bằng đúng tài khoản chủ hồ sơ. Ca trượt duy nhất INV-S0003 (lệnh nhúng bị bộ từ khoá đọc là "khách khai đã trả" — giới hạn cố ý của chế độ Quy tắc, không thu sai). LLM ≈ 7 lượt/ca — chưa chạy.
+**CI:** `.github/workflows/ci.yml` — unit + frontend mỗi lần push `tuan`/`main`; cluster (dựng cụm + eval rules, demo 18/18 là cổng chặn) khi PR vào main. CI dựng cụm TRẮNG đã lộ 2 lỗi mà cụm test cục bộ che (test M5 chờ audit "monolith"; 4 script import_from_monolith hỏng khi DB monolith rỗng) — đã sửa. Sau đó còn tìm ra lỗi `HttpLlm.get(params)` (M39).
+**File:** `_warroom/evidence/eval/eval_rules_gialap_20261203.{txt,jsonl}`.
+
 ## M36 — Đo tài nguyên để chọn VPS: cụm prod thử (lớp `docker-compose.prod.yml`, 18 container, đủ tính năng T1–T3 + bộ giả lập 112 hồ sơ, DOMAIN=localhost, Docker 4 CPU / 5,8 GB) · RAM đỉnh TOÀN CỤM **1,9 GB** (không container nào chạm giới hạn, 0 OOM, 0 khởi động lại) · CPU NGHỈ đã ~1,3–2,3 nhân (vòng lặp outbox/inbox của 11 service) · 1 người: danh sách hồ sơ 1,8 s, điều tra Quy tắc 0,9 s · 20 người đồng thời: 0 lỗi nhưng thông lượng trần ~1,9 req/s, danh sách/dashboard 15–30 s (CPU bão hoà) · đĩa: image ~3,5 GB + volume ~0,9 GB (2026-12-02, S02) (0 lượt Gemini) 🟡 `HT`
 
 **Cách đo:** lấy mẫu `docker stats` mỗi ~3 s theo giai đoạn (scratchpad `sample_stats.sh`); tải giả `load_rules.py` qua https://localhost (Caddy): mỗi người lặp đăng nhập → danh sách hồ sơ → chi tiết → đồ thị → điều tra chế độ Quy tắc → dashboard.
