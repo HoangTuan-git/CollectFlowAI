@@ -109,6 +109,34 @@ class ReceiptCheck(Base):
     checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class OutgoingLetter(Base):
+    """Thư gửi khách qua email (chủ dự án 03/12). Nhân viên ĐỌC + DUYỆT rồi mới gửi — agent không bao giờ gửi (không có tool).
+    Người nhận = liên hệ ĐÃ LƯU của khách (customer-service `contact_ref`), không phải địa chỉ nhân viên gõ. Gửi ở luồng nền
+    (`letters.LetterSender`) — KHÔNG gửi trong giao dịch ghi. `idempotency_key` (do trình duyệt sinh mỗi lần mở bản nháp)
+    duy nhất ⇒ bấm hai lần / mạng gửi lại vẫn chỉ MỘT thư. Không có cột tiền: thư không đổi số dư (B1/B2)."""
+    __tablename__ = "outgoing_letters"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("debt_cases.id"), index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True)
+    agent_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)   # bản nháp lấy từ lượt điều tra nào
+    to_addr: Mapped[str] = mapped_column(String(255))                              # khách (liên hệ đã lưu)
+    cc_addr: Mapped[str | None] = mapped_column(String(255), nullable=True)        # nhân viên duyệt (CC + Reply-To)
+    from_name: Mapped[str | None] = mapped_column(String(255), nullable=True)      # "Tên nhân viên - GlauxFlow"
+    delivered_to: Mapped[str | None] = mapped_column(String(255), nullable=True)   # nơi thư THẬT SỰ tới (chế độ thử ⇒ người duyệt)
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    body_sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(10), default="QUEUED")                 # QUEUED | SENDING | SENT | FAILED
+    approved_by: Mapped[str] = mapped_column(String(36))
+    approved_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 Outbox = make_outbox_model(Base)
 Inbox = make_inbox_model(Base)
 Pending = make_pending_model(Base)

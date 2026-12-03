@@ -1,4 +1,4 @@
-# CI CollectFlow AI — 0 lượt Gemini, KHÔNG cần secrets.
+# CI GlauxFlow — 0 lượt Gemini, KHÔNG cần secrets.
 #   unit     : test đơn vị thư viện chung + từng service (scripts/ci_unit.sh)          — mọi lần kích hoạt
 #   frontend : npm ci + npm run build (tsc + vite)                                     — mọi lần kích hoạt
 #   cluster  : dựng cụm Docker test `collectflow-ct` (tests_cluster/run.sh) + eval chế độ Quy tắc qua api-gateway

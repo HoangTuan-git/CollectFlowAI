@@ -3,13 +3,13 @@ import { QRCodeSVG } from "qrcode.react"
 import { api } from "@/api/client"
 import type { CallbackOut, CaseSummary, PaymentRequestWithVerify, Proposal } from "@/api/types"
 import { Alert, Badge, Button, Card, Empty, Table, Td, statusTone, useAction, useLoad, SkeletonTable } from "@/components/ui"
-import { REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
+import { CASE_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
 
 function Issue({ p, code, onDone }: { p: Proposal; code?: string; onDone: (m: string, issued: PaymentRequestWithVerify) => void }) {
   const act = useAction()
   async function go() {
     const r = await act.run(() => api.post<PaymentRequestWithVerify>("/payment-requests", { proposal_id: p.id }))
-    if (r) onDone(`Đã phát hành payment request ${r.provider_ref}. Lưu ý: CHƯA thu được tiền cho tới khi callback SUCCESS.`, r)
+    if (r) onDone(`Đã phát hành yêu cầu thanh toán ${r.provider_ref}. Khoản tiền chỉ được ghi nhận khi MoMo xác nhận thanh toán thành công.`, r)
   }
   return (
     <tr>
@@ -17,7 +17,7 @@ function Issue({ p, code, onDone }: { p: Proposal; code?: string; onDone: (m: st
       <Td>{vnd(p.amount)}</Td>
       <Td className="max-w-md text-slate-600">{p.reason}</Td>
       <Td>
-        <Button disabled={act.busy} onClick={go}>Tạo payment request</Button>
+        <Button disabled={act.busy} onClick={go}>Phát hành yêu cầu thanh toán</Button>
         {act.error && <div className="mt-1 max-w-xs"><Alert>{act.error}</Alert></div>}
       </Td>
     </tr>
@@ -69,24 +69,28 @@ function RequestRow({ r, code, onDone }: { r: PaymentRequestWithVerify; code?: s
   async function cb(result: "SUCCESS" | "FAILED" | "PENDING") {
     const o = await act.run(() => api.post<CallbackOut>("/payments/mock/callback", { provider_ref: r.provider_ref, result }))
     if (o) {
-      const base = `Callback ${result} cho ${r.provider_ref}: payment request ${o.request_status}, số dư còn ${vnd(o.balance)}${o.case_status ? `, hồ sơ ${o.case_status}` : ""}.`
-      onDone(o.idempotent ? `${base} (callback lặp: không cộng tiền lần hai)` : base, result === "SUCCESS" ? "green" : "amber")
+      const kq = { SUCCESS: "thanh toán thành công", FAILED: "thanh toán thất bại", PENDING: "giao dịch đang xử lý" }[result]
+      const hs = o.case_status ? `, hồ sơ: ${CASE_STATUS_LABEL[o.case_status as keyof typeof CASE_STATUS_LABEL] ?? o.case_status}` : ""
+      const base = `MoMo báo ${kq} cho ${r.provider_ref}: ${(REQUEST_STATUS_LABEL[o.request_status] ?? o.request_status).toLowerCase()}, số dư còn ${vnd(o.balance)}${hs}.`
+      onDone(o.idempotent ? `${base} (thông báo trùng lặp — không ghi nhận tiền lần hai)` : base, result === "SUCCESS" ? "green" : "amber")
     }
   }
   return (
     <tr>
       <Td className="font-mono font-semibold">{code ?? "-"}</Td>
       <Td className="font-mono text-xs">{r.provider_ref}</Td>
-      <Td>{r.verify_hint ? <span className="font-mono text-sm" title="2 ký tự cuối của mã — để đối chiếu khi khách gọi; mã đầy đủ chỉ hiện lúc phát hành">…{r.verify_hint}</span> : "-"}</Td>
+      <Td>{r.verify_hint ? <span className="cursor-help font-mono text-sm" title="2 ký tự cuối của mã — để đối chiếu khi khách gọi; mã đầy đủ chỉ hiện lúc phát hành">…{r.verify_hint}</span> : "-"}</Td>
       <Td>{vnd(r.amount)}</Td>
       <Td><Badge tone={statusTone(r.status)}>{REQUEST_STATUS_LABEL[r.status] ?? r.status}</Badge></Td>
       <Td className="text-xs text-slate-500">{fmtDate(r.created_at)}</Td>
       <Td>
-        <div className="flex flex-wrap gap-1">
-          <Button variant="secondary" disabled={act.busy || !open} onClick={() => cb("SUCCESS")}>Giả lập SUCCESS</Button>
-          <Button variant="secondary" disabled={act.busy || !open} onClick={() => cb("FAILED")}>Giả lập FAILED</Button>
-          <Button variant="secondary" disabled={act.busy || !open} onClick={() => cb("PENDING")}>Giả lập PENDING</Button>
-        </div>
+        {open ? (
+          <div className="flex flex-wrap gap-1">
+            <Button variant="secondary" disabled={act.busy} onClick={() => cb("SUCCESS")} title="Nhận kết quả từ MoMo sandbox: khách thanh toán thành công">Thành công</Button>
+            <Button variant="secondary" disabled={act.busy} onClick={() => cb("FAILED")} title="Nhận kết quả từ MoMo sandbox: thanh toán thất bại">Thất bại</Button>
+            <Button variant="secondary" disabled={act.busy} onClick={() => cb("PENDING")} title="Nhận kết quả từ MoMo sandbox: giao dịch đang xử lý">Đang xử lý</Button>
+          </div>
+        ) : <span className="text-xs text-slate-500">Đã có kết quả</span>}
         {act.error && <div className="mt-1 max-w-xs"><Alert>{act.error}</Alert></div>}
       </Td>
     </tr>
@@ -109,30 +113,32 @@ export default function Payments() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Thanh toán thử (mô phỏng)</h1>
-      <Alert dismissKey="payments-mock" tone="amber">
-        Đây là môi trường giả lập. <b>Tạo payment request không có nghĩa là đã thu tiền.</b> Chỉ khi có callback SUCCESS (đã xác minh) thì khoản mới được ghi nhận và số dư mới giảm. PENDING và FAILED không bao giờ được tính là đã thu.
+      <div className="flex items-center gap-2">
+      <h1 className="text-xl font-bold">Thanh toán</h1>
+      <Alert dismissKey="payments-rule" tone="amber">
+        <b>Phát hành yêu cầu thanh toán chưa có nghĩa là đã thu tiền.</b> Khoản tiền chỉ được ghi nhận và số dư chỉ giảm khi MoMo xác nhận thanh toán thành công. Giao dịch đang xử lý hoặc thất bại không bao giờ được tính là đã thu.
       </Alert>
-      <Alert tone="blue">
-        Gửi kèm <b>mã xác minh</b> (hoặc QR / đường dẫn) trong mọi thư đòi tiền: khách tự mở trang công khai <span className="font-mono">/verify</span> để kiểm tra yêu cầu là thật hay giả mạo, không cần đăng nhập. Mã chỉ hiện <b>một lần</b> lúc phát hành; danh sách chỉ giữ 2 ký tự cuối để đối chiếu khi khách gọi.
+      <Alert dismissKey="payments-verify" tone="blue">
+        Gửi kèm <b>mã xác minh</b> (hoặc QR / đường dẫn) trong mọi thư đòi tiền để khách tự kiểm tra yêu cầu là thật hay giả mạo, không cần đăng nhập. Mã chỉ hiện <b>một lần</b> lúc phát hành; danh sách bên dưới chỉ giữ 2 ký tự cuối để đối chiếu khi khách gọi.
       </Alert>
+      </div>
       {flash && <Alert tone={flash.tone}>{flash.msg}</Alert>}
       {issued && <OneTimeCode r={issued} caseCode={(() => { const cid = caseOfProposal(issued.proposal_id); return cid ? code(cid) : undefined })()} onClose={() => setIssued(null)} />}
       {(approved.loading || reqs.loading) && !approved.data && <SkeletonTable rows={4} cols={5} />}
       {approved.error && <Alert>{approved.error}</Alert>}
       {reqs.error && <Alert>{reqs.error}</Alert>}
 
-      <Card title="Đề xuất thu nợ đã duyệt, chờ phát hành payment request">
-        {ready.length === 0 ? <Empty>Không có đề xuất đã duyệt nào cần phát hành.</Empty> : (
-          <Table head={["Hồ sơ", "Số tiền", "Lý do", ""]}>
+      <Card title="Chờ phát hành yêu cầu thanh toán">
+        {ready.length === 0 ? <Empty>Không có đề xuất thu nợ đã duyệt nào cần phát hành.</Empty> : (
+          <Table pageSize={10} head={["Hồ sơ", "Số tiền", "Lý do", ""]}>
             {ready.map((p) => <Issue key={p.id} p={p} code={code(p.case_id)} onDone={(m, r) => { setFlash({ msg: m, tone: "amber" }); setIssued(r); reload() }} />)}
           </Table>
         )}
       </Card>
 
-      <Card title="Payment request">
-        {reqs.data && reqs.data.length === 0 ? <Empty>Chưa có payment request.</Empty> : (
-          <Table head={["Hồ sơ", "Mã tham chiếu", "Mã xác minh (gợi ý)", "Số tiền", "Trạng thái", "Tạo lúc", "Giả lập callback"]}>
+      <Card title="Yêu cầu thanh toán">
+        {reqs.data && reqs.data.length === 0 ? <Empty>Chưa có yêu cầu thanh toán nào.</Empty> : (
+          <Table pageSize={10} head={["Hồ sơ", "Mã tham chiếu", "Mã xác minh", "Số tiền", "Trạng thái", "Phát hành lúc", "Kết quả từ MoMo"]}>
             {reqs.data?.map((r) => {
               const cid = caseOfProposal(r.proposal_id)
               return <RequestRow key={r.id} r={r} code={cid ? code(cid) : undefined} onDone={(m, tone) => { setFlash({ msg: m, tone }); reload() }} />

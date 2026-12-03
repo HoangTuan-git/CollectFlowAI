@@ -193,6 +193,30 @@ class PaymentRequestOut(ORM):
     created_at: datetime
 
 
+class LetterIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=10_000)
+    idempotency_key: str = Field(min_length=8, max_length=64)
+    agent_run_id: str | None = Field(default=None, max_length=36)
+
+
+class LetterOut(BaseModel):
+    id: str
+    case_id: str
+    to: str
+    cc: str | None = None
+    delivered_to: str | None = None
+    subject: str
+    body: str
+    status: str
+    approved_by: str
+    approved_at: datetime
+    attempts: int
+    last_error: str | None = None
+    sent_at: datetime | None = None
+    agent_run_id: str | None = None
+
+
 class TimelineItem(BaseModel):
     at: datetime
     kind: str

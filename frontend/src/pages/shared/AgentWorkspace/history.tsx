@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { createPortal } from "react-dom"
-import { fmtDate } from "@/components/format"
+import { MODE_LABEL, MODE_TIP, fmtDate } from "@/components/format"
 
 // Lịch sử điều tra (góc phải trang Agent). agent-service CHƯA có API liệt kê lượt chạy (chỉ GET /agent-runs/{id}),
 // nên danh sách được nhớ trong trình duyệt theo từng người dùng — chỉ là lối tắt mở lại lượt cũ; nội dung lượt chạy
@@ -52,7 +52,7 @@ export function HistoryDrawer({ items, activeId, onOpen, onNew, onClear, onClose
         <div className="px-3 pt-3">
           <button type="button" onClick={onNew} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-accent/60 py-2 text-xs font-semibold text-accent transition hover:bg-accent-soft">+ Lượt điều tra mới</button>
         </div>
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="sb-pill flex-1 overflow-y-auto p-3">
           {!items.length ? <p className="py-8 text-center text-sm text-muted">Chưa có lượt điều tra nào trên trình duyệt này.</p> : (
             <ul className="space-y-1.5">
               {items.map((h) => (
@@ -62,7 +62,7 @@ export function HistoryDrawer({ items, activeId, onOpen, onNew, onClear, onClose
                     <span className="flex items-center gap-2 text-xs">
                       <b className="text-accent">{h.case_code}</b>
                       <span className="truncate text-muted">{h.customer}</span>
-                      <span className={`ml-auto shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${h.mode === "llm" ? "bg-violet-50 text-violet-700" : "bg-fg/[0.06] text-muted"}`}>{h.mode === "llm" ? "LLM" : "Quy tắc"}</span>
+                      <span className={`ml-auto shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${h.mode === "llm" ? "bg-violet-50 text-violet-700" : "bg-fg/[0.06] text-muted"}`} title={MODE_TIP[h.mode === "llm" ? "llm" : "rules"]}>{MODE_LABEL[h.mode === "llm" ? "llm" : "rules"]}</span>
                     </span>
                     <span className="mt-1 line-clamp-2 block text-sm text-fg">{h.question || "Điều tra toàn bộ hồ sơ"}</span>
                     <span className="mt-1 block text-[11px] text-muted">{fmtDate(h.at)}{h.status === "failed" ? " · lỗi" : ""}</span>

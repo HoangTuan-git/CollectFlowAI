@@ -1,7 +1,7 @@
 // Graph RAG trên giao diện (docs/07 §8.6–8.7, PDF §9.3): trích dẫn có đường đi trên đồ thị, sơ đồ đồ thị hồ sơ.
 // Chỉ HIỂN THỊ dữ liệu tool đã trả — không tự suy diễn. Văn bản khách/tài liệu luôn gắn nhãn "không đáng tin".
 import type { GraphOut, RetrievalHit, RetrievalOut, ToolTrace } from "@/api/types"
-import { DOC_KIND_LABEL, NODE_LABEL, REL_LABEL, RETRIEVAL_MODE_LABEL } from "./format"
+import { DOC_KIND_LABEL, NODE_LABEL, REL_LABEL } from "./format"
 import { Badge } from "./ui"
 
 const RETRIEVAL_TOOLS = ["retrieve_policy", "search_case_documents"] as const
@@ -31,17 +31,15 @@ function Hit({ h }: { h: RetrievalHit }) {
         {h.title && <span className="text-slate-600">{h.title}</span>}
         {h.source_type === "response" && <Badge tone="amber">Phản hồi khách</Badge>}
         {h.nhan && <Badge tone="amber">Không đáng tin: chỉ là căn cứ để xác minh</Badge>}
-        {h.cosine != null && <span className="ml-auto text-xs text-slate-400">tương đồng {h.cosine.toFixed(2)}{h.hops != null ? ` · cách hồ sơ ${h.hops} bước` : ""}</span>}
       </div>
       <p className="text-sm text-slate-700">{h.text}</p>
-      <PathChain path={h.path} />
     </li>
   )
 }
 
 export function CitationsPanel({ traces }: { traces: ToolTrace[] }) {
   const calls = traces.filter((t) => (RETRIEVAL_TOOLS as readonly string[]).includes(t.tool) && t.ok && t.output)
-  if (!calls.length) return <p className="text-sm text-slate-500">Lượt chạy này không truy xuất chính sách hay văn bản.</p>
+  if (!calls.length) return <p className="text-sm text-slate-500">Lượt chạy này không cần tra cứu chính sách hay văn bản.</p>
   return (
     <div className="space-y-4">
       {calls.map((t) => {
@@ -52,10 +50,9 @@ export function CitationsPanel({ traces }: { traces: ToolTrace[] }) {
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{t.tool === "retrieve_policy" ? "Chính sách" : "Văn bản của hồ sơ"}</span>
               {q && <span className="text-slate-500">"{q}"</span>}
-              {out.che_do && <Badge tone={out.che_do === "graph_rag" ? "violet" : "gray"}>{RETRIEVAL_MODE_LABEL[out.che_do] ?? out.che_do}</Badge>}
             </div>
             {out.results?.length ? <ul className="space-y-2">{out.results.map((h, i) => <Hit key={i} h={h} />)}</ul>
-              : <p className="text-sm text-slate-500">Không có căn cứ phù hợp ({out.ly_do ?? "rỗng"}) — hệ thống không bịa nguồn.</p>}
+              : <p className="text-sm text-slate-500">Không tìm thấy căn cứ phù hợp — hệ thống không tự bịa nguồn.</p>}
           </div>
         )
       })}

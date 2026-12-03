@@ -8,12 +8,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from collectflow_common.errors import Invalid
-from case_service import case_opening, cases, dashboard, receipts, remote, rules_meta, system
+from case_service import case_opening, cases, dashboard, letters, receipts, remote, rules_meta, system
 from case_service.access import get_case_for, get_invoice_case_for
 from case_service.db import get_db
 from case_service.models import User
 from case_service.schemas import (CaseDetail, CaseOut, CaseStatus, CaseSummary, DashboardOut, EvidenceIn, EvidenceOut,
-                                  IntentsIn, ReceiptManualIn, ReceiptOut, ResponseIn, ResponseOut, StatusIn)
+                                  IntentsIn, LetterIn, LetterOut, ReceiptManualIn, ReceiptOut, ResponseIn, ResponseOut, StatusIn)
 from case_service.security import get_current_user, require_role
 
 router = APIRouter()
@@ -58,6 +58,18 @@ def set_intents(case_id: str, response_id: str, body: IntentsIn, user: User = De
 @router.post("/cases/{case_id}/evidence", response_model=EvidenceOut, status_code=201, tags=["cases"])
 def add_evidence(case_id: str, body: EvidenceIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return cases.add_evidence(db, user, case_id, body.ref_type, body.ref_id, body.source, body.note)
+
+
+# ---------- thư gửi khách (chủ dự án 03/12): NGƯỜI duyệt rồi hệ thống gửi qua email; agent không có tool này.
+# Route đồng bộ (threadpool) vì hỏi customer-service lấy email liên hệ đã lưu. Gửi SMTP ở luồng nền (letters.LetterSender).
+@router.post("/cases/{case_id}/letters", response_model=LetterOut, status_code=201, tags=["cases"])
+def send_letter(case_id: str, body: LetterIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return letters.approve_and_send(db, user, case_id, body.subject, body.body, body.idempotency_key, body.agent_run_id)
+
+
+@router.get("/cases/{case_id}/letters", response_model=list[LetterOut], tags=["cases"])
+def list_letters(case_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return letters.list_letters(db, user, case_id)
 
 
 # ---------- K3: biên lai khách gửi — chứng cứ, KHÔNG đổi số dư/giao dịch/trạng thái thanh toán (B1/B2). Phạm vi hồ sơ (B8):

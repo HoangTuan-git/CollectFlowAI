@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "@/auth/AuthContext"
 import { ROLE_LABEL, displayName } from "@/components/format"
@@ -30,7 +30,7 @@ const ITEMS: Item[] = [
   { to: "/agent", label: "AI Agent Workspace", icon: ICON.agent },
   { to: "/agent/batches", label: "Điều tra hàng loạt", icon: ICON.agent },
   { to: "/approvals", label: "Phê duyệt", icon: ICON.approve },
-  { to: "/payments", label: "Thanh toán thử", icon: ICON.pay },
+  { to: "/payments", label: "Thanh toán", icon: ICON.pay },
   { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true },
   { to: "/admin/data-sources", label: "Nguồn dữ liệu", icon: ICON.data, admin: true },
   { to: "/admin/audit", label: "Nhật ký", icon: ICON.audit, admin: true },
@@ -42,11 +42,79 @@ export default function AppLayout() {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  // ngăn kéo điện thoại kéo theo ngón tay: drag = độ lệch (px, ≤ 0) so với vị trí mở; null = không kéo
+  const [drag, setDrag] = useState<number | null>(null)
+  const panel = useRef<HTMLElement>(null)
+  const openRef = useRef(open)
+  openRef.current = open
+  const dragStart = useRef<{ x: number; y: number; open: boolean; axis?: "x" | "y" } | null>(null)
+  // tay cầm mép trái (giống NexisHire): lần đầu đủ icon trang đang xem + "›" và nhúc nhích gợi ý; mở menu một lần ⇒ thu mảnh còn "›"
+  const [seen, setSeen] = useState(() => { try { return localStorage.getItem("gf-drawer-seen") === "1" } catch { return false } })
+  useEffect(() => {
+    if (!open || seen) return
+    setSeen(true)
+    try { localStorage.setItem("gf-drawer-seen", "1") } catch { /* chặn lưu */ }
+  }, [open, seen])
   const isAdmin = user?.role === "admin"
   // Ẩn menu theo vai trò chỉ để tiện dùng; backend vẫn chặn quyền.
   const items = ITEMS.filter((i) => !i.admin || isAdmin)
+  const current = items.filter((i) => i.to === "/" ? pathname === "/" : pathname === i.to || pathname.startsWith(i.to + "/"))
+    .sort((a, b) => b.to.length - a.to.length)[0]
   useEffect(() => { setOpen(false) }, [pathname])
   useEffect(() => { document.title = "GlauxFlow" }, [])
+  // ngăn kéo đang mở/kéo ⇒ đánh dấu <html> để ẩn thanh cuộn nổi của trang (#page-sb, z-index cao nhất) khỏi đè lên menu
+  useEffect(() => {
+    const on = open || drag !== null
+    if (on) document.documentElement.setAttribute("data-drawer-open", "")
+    else document.documentElement.removeAttribute("data-drawer-open")
+    return () => document.documentElement.removeAttribute("data-drawer-open")
+  }, [open, drag])
+  // mở ngăn kéo: khoá cuộn trang phía sau + Esc để đóng
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false) }
+    window.addEventListener("keydown", onKey)
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey) }
+  }, [open])
+  // vuốt: từ mép trái (≤ 24px) sang phải ⇒ kéo ngăn ra; khi đang mở, vuốt sang trái ⇒ kéo vào. Thả quá nửa ⇒ chốt.
+  useEffect(() => {
+    let cur: number | null = null
+    const width = () => panel.current?.offsetWidth ?? 288
+    const phone = () => window.matchMedia("(max-width: 767.98px)").matches
+    const onStart = (e: TouchEvent) => {
+      if (!phone() || e.touches.length !== 1) return
+      const t = e.touches[0]
+      if (!openRef.current && t.clientX > 24) return
+      dragStart.current = { x: t.clientX, y: t.clientY, open: openRef.current }
+    }
+    const onMove = (e: TouchEvent) => {
+      const st = dragStart.current
+      if (!st) return
+      const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y
+      if (!st.axis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        st.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y"
+        if (st.axis === "y") { dragStart.current = null; return }
+      }
+      const w = width()
+      cur = Math.max(-w, Math.min(0, st.open ? dx : -w + dx))
+      setDrag(cur)
+    }
+    const onEnd = () => {
+      if (dragStart.current && cur !== null) setOpen(cur > -width() / 2)
+      dragStart.current = null; cur = null; setDrag(null)
+    }
+    document.addEventListener("touchstart", onStart, { passive: true })
+    document.addEventListener("touchmove", onMove, { passive: true })
+    document.addEventListener("touchend", onEnd)
+    document.addEventListener("touchcancel", onEnd)
+    return () => {
+      document.removeEventListener("touchstart", onStart); document.removeEventListener("touchmove", onMove)
+      document.removeEventListener("touchend", onEnd); document.removeEventListener("touchcancel", onEnd)
+    }
+  }, [])
 
   // rail = thanh dọc thu gọn trên máy tính (chữ ẩn tới khi rê chuột); ngăn kéo mobile luôn hiện chữ
   const nav = (rail: boolean) => (
@@ -55,7 +123,7 @@ export default function AppLayout() {
         <div key={i.to}>
           {i.admin && !items[k - 1]?.admin && (rail
             ? <div className="rail-sec relative mx-2 mb-1.5 mt-4 h-4"><span className="rail-line absolute inset-x-0 top-1/2 border-t border-line" /><span className="rail-label relative bg-transparent px-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</span></div>
-            : <div className="px-3 pb-1.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</div>)}
+            : <div className="px-3 pb-2.5 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted">Quản trị</div>)}
           <NavLink
             to={i.to}
             end={i.to === "/" || i.to === "/agent"}
@@ -117,8 +185,8 @@ export default function AppLayout() {
     <div className="app-glass relative flex min-h-screen bg-canvas text-fg">
       <div className="app-aura" aria-hidden="true"><i /><i /><i /></div>
 
-      {/* máy tính: thanh dọc nổi, bo tròn, thu gọn chỉ icon; rê chuột thì mở đủ (đè lên nội dung) */}
-      <aside className="side-rail fixed bottom-3 left-3 top-3 z-40 hidden flex-col overflow-hidden rounded-3xl border border-line bg-surface lg:flex">
+      {/* máy tính bảng + máy tính (≥ 768px): thanh dọc nổi, bo tròn, thu gọn chỉ icon; rê chuột thì mở đủ (đè lên nội dung) */}
+      <aside className="side-rail fixed bottom-3 left-3 top-3 z-40 hidden flex-col overflow-hidden rounded-3xl border border-line bg-surface md:flex">
         <Link to="/" aria-label="GlauxFlow, về trang chủ" className="rail-brand relative flex h-16 shrink-0 items-center px-[19px]">
           <LogoMark size={30} className="side-mark shrink-0" />
           <div className="rail-label absolute left-[19px] top-1/2 -translate-y-1/2"><Logo height={26} /></div>
@@ -127,26 +195,43 @@ export default function AppLayout() {
         {railFoot}
       </aside>
 
-      {/* màn hình hẹp: thanh trên + ngăn kéo */}
-      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 lg:hidden">
+      {/* điện thoại (< 768px): thanh trên + ngăn kéo trượt từ trái (bấm ☰ hoặc vuốt từ mép trái) */}
+      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
         {brand}
         <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-fg hover:bg-slate-100" aria-label="Mở menu" aria-expanded={open}>{ICON.menu}</button>
       </div>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-2 left-2 flex w-72 max-w-[85%] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl">
-            <div className="flex items-center justify-between px-5 pb-4 pt-4">
-              {brand}
-              <button onClick={() => setOpen(false)} className="rounded-lg p-2 text-fg hover:bg-slate-100" aria-label="Đóng menu">{ICON.close}</button>
-            </div>
-            {nav(false)}
-            {foot}
-          </aside>
-        </div>
-      )}
+      <button type="button" onClick={() => setOpen(true)}
+        onTouchStart={(e) => { const t = e.touches[0]; dragStart.current = { x: t.clientX, y: t.clientY, open: false } }}
+        aria-label={`Mở menu — đang xem ${current?.label ?? "GlauxFlow"}`} aria-expanded={open}
+        className={`drawer-handle fixed left-0 top-[42%] z-[35] flex items-center rounded-r-2xl border border-l-0 border-line bg-surface text-accent shadow-lg transition-opacity md:hidden ${
+          open || drag !== null ? "pointer-events-none opacity-0" : "opacity-100"} ${seen ? "gap-0 px-0.5 py-3" : "drawer-handle-hint gap-1.5 py-2.5 pl-2.5 pr-2"}`}>
+        {!seen && <span className="flex">{current?.icon ?? ICON.home}</span>}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+      {(() => {
+        const w = panel.current?.offsetWidth ?? 288
+        const shown = drag !== null ? 1 + drag / w : open ? 1 : 0
+        return (
+          <div className={`fixed inset-0 z-40 md:hidden ${shown > 0 ? "" : "pointer-events-none"}`} role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!open} inert={!open && drag === null}>
+            <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)}
+              style={{ opacity: shown, transition: drag !== null ? "none" : "opacity 0.28s ease" }} />
+            <aside ref={panel} className="drawer absolute inset-y-2 left-2 flex w-72 max-w-[85%] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl"
+              style={{
+                transform: drag !== null ? `translateX(${drag}px)` : open ? "translateX(0)" : "translateX(calc(-100% - 12px))",
+                transition: drag !== null ? "none" : "transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1)",
+              }}>
+              <div className="flex items-center justify-between px-5 pb-4 pt-4">
+                {brand}
+                <button onClick={() => setOpen(false)} className="rounded-lg p-2 text-fg hover:bg-slate-100" aria-label="Đóng menu">{ICON.close}</button>
+              </div>
+              {nav(false)}
+              {foot}
+            </aside>
+          </div>
+        )
+      })()}
 
-      <main className="relative z-10 min-w-0 flex-1 px-4 pb-10 pt-20 sm:px-6 lg:pl-[100px] lg:pr-8 lg:pt-7">
+      <main className="relative z-10 min-w-0 flex-1 px-4 pb-10 pt-20 sm:px-6 md:pl-[100px] md:pr-6 md:pt-7 lg:pr-8">
         <div className="mx-auto max-w-7xl">
           <Outlet />
         </div>

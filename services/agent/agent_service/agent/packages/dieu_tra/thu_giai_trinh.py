@@ -19,9 +19,9 @@ import re
 from datetime import date
 
 DEFAULT_XAC_MINH_URL = "/verify"   # cổng xác minh tầng 1 (đặc tả P1); /xac-minh cũ tự chuyển hướng
-CHU_KY = "Trân trọng,\nBộ phận Công nợ — CollectFlow"
-GHI_CHU_CHUNG = ("Bản nháp do hệ thống điền từ dữ liệu đã xác minh (không dùng mô hình ngôn ngữ). Nhân viên đọc, chỉnh "
-                 "nếu cần rồi tự gửi cho khách — hệ thống KHÔNG tự gửi.")
+CHU_KY = "Trân trọng,\nBộ phận Công nợ — GlauxFlow"
+GHI_CHU_CHUNG = ("Bản nháp do hệ thống điền từ dữ liệu đã xác minh (không dùng AI). Nhân viên đọc, chỉnh "
+                 "nếu cần rồi bấm «Duyệt và gửi email» — hệ thống KHÔNG tự gửi khi chưa có người duyệt.")
 
 _TEN_BAD = re.compile(r"[^\w\s.,()&'/-]", re.UNICODE)
 _MA_BAD = re.compile(r"[^A-Za-z0-9._/-]")
@@ -103,7 +103,7 @@ def soan_thu(*, case: dict, outputs: dict, action: str | None, guard_status: str
             chi_tiet.append(can(_tien(amt), "load_case.invoice.amount"))
         if co_so_tien and han:
             chi_tiet.append("hạn " + can(han, "load_case.invoice.due_date"))
-        return (f"CollectFlow xin gửi Quý khách thông tin về hoá đơn {ma_hd}"
+        return (f"GlauxFlow xin gửi Quý khách thông tin về hoá đơn {ma_hd}"
                 + (f" ({', '.join(chi_tiet)})" if chi_tiet else "") + ".")
 
     def da_nhan() -> list[str]:
@@ -176,7 +176,7 @@ def soan_thu(*, case: dict, outputs: dict, action: str | None, guard_status: str
             return chua_san_sang("Chưa đủ bằng chứng để soạn thư thu tiền: Rule Engine không trả số dư dương.", action)
         than += [gioi_thieu(True)] + da_nhan() + chua_xac_nhan()
         than.append(f"Số còn lại cần thanh toán là {can(_tien(balance), 'check_rules.evaluation.balance')}. Quý khách "
-                    "vui lòng thanh toán theo yêu cầu thanh toán chính thức mà CollectFlow sẽ gửi sau khi hồ sơ được duyệt.")
+                    "vui lòng thanh toán theo yêu cầu thanh toán chính thức mà GlauxFlow sẽ gửi sau khi hồ sơ được duyệt.")
         ghi_chu.append("Chỉ gửi thư sau khi đề xuất thu được người có thẩm quyền duyệt và yêu cầu thanh toán đã phát hành.")
     elif action == "wait_verification":
         loai = "dang_xac_minh"
@@ -191,7 +191,7 @@ def soan_thu(*, case: dict, outputs: dict, action: str | None, guard_status: str
             loai = "da_tra_du"
             than += [gioi_thieu(True)] + da_nhan()
             than.append(f"Hoá đơn {ma_hd} đã được thanh toán đủ; chúng tôi sẽ không gửi thêm nhắc thanh toán cho hoá đơn "
-                        "này. CollectFlow chân thành cảm ơn Quý khách.")
+                        "này. GlauxFlow chân thành cảm ơn Quý khách.")
         elif "ACTIVE_EXTENSION" in flags and _ngay(ev.get("effective_due_date")):
             loai = "dang_gia_han"
             than.append(gioi_thieu(False))
@@ -231,12 +231,12 @@ def soan_thu(*, case: dict, outputs: dict, action: str | None, guard_status: str
     url = (xac_minh_url or DEFAULT_XAC_MINH_URL).strip()
     if not url.startswith(("https://", "http://")):
         ghi_chu.append(f"Đường dẫn trang xác minh đang là đường dẫn tương đối ({url}); thay bằng địa chỉ đầy đủ của cổng "
-                       "CollectFlow trước khi gửi (cấu hình XAC_MINH_URL).")
-    chong_lua_dao = ("Lưu ý phòng tránh lừa đảo: Quý khách chỉ thanh toán theo yêu cầu thanh toán chính thức của CollectFlow "
+                       "GlauxFlow trước khi gửi (cấu hình XAC_MINH_URL).")
+    chong_lua_dao = ("Lưu ý phòng tránh lừa đảo: Quý khách chỉ thanh toán theo yêu cầu thanh toán chính thức của GlauxFlow "
                      "có mã xác minh (mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách). Trước khi thanh toán, "
                      f"Quý khách có thể kiểm tra mã tại {url}. Nếu nhận được hướng dẫn chuyển tiền không có mã xác minh "
                      "hoặc mã không khớp, xin đừng thanh toán và liên hệ ngay với chúng tôi.")
     noi_dung = "\n\n".join([f"Kính gửi Quý khách {ten}," if ten else "Kính gửi Quý khách,", " ".join(than), chong_lua_dao,
                             "Nếu cần trao đổi thêm, Quý khách vui lòng phản hồi thư này.", CHU_KY])
-    return {"san_sang": True, "loai": loai, "tieu_de": f"CollectFlow — thông tin hoá đơn {ma_hd}", "noi_dung": noi_dung,
+    return {"san_sang": True, "loai": loai, "tieu_de": f"GlauxFlow — thông tin hoá đơn {ma_hd}", "noi_dung": noi_dung,
             "can_cu": can.rows, "ghi_chu": ghi_chu, "tu_dong_gui": False}

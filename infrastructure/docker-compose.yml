@@ -1,4 +1,4 @@
-# CollectFlow AI — đang chuyển sang microservices (D15, docs/09): postgres (nhiều DB) + redis (sự kiện) + api-gateway (8080)
+# GlauxFlow (tên cũ CollectFlow AI) — đang chuyển sang microservices (D15, docs/09): postgres (nhiều DB) + redis (sự kiện) + api-gateway (8080)
 # + 12 service (D15 M4: monolith đã tách hết thành customer + ledger + case) + frontend (5173, gọi /api qua gateway).
 # Luật: sau khi đổi code phải build lại image (`docker compose build <svc>`); KHÔNG `down -v` (mất volume Postgres).
 # collectflow_db (DB của monolith cũ) chỉ còn là NGUỒN cho các script chép dữ liệu một lần (MONOLITH_DATABASE_URL).
@@ -378,6 +378,17 @@ services:
       AGENT_MODE: ${AGENT_MODE:-rules}
       CORS_ORIGINS: http://localhost:5173
       SVC_CLIENT_SECRET: ${SVC_SECRET_CASE:?thieu SVC_SECRET_CASE}
+      # gửi thư cho khách (03/12): mặc định vào Mailpit — hộp thư sandbox, KHÔNG gửi ra ngoài. SMTP_HOST rỗng ⇒ tắt gửi thư.
+      SMTP_HOST: ${SMTP_HOST-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      # Gmail (docs/11): smtp.gmail.com / 587 / STARTTLS + App Password — điền trong .env (không commit)
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_DEMO_REDIRECT: ${MAIL_DEMO_REDIRECT:-}
+      MAIL_DEMO_STAFF_EMAIL: ${MAIL_DEMO_STAFF_EMAIL:-}
+      MAIL_DEMO_CUSTOMER_EMAIL: ${MAIL_DEMO_CUSTOMER_EMAIL:-}
       REDIS_URL: redis://redis:6379/0
       IDENTITY_URL: http://identity:8000
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
@@ -394,6 +405,15 @@ services:
       start_interval: 5s
       retries: 5
     ports: ["8000:8000"]
+
+  # Hộp thư SANDBOX (03/12): nhận mọi thư case-service gửi cho khách, KHÔNG chuyển ra Internet (dữ liệu khách là giả lập).
+  # Xem thư ở http://localhost:8025 (chỉ máy này). case-service không phụ thuộc cứng: Mailpit tắt ⇒ thư chờ và tự thử lại.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    environment:
+      MP_MAX_MESSAGES: 2000
+    ports: ["127.0.0.1:8025:8025"]
+    restart: unless-stopped
 
   # Cần frontend/Dockerfile (H02 tạo). Bật bằng: docker compose --profile ui up -d --build frontend
   frontend:

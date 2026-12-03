@@ -1,4 +1,4 @@
-# AGENTS.md — luật dự án CollectFlow AI
+# AGENTS.md — luật dự án GlauxFlow (tên cũ: CollectFlow AI)
 
 Đọc trước khi thêm hay sửa bất kỳ file nào. Các luật dưới đây đến từ (a) thiết kế v1.0 và (b) những lỗi
 **đã xảy ra thật** ở NexisHire. Luật nào mang nhãn *(NH)* là bài học cũ; đừng dựng lại lỗi đó.

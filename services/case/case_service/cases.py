@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from collectflow_common.errors import Conflict, Invalid, ServiceError
 from case_service import audit, rag_events, remote
 from case_service.access import get_case_for
-from case_service.models import CustomerResponse, DebtCase, Evidence, User, utcnow
+from case_service.models import CustomerResponse, DebtCase, Evidence, OutgoingLetter, User, utcnow
 from case_service.transitions import InvalidTransition, assert_transition, can_transition
 
 CHANNELS = ("email", "phone", "portal")
@@ -114,6 +114,8 @@ def get_case_detail(db: Session, user: User, ref: str) -> dict:
             "summary": f"Yêu cầu thanh toán {r['provider_ref']} ({r['status']})", "ref_id": r["id"]} for r in reqs]
         + [{"at": _dt(p["created_at"]), "kind": "payment", "summary": f"Giao dịch {p['provider']} {p['status']}",
             "ref_id": p["id"]} for p in payments]
+        + [{"at": x.approved_at, "kind": "letter", "summary": f"Thư gửi khách: {x.subject} ({x.status})", "ref_id": x.id}
+           for x in db.scalars(select(OutgoingLetter).where(OutgoingLetter.case_id == c.id))]
     )
     timeline.sort(key=lambda t: t["at"])
     owner = db.get(User, c.owner_id)

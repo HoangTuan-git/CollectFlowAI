@@ -10,9 +10,9 @@ export const ITEM_STATUS_LABEL: Record<BatchItemStatus, string> = {
   queued: "Chờ", running: "Đang chạy", done: "Xong", failed: "Lỗi", skipped: "Bỏ qua", rejected: "Bị từ chối", cancelled: "Đã huỷ",
 }
 export const STOP_REASON_LABEL: Record<string, string> = {
-  het_tran_luot: "Dừng vì chạm trần lượt gọi mô hình của lô",
+  het_tran_luot: "Dừng vì đã dùng hết số lượt AI đặt cho lô",
   phien_het_han: "Dừng vì phiên đăng nhập của người tạo lô đã hết hạn",
-  het_han_muc_ngay: "Dừng vì hết hạn mức lượt gọi mô hình trong ngày",
+  het_han_muc_ngay: "Dừng vì hết hạn mức lượt AI trong ngày",
   het_han_muc_ai: "Dừng vì hết hạn mức AI của tháng (chế độ Quy tắc vẫn dùng được)",
 }
 type Tone = "gray" | "green" | "red" | "amber" | "blue" | "violet"

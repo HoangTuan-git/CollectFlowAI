@@ -73,6 +73,12 @@ export const INTENT_LABEL: Record<string, string> = {
   claims_paid: "Khách khai đã trả", disputes_service: "Phàn nàn dịch vụ", disputes_amount: "Không đồng ý số tiền",
   requests_extension: "Xin lùi hạn", requests_installment: "Xin chia đợt", promises_to_pay: "Hứa sẽ trả",
 }
+// Hai chế độ của agent — MỘT nguồn tên + lời giải thích ngắn (tooltip) cho mọi màn hình. Mã nội bộ vẫn là "rules" | "llm".
+export const MODE_LABEL: Record<string, string> = { rules: "Quy tắc", llm: "AI" }
+export const MODE_TIP: Record<string, string> = {
+  rules: "Quy tắc: đối chiếu hồ sơ với các quy tắc thu hồi cài sẵn. Nhanh, kết quả cố định, không tốn lượt AI.",
+  llm: "AI: đọc hợp đồng, phụ lục, phản hồi của khách và chính sách để phân tích sâu hơn. Chậm hơn, tốn lượt AI.",
+}
 export const INTENT_SOURCE_LABEL: Record<string, string> = { staff: "nhân viên đặt", agent: "AI Agent rút", keyword: "từ khoá (quy tắc)" }
 export const DOC_KIND_LABEL: Record<string, string> = {
   contract_text: "Hợp đồng", appendix: "Phụ lục", minutes: "Biên bản", email: "Email", receipt: "Chứng từ", other: "Khác",

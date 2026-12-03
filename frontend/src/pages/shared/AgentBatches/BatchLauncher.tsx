@@ -4,6 +4,7 @@ import { BATCH_CALLS_PER_CASE, BATCH_MAX_CALLS, BATCH_MAX_ITEMS, api, batchesApi
 import type { AgentBatchIn, CaseSummary } from "@/api/types"
 import { useAuth } from "@/auth/AuthContext"
 import { Alert, Button, Field, inputCls, useAction, useLoad } from "@/components/ui"
+import { MODE_TIP } from "@/components/format"
 
 // K11 — khung "Điều tra hàng loạt" trên danh sách hồ sơ: chọn phạm vi (hồ sơ đã tích / tất cả hồ sơ mới của tôi), chế độ,
 // trần lượt gọi mô hình (chế độ AI). Tạo lô xong chuyển sang trang tiến độ.
@@ -44,19 +45,22 @@ export default function BatchLauncher({ selected, onClose }: { selected: string[
         </Field>
         <Field label="Chế độ">
           <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as "rules" | "llm")}>
-            <option value="rules">Quy tắc (không gọi mô hình, nhanh)</option>
-            <option value="llm">AI (Gemini qua llm-gateway, có trần lượt)</option>
+            <option value="rules">Quy tắc</option>
+            <option value="llm">AI</option>
           </select>
+          <p className="mt-1 text-xs text-slate-500">
+            {MODE_TIP[mode]}
+          </p>
         </Field>
       </div>
       {mode === "llm" && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={`Trần lượt gọi mô hình cho cả lô (tối đa ${BATCH_MAX_CALLS})`}>
+          <Field label={`Số lượt AI tối đa cho cả lô (không quá ${BATCH_MAX_CALLS})`}>
             <input className={inputCls} inputMode="numeric" placeholder={String(est)} value={maxCalls} onChange={(e) => setMaxCalls(e.target.value.replace(/[^0-9]/g, ""))} />
           </Field>
           <p className="self-end text-xs text-slate-500">
-            Dự kiến ≈ {BATCH_CALLS_PER_CASE} lượt/hồ sơ × {n} hồ sơ = <b>{BATCH_CALLS_PER_CASE * n}</b> lượt. Chạm trần ⇒ lô dừng, hồ sơ còn lại được đánh "bỏ qua" kèm lý do.
-            Giới hạn nhịp của llm-gateway làm mỗi hồ sơ mất khoảng 30–60 giây.
+            Dự kiến ≈ {BATCH_CALLS_PER_CASE} lượt/hồ sơ × {n} hồ sơ = <b>{BATCH_CALLS_PER_CASE * n}</b> lượt. Dùng hết số lượt thì lô dừng, các hồ sơ còn lại được đánh "bỏ qua" kèm lý do.
+            Mỗi hồ sơ mất khoảng 30–60 giây.
           </p>
         </div>
       )}
