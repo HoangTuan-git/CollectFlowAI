@@ -1,0 +1,126 @@
+<title>Sơ đồ GlauxFlow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Bố cục: một cột đọc, mỗi sơ đồ là một "tờ bản vẽ" nền giấy sáng (sơ đồ vẽ cho slide nền trắng), chú thích ngay dưới. */
+  :root {
+    --bg: #f3f5f4;
+    --ink: #17201d;
+    --muted: #55625d;
+    --line: #d5ddd9;
+    --paper: #ffffff;
+    --accent: #0f766e;
+    --accent-soft: #dff2ef;
+    --ai: #be185d;
+    --human: #c2410c;
+    --font: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101614; --ink: #e6ece9; --muted: #9aa8a2; --line: #2a3632; --paper: #fbfcfb;
+      --accent: #5eead4; --accent-soft: #163330; --ai: #f472b6; --human: #fb923c; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101614; --ink: #e6ece9; --muted: #9aa8a2; --line: #2a3632; --paper: #fbfcfb;
+    --accent: #5eead4; --accent-soft: #163330; --ai: #f472b6; --human: #fb923c; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.6;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 32px 56px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 40px; }
+  header { display: grid; gap: 10px; max-width: 70ch; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 0; text-wrap: balance; font-weight: 700; }
+  h2 { font-size: 21px; margin: 0; text-wrap: balance; font-weight: 600; }
+  p { margin: 0; }
+  .lead { color: var(--muted); }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; }
+  nav a {
+    font-size: 14px; color: var(--ink); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+  nav a:hover, nav a:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  section { display: grid; gap: 16px; scroll-margin-top: 16px; }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+  .file { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .sheet {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto;
+  }
+  .sheet img { display: block; width: 100%; min-width: 760px; height: auto; }
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; }
+  .notes > div { min-width: 0; display: grid; gap: 4px; }
+  .notes h3 { margin: 0; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .notes p { font-size: 14.5px; }
+  .tag { font-weight: 600; }
+  .tag.ai { color: var(--ai); } .tag.code { color: var(--accent); } .tag.human { color: var(--human); }
+  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 20px; font-size: 14px; }
+  .legend span { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .sw { width: 18px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.18); flex: none; }
+  footer { color: var(--muted); font-size: 13.5px; max-width: 75ch; }
+  code { font-family: var(--mono); font-size: .92em; }
+  @media (prefers-reduced-motion: no-preference) { nav a { transition: color .15s, border-color .15s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">GlauxFlow · tài liệu kiến trúc</div>
+    <h1>Sơ đồ hệ thống và luồng AI + Graph RAG</h1>
+    <p class="lead">Hai sơ đồ vẽ theo code đang chạy ngày 03/12/2026, dùng cho thuyết minh khoá luận và slide. Ảnh gốc dạng SVG nằm trong thư mục <code>docs/so_do/</code> của repo.</p>
+    <nav aria-label="Các sơ đồ">
+      <a href="#tong-the">Kiến trúc tổng thể</a>
+      <a href="#ai-rag">AI Agent + Graph RAG</a>
+      <a href="#chu-giai">Chú giải</a>
+    </nav>
+  </header>
+
+  <section id="tong-the">
+    <div class="head">
+      <h2>1. Kiến trúc tổng thể</h2>
+      <span class="file">he_thong_tong_the.svg · 1600×900</span>
+    </div>
+    <div class="sheet"><img src="he_thong_tong_the.svg" alt="Sơ đồ kiến trúc tổng thể GlauxFlow: người dùng và khách hàng qua Caddy HTTPS, frontend, api-gateway tới 11 service; Postgres, Redis Streams, Neo4j; Gemini chỉ qua llm-gateway; triển khai GitHub Actions, GHCR, VPS."></div>
+    <div class="notes">
+      <div><h3>Người dùng</h3><p>Nhân viên tài chính, Kế toán trưởng và Quản trị hệ thống đăng nhập bằng JWT. Khách hàng không có tài khoản, chỉ dùng trang <code>/verify</code>: tra mã, rồi nhập OTP để xem chi tiết và thư đã duyệt.</p></div>
+      <div><h3>Biên</h3><p>Caddy (HTTPS, glauxflow.click) là cổng duy nhất mở ra ngoài. api-gateway chỉ định tuyến và chặn mọi đường <code>/api/internal/*</code>.</p></div>
+      <div><h3>11 service</h3><p>Mỗi service có database riêng. Mũi tên đánh số ①–⑩ là lời gọi đồng bộ chính. Thay đổi dữ liệu phát sự kiện qua Redis Streams (outbox → stream → inbox).</p></div>
+      <div><h3>An toàn tiền</h3><p>Agent không có đường nào ghi tiền. Gemini chỉ được gọi từ llm-gateway. Bí mật chỉ nằm trên VPS, không lên GitHub.</p></div>
+    </div>
+  </section>
+
+  <section id="ai-rag">
+    <div class="head">
+      <h2>2. Một lượt điều tra: AI Agent + Graph RAG</h2>
+      <span class="file">ai_rag.svg · 1600×1000</span>
+    </div>
+    <div class="sheet"><img src="ai_rag.svg" alt="Luồng một lượt điều tra: Intake cô lập, vòng agent với harness và 11 tool, Graph RAG nạp và truy xuất có neo đồ thị, đề xuất qua Rule Engine, con người duyệt và phát hành, thư giải trình."></div>
+    <div class="notes">
+      <div><h3>1 · Intake</h3><p><span class="tag ai">AI</span> đọc lời khách bằng một lượt LLM không có tool, ra JSON ý định. <span class="tag code">Code</span> kiểm câu trích có đúng nguyên văn. Agent chỉ thấy JSON.</p></div>
+      <div><h3>2 · Vòng agent</h3><p><span class="tag ai">AI</span> chỉ đề xuất gọi tool. <span class="tag code">Harness</span> kiểm tham số, hạn 80 s, chốt số liệu; tool đọc chạy song song, tool ghi chạy tuần tự.</p></div>
+      <div><h3>3 · Graph RAG</h3><p>Đoạn văn được embedding và lưu ở Neo4j. Truy xuất bằng vector, lọc phạm vi và hiệu lực tại ngày xét, rồi cộng điểm theo số bước từ hồ sơ trên đồ thị.</p></div>
+      <div><h3>4 · Duyệt</h3><p><span class="tag code">Rule Engine</span> kiểm lại ở mọi bước. <span class="tag human">Con người</span> duyệt trong hạn mức và tự bấm phát hành yêu cầu thanh toán.</p></div>
+      <div><h3>5 · Thư giải trình</h3><p>Code điền mẫu, LLM diễn đạt lại, code đối chiếu mọi số tiền, ngày, mã. Lệch thì dùng bản mẫu. Nhân viên duyệt trước khi gửi.</p></div>
+    </div>
+  </section>
+
+  <section id="chu-giai">
+    <h2>Chú giải màu</h2>
+    <div class="legend">
+      <span><i class="sw" style="background:#dbeafe"></i>Người dùng, khách hàng</span>
+      <span><i class="sw" style="background:#e5e7eb"></i>Biên, cổng vào, CI/CD</span>
+      <span><i class="sw" style="background:#dcfce7"></i>Service nghiệp vụ</span>
+      <span><i class="sw" style="background:#fce7f3"></i>Thành phần AI</span>
+      <span><i class="sw" style="background:#ede9fe"></i>Dữ liệu: Postgres, Redis, Neo4j</span>
+      <span><i class="sw" style="background:#ccfbf1"></i>Code kiểm tất định</span>
+      <span><i class="sw" style="background:#ffedd5"></i>Con người quyết định</span>
+      <span><i class="sw" style="background:#fee2e2"></i>Bất biến an toàn tiền, dữ liệu không đáng tin</span>
+    </div>
+  </section>
+
+  <footer>Mũi tên liền xám là gọi đồng bộ HTTP; nét đứt tím là sự kiện qua Redis Streams. Chỗ tài liệu cũ khác code (cơ chế đồng bộ đồ thị, số bước neo, số tool, cách phát hành thanh toán) được liệt kê trong <code>docs/so_do/README.md</code>; sơ đồ theo code.</footer>
+</div>
