@@ -3,19 +3,19 @@ Nội bộ (token dịch vụ payment:read): GET /internal/invoices/{id}/open-re
 GET /internal/payment-requests?case_id= · GET /internal/graph/export (payment:graph).
 CÔNG KHAI (không đăng nhập, giới hạn theo IP; mã nằm trong BODY, không trên URL): POST /public/verify {code} — cổng xác
 minh tầng 1, chỉ đọc (verify.py) · POST /public/pay {code, ket_qua} — thanh toán MoMo MOCK cho request ISSUED còn hạn
-(PUBLIC_MOCK_PAY_ENABLED; tắt ⇒ 404)."""
+(PUBLIC_MOCK_PAY_ENABLED; tắt ⇒ 404) · POST /public/momo/{create,confirm,ipn} — MoMo SANDBOX (momo.py)."""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
-from payment_service import events, portal, remote, service, verify
+from payment_service import events, momo, portal, remote, service, verify
 from payment_service.db import get_db
 from payment_service.models import PaymentRequest
 
@@ -137,6 +137,33 @@ def public_verify(body: VerifyIn, request: Request, db: Session = Depends(get_db
 def public_mock_pay(body: MockPayIn, request: Request, db: Session = Depends(get_db)):
     ip = verify.client_ip(request.headers.get("x-forwarded-for"), request.client.host if request.client else None)
     return verify.mock_pay(db, body.code, body.ket_qua, ip)
+
+
+# ---------- CÔNG KHAI: thanh toán qua MoMo SANDBOX (momo.py; MOMO_MODE=sandbox, tắt ⇒ 404 và trang dùng MOCK)
+class MomoCreateOut(BaseModel):
+    pay_url: str
+    order_id: str
+
+
+class MomoConfirmIn(BaseModel):
+    code: str = Field(max_length=64)
+    order_id: str = Field(max_length=120)
+
+
+@router.post("/public/momo/create", response_model=MomoCreateOut, tags=["public"])
+def public_momo_create(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
+    return momo.public_create(db, body.code, _ip(request))
+
+
+@router.post("/public/momo/confirm", response_model=MockPayOut, tags=["public"])
+def public_momo_confirm(body: MomoConfirmIn, request: Request, db: Session = Depends(get_db)):
+    return momo.public_confirm(db, body.code, body.order_id, _ip(request))
+
+
+@router.post("/public/momo/ipn", status_code=204, tags=["public"])
+def public_momo_ipn(body: dict, db: Session = Depends(get_db)):
+    momo.ipn(db, body)
+    return Response(status_code=204)
 
 
 # ---------- TẦNG 2 (đặc tả P2): xem chi tiết bằng mã + OTP — không tài khoản; token 15 phút gắn với 1 yêu cầu

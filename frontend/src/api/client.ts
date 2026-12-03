@@ -172,6 +172,14 @@ export async function fetchReceiptImage(caseId: string, id: string): Promise<str
 }
 
 // ---- Thanh toán MoMo MOCK công khai: không gắn JWT; KHÔNG gửi số tiền (máy chủ lấy từ yêu cầu thanh toán).
+// MoMo SANDBOX (môi trường test công khai của MoMo): tạo đơn ⇒ chuyển sang payUrl; quay về ⇒ confirm (máy chủ tự hỏi MoMo).
+// 404 ⇒ máy chủ chưa bật sandbox (MOMO_MODE) ⇒ trang dùng MoMo MOCK.
+export const momoApi = {
+  create: (code: string) => publicPost<{ pay_url: string; order_id: string }>("/public/momo/create", { code: code.trim() }),
+  confirm: (code: string, order_id: string) =>
+    publicPost<import("./types").PublicMockPayResult>("/public/momo/confirm", { code: code.trim(), order_id }),
+}
+
 export function mockPayPublic(code: string, ket_qua: "success" | "fail" = "success"): Promise<import("./types").PublicMockPayResult> {
   return publicPost("/public/pay", { code: code.trim(), ket_qua })
 }

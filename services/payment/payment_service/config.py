@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     # MoMo MOCK (không có tiền thật). Với nhà cung cấp THẬT, route này bị thay bằng trang của cổng thanh toán + IPN đã ký
     # của nhà cung cấp — tắt (off) ⇒ 404.
     public_mock_pay_enabled: bool = True
+    # MoMo SANDBOX (môi trường test CÔNG KHAI của MoMo, captureWallet API v2 — momo.py). MOMO_MODE=sandbox + đủ 3 khoá ⇒ nút
+    # "Thanh toán qua MoMo" chuyển khách sang trang test của MoMo; thiếu ⇒ trang dùng MoMo MOCK như cũ. Khoá CHỈ đặt trong .env.
+    momo_mode: str = "off"                  # off | sandbox
+    momo_endpoint: str = "https://test-payment.momo.vn/v2/gateway/api"
+    momo_partner_code: str = ""
+    momo_access_key: str = ""
+    momo_secret_key: str = ""
+    momo_ipn_url: str = ""                  # trống ⇒ {PUBLIC_BASE_URL}/api/public/momo/ipn (máy dev: MoMo không gọi tới được)
+    momo_timeout_s: float = 30.0
 
 
 settings = Settings()
