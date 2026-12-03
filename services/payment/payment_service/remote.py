@@ -118,6 +118,34 @@ _impl: dict[str, Any] = {}
 _FACTORY = {"core": HttpCore, "identity": HttpIdentity, "approval": HttpApproval, "portal": HttpPortal}
 
 
+_agent_tokens: ServiceTokenProvider | None = None
+
+
+def _agent_token() -> str:
+    """Token RIÊNG cho agent-service (scope `agent:letters:read`, K12/P4): identity cũ chưa có scope này thì chỉ thư bị null,
+    không kéo hỏng token chính của payment (ghi sổ, duyệt…)."""
+    global _agent_tokens
+    if _agent_tokens is None:
+        _agent_tokens = ServiceTokenProvider(settings.identity_url.rstrip("/") + "/api/internal/token", settings.svc_client_id,
+                                             settings.svc_client_secret, ["agent:letters:read"])
+    return _agent_tokens.token()
+
+
+class HttpAgent:
+    """K12/P4: thư giải trình ĐÃ DUYỆT mới nhất của hồ sơ (agent-service, CHỈ ĐỌC). Không có lời gọi ghi nào."""
+
+    def __init__(self):
+        self.h = ServiceHttp(settings.agent_url, "agent", service_token=_agent_token, timeout=5.0)
+
+    def approved_letter(self, case_id: str) -> dict | None:
+        if not settings.agent_url:
+            return None
+        return self.h.as_service().get(f"/api/internal/cases/{case_id}/letters/approved").get("letter")
+
+
+_FACTORY["agent"] = HttpAgent
+
+
 def get(name: str):
     if _impl.get(name) is None:
         _impl[name] = _FACTORY[name]()

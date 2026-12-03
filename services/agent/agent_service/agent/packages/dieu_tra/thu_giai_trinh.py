@@ -20,8 +20,11 @@ from datetime import date
 
 DEFAULT_XAC_MINH_URL = "/verify"   # cổng xác minh tầng 1 (đặc tả P1); /xac-minh cũ tự chuyển hướng
 CHU_KY = "Trân trọng,\nBộ phận Công nợ — GlauxFlow"
-GHI_CHU_CHUNG = ("Bản nháp do hệ thống điền từ dữ liệu đã xác minh (không dùng AI). Nhân viên đọc, chỉnh "
-                 "nếu cần rồi bấm «Duyệt và gửi email» — hệ thống KHÔNG tự gửi khi chưa có người duyệt.")
+GHI_CHU_CHUNG = ("Bản nháp do hệ thống điền từ dữ liệu đã xác minh (không dùng AI). Nhân viên đọc, chỉnh nếu cần, duyệt "
+                 "rồi bấm «Gửi email cho khách» — hệ thống KHÔNG tự gửi khi chưa có người duyệt.")
+# P4: CHỖ GIỮ mã xác minh. DB chỉ có hash của mã ⇒ thư lưu KHÔNG BAO GIỜ chứa mã rõ; trình duyệt (khung "mã chỉ hiện một
+# lần" của nhân viên, cổng tầng 2 của khách) thay đúng cụm này bằng mã đang có trong bộ nhớ trang (frontend fillVerifyCode).
+MA_XAC_MINH_CHO = "mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách"
 
 _TEN_BAD = re.compile(r"[^\w\s.,()&'/-]", re.UNICODE)
 _MA_BAD = re.compile(r"[^A-Za-z0-9._/-]")
@@ -233,7 +236,7 @@ def soan_thu(*, case: dict, outputs: dict, action: str | None, guard_status: str
         ghi_chu.append(f"Đường dẫn trang xác minh đang là đường dẫn tương đối ({url}); thay bằng địa chỉ đầy đủ của cổng "
                        "GlauxFlow trước khi gửi (cấu hình XAC_MINH_URL).")
     chong_lua_dao = ("Lưu ý phòng tránh lừa đảo: Quý khách chỉ thanh toán theo yêu cầu thanh toán chính thức của GlauxFlow "
-                     "có mã xác minh (mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách). Trước khi thanh toán, "
+                     f"có mã xác minh ({MA_XAC_MINH_CHO}). Trước khi thanh toán, "
                      f"Quý khách có thể kiểm tra mã tại {url}. Nếu nhận được hướng dẫn chuyển tiền không có mã xác minh "
                      "hoặc mã không khớp, xin đừng thanh toán và liên hệ ngay với chúng tôi.")
     noi_dung = "\n\n".join([f"Kính gửi Quý khách {ten}," if ten else "Kính gửi Quý khách,", " ".join(than), chong_lua_dao,

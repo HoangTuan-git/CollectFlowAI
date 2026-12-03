@@ -34,6 +34,7 @@ def seeded():
         api.set_impl(name, serialize(obj))
     api.auth.verifier = cauth.JwtVerifier(public_keys={fakes.KID: fakes.PUB})
     meta.set_meta(None)
+    fakes.LLM.calls.clear()      # dùng chung cả bộ test: test LLM trước (hạn mức AI ⇒ /quota/check) không được rò sang test sau
     yield CORE.case_db
     CORE.close()
 

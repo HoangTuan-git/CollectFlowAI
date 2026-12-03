@@ -3,7 +3,7 @@
 // khung "📱 Mô phỏng SMS" (DEMO_SHOW_OTP). Token 15 phút chỉ giữ trong bộ nhớ trang (đóng tab là mất), gắn với ĐÚNG MỘT yêu cầu.
 // Phản hồi gửi từ đây là dữ liệu chưa kiểm chứng: nhân viên xem rồi mới xử lý, không bao giờ tự thành "đã thanh toán".
 import { useState, type FormEvent } from "react"
-import { portalApi } from "@/api/client"
+import { fillVerifyCode, portalApi } from "@/api/client"
 import type { PortalCaseDetail, PortalOtpOut } from "@/api/types"
 import { errText, inputCls } from "@/components/ui"
 import { fmtDate, vnd } from "@/components/format"
@@ -122,7 +122,14 @@ export default function PortalDetail({ code }: { code: string }) {
       </div>
       <div>
         <div className="text-sm font-semibold">Thư giải trình của doanh nghiệp</div>
-        {d.thu_giai_trinh ? <p className="mt-1 whitespace-pre-line rounded bg-fg/[0.04] p-2 text-sm">{d.thu_giai_trinh.noi_dung}</p>
+        {/* K12/P4: thư ĐÃ DUYỆT; máy chủ không giữ mã rõ ⇒ ghép mã khách vừa nhập ngay trên trang (không gửi đi đâu) */}
+        {d.thu_giai_trinh ? (
+          <div className="mt-1 rounded bg-fg/[0.04] p-2 text-sm">
+            {d.thu_giai_trinh.tieu_de && <div className="mb-1 font-semibold">{d.thu_giai_trinh.tieu_de}</div>}
+            <p className="whitespace-pre-line">{fillVerifyCode(d.thu_giai_trinh.noi_dung, code, d.thu_giai_trinh.cho_ma_xac_minh ?? undefined)}</p>
+            {d.thu_giai_trinh.duyet_luc && <div className="mt-1 text-xs text-muted">Đã được doanh nghiệp duyệt ngày {fmtDate(d.thu_giai_trinh.duyet_luc)}</div>}
+          </div>
+        )
           : <p className="text-sm text-muted">Chưa có thư giải trình đã được duyệt cho hồ sơ này.</p>}
       </div>
       <form onSubmit={respond} className="space-y-2">

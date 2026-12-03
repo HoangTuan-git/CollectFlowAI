@@ -62,12 +62,12 @@ def add_evidence(case_id: str, body: EvidenceIn, user: User = Depends(get_curren
 
 # ---------- thư gửi khách (chủ dự án 03/12): NGƯỜI duyệt rồi hệ thống gửi qua email; agent không có tool này.
 # Route đồng bộ (threadpool) vì hỏi customer-service lấy email liên hệ đã lưu. Gửi SMTP ở luồng nền (letters.LetterSender).
-@router.post("/cases/{case_id}/letters", response_model=LetterOut, status_code=201, tags=["cases"])
+@router.post("/cases/{case_id}/emails", response_model=LetterOut, status_code=201, tags=["cases"])
 def send_letter(case_id: str, body: LetterIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return letters.approve_and_send(db, user, case_id, body.subject, body.body, body.idempotency_key, body.agent_run_id)
 
 
-@router.get("/cases/{case_id}/letters", response_model=list[LetterOut], tags=["cases"])
+@router.get("/cases/{case_id}/emails", response_model=list[LetterOut], tags=["cases"])
 def list_letters(case_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return letters.list_letters(db, user, case_id)
 

@@ -7,6 +7,7 @@ import { DocKindBadge } from "@/components/graph"
 import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad, SkeletonDetail, Skeleton } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
 import CaseTimeline from "./CaseTimeline"
+import { LettersPanel } from "@/pages/shared/AgentWorkspace/letters"
 import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LABEL, INTENT_SOURCE_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd, tenHienThi } from "@/components/format"
 
 export default function CaseDetailPage() {
@@ -100,6 +101,10 @@ export default function CaseDetailPage() {
       <ReceiptsCard caseId={d.case.id} onDone={reload} />
 
       <ProposalsCard d={d} onDone={reload} />
+
+      <Card title="Thư giải trình gửi khách">
+        <LettersPanel caseRef={d.case.id} />
+      </Card>
 
       <DocumentsCard caseId={d.case.id} />
 

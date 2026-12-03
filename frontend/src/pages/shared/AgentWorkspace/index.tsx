@@ -5,6 +5,7 @@ import type { AgentRun, CaseSummary, InvestigateOut, Proposal, ThuGiaiTrinh } fr
 import { Alert, Badge, Button, Card, Field, Spinner, inputCls, errText, statusTone, useLoad } from "@/components/ui"
 import Glaux from "@/components/Glaux"
 import CasePicker from "./CasePicker"
+import { LettersPanel } from "./letters"
 import { HistoryButton, HistoryDrawer, clearHistory, loadHistory, pushHistory, type HistItem } from "./history"
 import { useAuth } from "@/auth/AuthContext"
 import AgentPanel from "@/components/AgentPanel"
@@ -189,7 +190,10 @@ export default function AgentWorkspace() {
             {res ? <AgentResultView r={res} /> : <Alert tone="amber">Lượt chạy không có kết quả (trạng thái {run.run.status}).</Alert>}
           </Card>
           <Card title="Thư giải trình gửi khách">
-            <LetterComposer key={run.run.id} thu={res?.thu_giai_trinh as ThuGiaiTrinh | undefined} caseId={run.run.case_id} runId={run.run.id} />
+            {/* K12/P4: thư đã lưu (luồng duyệt) ⇒ danh sách thư của hồ sơ, thư đã duyệt có nút gửi email; lượt chạy cũ chưa có bảng thư ⇒ khung soạn + gửi cũ */}
+            {(res?.thu_giai_trinh as (ThuGiaiTrinh & { letter_id?: string }) | undefined)?.letter_id
+              ? <LettersPanel caseRef={run.run.case_id} reloadKey={run.run.id} />
+              : <LetterComposer key={run.run.id} thu={res?.thu_giai_trinh as ThuGiaiTrinh | undefined} caseId={run.run.case_id} runId={run.run.id} />}
           </Card>
           <Card title="Căn cứ đã tra cứu (chính sách và văn bản của hồ sơ)">
             <CitationsPanel traces={run.tool_traces} />

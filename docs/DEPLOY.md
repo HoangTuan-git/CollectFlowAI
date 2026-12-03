@@ -77,6 +77,22 @@ python3 ../scripts/deploy_check.py --base https://<DOMAIN> --env .env.prod      
 chạy khi container khởi động). **Quay lui:** đặt lại `IMAGE_TAG` cũ rồi làm như trên (migration không tự hạ — chỉ quay lui
 trong cùng phiên bản DB, hoặc khôi phục bản sao lưu).
 
+## 3c. Triển khai TỰ ĐỘNG từ GitHub (`.github/workflows/deploy.yml`) — không dán bí mật tay
+
+Sau mỗi lần **Release (GHCR)** thành công trên `main`, workflow **Deploy (VPS)** tự chạy (hoặc chạy tay, nhập `image_tag`):
+chép cấu hình của đúng commit lên `/opt/collectflow` → điền `IMAGE_TAG` + bí mật từ GitHub Secrets vào `.env.prod` (qua
+STDIN của SSH, `scripts/set_env_keys.py` — không in giá trị) → kéo image bằng `GITHUB_TOKEN` tạm (không cần PAT) → `up -d`
+→ đổi `DEMO_PASSWORD` thì seed lại tài khoản demo → `deploy_check.py` qua HTTPS. Lần ĐẦU vẫn làm theo §3b (tạo `.env.prod`).
+
+| GitHub → Settings → Secrets and variables → Actions | Tên | Giá trị |
+| :-- | :-- | :-- |
+| Variables | `VPS_HOST` | IP máy chủ |
+| Variables | `VPS_USER` | user SSH (vd `root`) |
+| Variables | `VPS_KNOWN_HOSTS` | dòng `<IP> ssh-ed25519 AAAA…` của máy chủ (`ssh-keygen -F <IP>`) — ghim chống giả mạo |
+| Secrets | `VPS_SSH_KEY` | khoá RIÊNG dùng để SSH (toàn bộ nội dung tệp) |
+| Secrets | `GEMINI_API_KEY` | tuỳ chọn — để trống ⇒ giữ nguyên trên máy chủ |
+| Secrets | `DEMO_PASSWORD` | tuỳ chọn — đổi giá trị ⇒ lần deploy sau tự áp cho 3 tài khoản demo |
+
 ## 4. An toàn cho bản demo công khai
 
 - Bí mật chỉ ở `.env.prod` (gitignore chặn mọi `.env.*` trừ `*.example`); script sinh khoá không in giá trị.

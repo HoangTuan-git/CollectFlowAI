@@ -90,7 +90,7 @@ def _to_dict(x: OutgoingLetter) -> dict:
     return {"id": x.id, "case_id": x.case_id, "to": x.to_addr, "cc": x.cc_addr, "delivered_to": x.delivered_to,
             "subject": x.subject, "body": x.body, "status": x.status,
             "approved_by": x.approved_by, "approved_at": x.approved_at, "attempts": x.attempts, "last_error": x.last_error,
-            "sent_at": x.sent_at, "agent_run_id": x.agent_run_id}
+            "sent_at": x.sent_at, "agent_run_id": x.agent_run_id, "idempotency_key": x.idempotency_key}
 
 
 def approve_and_send(db: Session, user: User, ref: str, subject: str, body: str, idempotency_key: str,

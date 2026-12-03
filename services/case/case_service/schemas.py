@@ -202,6 +202,7 @@ class LetterIn(BaseModel):
 
 class LetterOut(BaseModel):
     id: str
+    idempotency_key: str | None = None
     case_id: str
     to: str
     cc: str | None = None

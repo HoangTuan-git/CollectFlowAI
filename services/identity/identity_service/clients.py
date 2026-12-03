@@ -34,7 +34,9 @@ CLIENTS: dict[str, tuple[str, ...]] = {
                 "approval:read",
                 # đặc tả bản nộp P2 — cổng khách tầng 2: kênh liên lạc đã lưu + ghi phản hồi `portal` (case), lịch sử thanh toán
                 # ĐÃ XÁC MINH của hoá đơn (ledger, chỉ đọc). Không thêm quyền ghi tiền nào.
-                "case:portal", "ledger:read"),
+                "case:portal", "ledger:read",
+                # K12/P4: thư giải trình ĐÃ DUYỆT của hồ sơ cho cổng tầng 2 (agent-service, CHỈ ĐỌC — không sửa/duyệt thư)
+                "agent:letters:read"),
 }
 
 

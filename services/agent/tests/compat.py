@@ -31,9 +31,10 @@ def as_user(u):
 
 
 class _AgentRuns:
-    def investigate(self, db, user, case_ref, question=None, mode=None, llm=None, intake_llm=None):
+    def investigate(self, db, user, case_ref, question=None, mode=None, llm=None, intake_llm=None, letter_llm=None):
         with as_user(user), AgentSession() as adb:
-            return runs.investigate(adb, principal(user), case_ref, question, mode, llm=llm, intake_llm=intake_llm)
+            return runs.investigate(adb, principal(user), case_ref, question, mode, llm=llm, intake_llm=intake_llm,
+                                    letter_llm=letter_llm)
 
     def get_run(self, db, user, run_id):
         with as_user(user), AgentSession() as adb:

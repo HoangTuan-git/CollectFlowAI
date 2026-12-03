@@ -125,8 +125,9 @@ class HttpLlm:
     def post(self, path: str, body: dict, timeout: float | None = None) -> dict:
         return self.h.as_service().post(path, body, timeout=timeout)
 
-    def get(self, path: str) -> dict:
-        return self.h.as_service().get(path)
+    def get(self, path: str, params: dict | None = None) -> dict:
+        # `params` (03/12): check_ai_quota gọi /quota/check?user_id=… — thiếu tham số này mọi lượt LLM trả 500 (tìm ra ở cụm)
+        return self.h.as_service().get(path, params=params) if params else self.h.as_service().get(path)
 
 
 _impl: dict[str, Any] = {}

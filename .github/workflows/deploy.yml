@@ -1,0 +1,111 @@
+# Deploy — đưa một bản image GHCR lên VPS qua SSH và điền bí mật từ GitHub Secrets vào .env.prod (không dán tay).
+# Tự chạy sau mỗi lần "Release (GHCR)" thành công trên main; hoặc chạy tay (Actions → Deploy (VPS) → Run workflow).
+#
+# Cần trên GitHub (Settings → Secrets and variables → Actions):
+#   Variables: VPS_HOST (IP), VPS_USER (vd root), VPS_KNOWN_HOSTS (dòng khoá máy chủ — ghim chống giả mạo)
+#   Secrets:   VPS_SSH_KEY (khoá RIÊNG để SSH), GEMINI_API_KEY (tuỳ chọn), DEMO_PASSWORD (tuỳ chọn)
+# Secret RỖNG/chưa đặt ⇒ giữ nguyên giá trị đang có trên máy chủ. Bí mật đi qua STDIN của SSH — không lên dòng lệnh/log;
+# GitHub còn tự che giá trị secret trong log. Mật khẩu DB + bí mật nội bộ vẫn do ensure_env_keys.py sinh TRÊN máy chủ.
+# Kéo image: VPS đăng nhập ghcr.io bằng GITHUB_TOKEN tạm thời của lần chạy này rồi đăng xuất (không cần PAT).
+name: Deploy (VPS)
+
+on:
+  workflow_run:
+    workflows: ["Release (GHCR)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Tag image (vd sha-2a33009). Để trống = sha của commit đang chọn"
+        required: false
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_DIR: /opt/collectflow
+      PROJECT: collectflow-prod
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Kiểm cấu hình
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          miss=""
+          for v in VPS_HOST VPS_USER VPS_KNOWN_HOSTS VPS_SSH_KEY; do [ -n "${!v}" ] || miss="$miss $v"; done
+          [ -z "$miss" ] || { echo "::error::Thiếu biến/secret:$miss (xem đầu tệp deploy.yml)"; exit 1; }
+
+      - name: Tag cần triển khai
+        id: tag
+        run: |
+          T="${{ inputs.image_tag }}"
+          [ -n "$T" ] || T="sha-$(git rev-parse --short=7 HEAD)"
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+          echo "Triển khai IMAGE_TAG=$T"
+
+      - name: Chuẩn bị SSH (ghim khoá máy chủ)
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          echo "SSH=ssh -i $HOME/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}" >> "$GITHUB_ENV"
+
+      - name: Chép cấu hình của commit này lên máy chủ
+        run: |
+          git archive --format=tar HEAD infrastructure/docker-compose.yml infrastructure/docker-compose.prod.yml \
+            infrastructure/docker-compose.ghcr.yml infrastructure/Caddyfile infrastructure/gateway infrastructure/postgres \
+            infrastructure/.env.prod.example scripts/ensure_env_keys.py scripts/set_env_keys.py scripts/deploy_check.py \
+            | $SSH "mkdir -p $APP_DIR && tar -xf - -C $APP_DIR"
+
+      - name: Điền bí mật + IMAGE_TAG vào .env.prod (qua stdin)
+        id: env
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: |
+          out=$(printf 'IMAGE_TAG=%s\nGEMINI_API_KEY=%s\nDEMO_PASSWORD=%s\n' "${{ steps.tag.outputs.tag }}" "$GEMINI_API_KEY" "$DEMO_PASSWORD" \
+            | $SSH "cd $APP_DIR/infrastructure && test -f .env.prod || { echo 'Chưa có .env.prod trên máy chủ — làm lần đầu theo DEPLOY.md §3b'; exit 1; }; python3 ../scripts/ensure_env_keys.py .env.prod >/dev/null && python3 ../scripts/set_env_keys.py .env.prod")
+          echo "$out" | grep -v '^CHANGED='
+          echo "changed=$(echo "$out" | sed -n 's/^CHANGED=//p')" >> "$GITHUB_OUTPUT"
+
+      - name: Kéo image (GITHUB_TOKEN tạm) + khởi động
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          P="docker compose -p $PROJECT --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml"
+          printf '%s' "$GH_TOKEN" | $SSH "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null && cd $APP_DIR/infrastructure && $P config --quiet && $P pull -q; rc=\$?; docker logout ghcr.io >/dev/null; exit \$rc"
+          $SSH "cd $APP_DIR/infrastructure && $P up -d --wait && $P restart gateway >/dev/null && $P ps --format '{{.Service}}\t{{.Status}}'"
+
+      - name: Áp mật khẩu demo mới (nếu đổi)
+        if: contains(steps.env.outputs.changed, 'DEMO_PASSWORD')
+        run: |
+          P="docker compose -p $PROJECT --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml"
+          $SSH "cd $APP_DIR/infrastructure && $P exec -T identity python scripts/seed_demo.py"
+
+      - name: Danh sách kiểm (chỉ đọc, qua HTTPS)
+        run: |
+          $SSH "docker run --rm -v $APP_DIR/scripts:/s:ro -v $APP_DIR/infrastructure/.env.prod:/env:ro -e PYTHONIOENCODING=utf-8 python:3.12-slim python /s/deploy_check.py --base https://\$(grep -E '^DOMAIN=' $APP_DIR/infrastructure/.env.prod | cut -d= -f2) --env /env"
+
+      - name: Dọn khoá SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

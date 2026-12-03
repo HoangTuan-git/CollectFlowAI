@@ -27,7 +27,7 @@ def key():
 
 def post(client, h, code, k=None, **kw):
     body = {"subject": "GlauxFlow — thông tin hoá đơn", "body": BODY, "idempotency_key": k or key(), **kw}
-    return client.post(f"/api/cases/{code}/letters", headers=h, json=body)
+    return client.post(f"/api/cases/{code}/emails", headers=h, json=body)
 
 
 def audit_actions(db):
@@ -85,7 +85,7 @@ def test_pham_vi_ho_so(client, staff2_h, db, smtp):
 def test_dau_vao_sai(client, staff_h, smtp):
     assert post(client, staff_h, "CF-1001", subject="dòng 1\nBcc: x@y.z").status_code in (400, 422)
     assert post(client, staff_h, "CF-1001", body="   ").status_code in (400, 422)
-    assert client.post("/api/cases/CF-1001/letters", headers=staff_h,
+    assert client.post("/api/cases/CF-1001/emails", headers=staff_h,
                        json={"subject": "a", "body": "b", "idempotency_key": "ngan"}).status_code in (400, 422)
 
 
@@ -135,7 +135,7 @@ def test_khong_doi_so_du_va_co_trong_dong_thoi_gian(client, staff_h, db, smtp):
     after = client.get("/api/cases/CF-1001", headers=staff_h).json()
     assert after["evaluation"] == before["evaluation"] and after["case"]["status"] == before["case"]["status"]
     assert any(t["kind"] == "letter" for t in after["timeline"])
-    lst = client.get("/api/cases/CF-1001/letters", headers=staff_h).json()
+    lst = client.get("/api/cases/CF-1001/emails", headers=staff_h).json()
     assert len(lst) == 1 and lst[0]["status"] == "SENT"
 
 

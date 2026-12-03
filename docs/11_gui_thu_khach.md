@@ -6,11 +6,11 @@ Chủ dự án yêu cầu: nhân viên chỉ **đọc lại và duyệt**, hệ 
 
 1. Lượt điều tra (agent, cả hai chế độ) soạn **bản nháp** `thu_giai_trinh` bằng code từ dữ liệu đã xác minh — như cũ.
 2. Trang Điều tra, khung **Thư giải trình gửi khách**: tiêu đề + nội dung **sửa được** → **Duyệt và gửi email** → **Xác nhận gửi**.
-3. `POST /api/cases/{id}/letters` `{subject, body, idempotency_key, agent_run_id?}` (case-service) → thư `QUEUED` + audit
+3. `POST /api/cases/{id}/emails` `{subject, body, idempotency_key, agent_run_id?}` (case-service) → thư `QUEUED` + audit
    `letter_approved` (outbox, cùng giao dịch).
 4. Luồng nền `LetterSender` (case-service) gửi SMTP → `SENT` (+ audit `letter_sent`) hoặc thử lại (30 s, 60 s, …); quá 5 lần ⇒
    `FAILED` (+ audit `letter_failed`). Thư kẹt `SENDING` quá 10 phút ⇒ gửi lại.
-5. Trang theo dõi trạng thái; thư hiện ở **Dòng thời gian** của hồ sơ (`kind = letter`). `GET /api/cases/{id}/letters`.
+5. Trang theo dõi trạng thái; thư hiện ở **Dòng thời gian** của hồ sơ (`kind = letter`). `GET /api/cases/{id}/emails`.
 
 ## Bất biến (đừng phá)
 
@@ -82,3 +82,10 @@ quản trị tạo tài khoản nhân viên bằng email thật (Cài đặt →
 - **Việc còn treo (vùng K12 giữ):** mẫu thư của agent (`thu_giai_trinh.py`) vẫn in đường dẫn tương đối `/verify` khi `XAC_MINH_URL`
   chưa là địa chỉ đầy đủ ⇒ nên thay bằng câu "kiểm tra mã trên cổng xác minh của GlauxFlow" (đường dẫn cụt là dấu hiệu lừa đảo).
 - Demo bằng Gmail: hộp nhận tạo bộ lọc *Từ: địa chỉ gửi ⇒ Không bao giờ gửi vào thư rác*; tránh gửi lặp cùng một nội dung.
+
+## Gộp với luồng duyệt thư P4 (03/12, merge main)
+
+- Duyệt thư = luồng P4 của agent-service (`/cases/{ref}/letters`, `/letters/{id}/approve|reject`; code kiểm số liệu). Gửi email =
+  case-service, đường dẫn đổi thành **`/cases/{id}/emails`** (trước là `/letters`, trùng route P4 ở gateway).
+- Chỉ thư `APPROVED` mới có nút **Gửi email cho khách**; khoá chống gửi trùng = `p4` + id thư ⇒ mỗi thư đã duyệt tối đa một email.
+  Lượt chạy cũ chưa có thư P4 vẫn dùng khung soạn + gửi cũ (`LetterComposer`).

@@ -162,3 +162,39 @@ def test_mask_contact():
     assert portal.mask_contact("lienhe01@example.invalid") == "l***@e***.invalid"
     assert portal.mask_contact("0901234789") == "*******789"
     assert portal.mask_contact("") is None and portal.mask_contact("abc") == "***"
+
+# ---------- K12/P4: thư giải trình ĐÃ DUYỆT trên cổng tầng 2 (agent-service giả, chỉ đọc)
+LETTER = {"id": "L1", "case_id": "case-12", "loai": "thu_phan_con_lai", "tieu_de": "CollectFlow — thông tin hoá đơn INV-0012",
+          "noi_dung": "Kính gửi Quý khách, Số còn lại cần thanh toán là 2.500.000đ. Quý khách chỉ thanh toán theo yêu cầu có "
+                      "mã xác minh (mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách).",
+          "duyet_luc": "2026-12-03T09:00:00", "cho_ma_xac_minh": "mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách"}
+
+
+def test_case_detail_shows_approved_letter_p4(client, staff_h, fakes):
+    a = _issue(client, staff_h, fakes)
+    fakes["agent"].letters["case-12"] = dict(LETTER)
+    r = client.get("/api/public/case-detail", headers=_login(client, a["verify_code"]))
+    assert r.status_code == 200, r.text
+    t = r.json()["thu_giai_trinh"]
+    assert t["noi_dung"] == LETTER["noi_dung"] and t["tieu_de"] == LETTER["tieu_de"] and t["duyet_luc"] == LETTER["duyet_luc"]
+    assert t["cho_ma_xac_minh"] == LETTER["cho_ma_xac_minh"]
+    assert set(t) == {"tieu_de", "noi_dung", "duyet_luc", "cho_ma_xac_minh"}      # không lộ id/case_id/người duyệt
+    assert fakes["agent"].calls == ["case-12"]                                    # hỏi đúng hồ sơ của yêu cầu trong token
+    assert a["verify_code"] not in r.text and "case-12" not in r.text            # mã rõ không bao giờ đi từ máy chủ
+
+
+def test_case_detail_letter_null_when_none_or_agent_down_p4(client, staff_h, fakes):
+    a = _issue(client, staff_h, fakes)
+    h = _login(client, a["verify_code"])
+    assert client.get("/api/public/case-detail", headers=h).json()["thu_giai_trinh"] is None   # chưa có thư duyệt
+    fakes["agent"].letters["case-12"] = dict(LETTER)
+    fakes["agent"].down = True
+    r = client.get("/api/public/case-detail", headers=h)
+    assert r.status_code == 200 and r.json()["thu_giai_trinh"] is None                        # agent tắt ⇒ cổng vẫn chạy
+    assert r.json()["con_phai_tra"] == 2_500_000
+
+
+def test_agent_client_without_url_returns_none_p4(monkeypatch):
+    from payment_service import remote
+    monkeypatch.setattr(settings, "agent_url", "")
+    assert remote.HttpAgent().approved_letter("case-12") is None
