@@ -17,7 +17,7 @@ from collectflow_common.ids import det_id  # noqa: E402
 from payment_service import events, remote, service  # noqa: E402
 from payment_service.models import PaymentRequest  # noqa: E402
 
-ADMIN = Principal(id="seed", role="admin")
+ADMIN = Principal(id="seed", role="manager")   # K22: dữ liệu nghiệp vụ = Quản trị (admin không thấy hồ sơ)
 DEMO_VERIFY_CODE = "CFDMK9QX"      # bảng chữ của verify.py (không 0/O/1/I/L)
 SIM_INVOICE_LIKE = "INV-S____"           # K7 — ĐỒNG BỘ với scripts/sim_generate.py (INVOICE_PREFIX + 4 chữ số)
 

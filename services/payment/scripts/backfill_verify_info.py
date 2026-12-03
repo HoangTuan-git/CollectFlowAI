@@ -14,7 +14,7 @@ from collectflow_common.auth import Principal  # noqa: E402
 from payment_service import service  # noqa: E402
 from payment_service.models import PaymentRequest  # noqa: E402
 
-ADMIN = Principal(id="backfill", role="admin")
+ADMIN = Principal(id="backfill", role="manager")   # K22: dữ liệu nghiệp vụ = Quản trị (admin không thấy hồ sơ)
 
 
 def backfill(db) -> dict:
