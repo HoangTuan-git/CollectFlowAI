@@ -77,21 +77,27 @@ python3 ../scripts/deploy_check.py --base https://<DOMAIN> --env .env.prod      
 chạy khi container khởi động). **Quay lui:** đặt lại `IMAGE_TAG` cũ rồi làm như trên (migration không tự hạ — chỉ quay lui
 trong cùng phiên bản DB, hoặc khôi phục bản sao lưu).
 
-## 3c. Triển khai TỰ ĐỘNG từ GitHub (`.github/workflows/deploy.yml`) — không dán bí mật tay
+## 3c. Bí mật: tạo MỘT lần, nằm trên máy chủ + bản sao lưu trên máy chủ dự án (KHÔNG để trên GitHub)
 
-Sau mỗi lần **Release (GHCR)** thành công trên `main`, workflow **Deploy (VPS)** tự chạy (hoặc chạy tay, nhập `image_tag`):
-chép cấu hình của đúng commit lên `/opt/collectflow` → điền `IMAGE_TAG` + bí mật từ GitHub Secrets vào `.env.prod` (qua
-STDIN của SSH, `scripts/set_env_keys.py` — không in giá trị) → kéo image bằng `GITHUB_TOKEN` tạm (không cần PAT) → `up -d`
-→ đổi `DEMO_PASSWORD` thì seed lại tài khoản demo → `deploy_check.py` qua HTTPS. Lần ĐẦU vẫn làm theo §3b (tạo `.env.prod`).
+Cách làm như NexisHire: GitHub chỉ build image (Release, `GITHUB_TOKEN` có sẵn, **không cần secret/variable nào**); bí mật không
+bao giờ lên GitHub.
 
-| GitHub → Settings → Secrets and variables → Actions | Tên | Giá trị |
-| :-- | :-- | :-- |
-| Variables | `VPS_HOST` | IP máy chủ |
-| Variables | `VPS_USER` | user SSH (vd `root`) |
-| Variables | `VPS_KNOWN_HOSTS` | dòng `<IP> ssh-ed25519 AAAA…` của máy chủ (`ssh-keygen -F <IP>`) — ghim chống giả mạo |
-| Secrets | `VPS_SSH_KEY` | khoá RIÊNG dùng để SSH (toàn bộ nội dung tệp) |
-| Secrets | `GEMINI_API_KEY` | tuỳ chọn — để trống ⇒ giữ nguyên trên máy chủ |
-| Secrets | `DEMO_PASSWORD` | tuỳ chọn — đổi giá trị ⇒ lần deploy sau tự áp cho 3 tài khoản demo |
+- **Bí mật tự sinh** (mật khẩu DB, bí mật dịch vụ, `VERIFY_SECRET`): `ensure_env_keys.py` sinh TRÊN máy chủ lần đầu, nằm luôn
+  trong `/opt/collectflow/infrastructure/.env.prod` (quyền 600).
+- **Bí mật lấy từ ngoài** (`GEMINI_API_KEY`, `DEMO_PASSWORD`, `GEMINI_MODEL`): giữ trong `~/.collectflow/prod.secrets.env`
+  trên máy chủ dự án (ngoài git, quyền 600). Đẩy lên máy chủ qua STDIN của SSH (không lên dòng lệnh/log):
+  ```bash
+  ssh -i ~/.ssh/collectflow_vps root@<IP> 'cd /opt/collectflow/infrastructure && python3 ../scripts/set_env_keys.py .env.prod'       < ~/.collectflow/prod.secrets.env
+  # rồi áp: "${PROD[@]}" up -d --wait   (+ đổi DEMO_PASSWORD ⇒ "${PROD[@]}" exec identity python scripts/seed_demo.py)
+  ```
+- **Sao lưu** toàn bộ `.env.prod` về máy dự án sau mỗi lần đổi khoá (dựng lại máy chủ không phải tạo lại khoá; mất bản sao lưu
+  + mất máy chủ ⇒ mất mật khẩu DB):
+  ```bash
+  ssh -i ~/.ssh/collectflow_vps root@<IP> 'cat /opt/collectflow/infrastructure/.env.prod' > ~/.collectflow/backup/env.prod.$(date +%Y%m%d_%H%M)
+  ```
+- **Triển khai bản mới**: chạy tay (như NexisHire) — đổi `IMAGE_TAG` trong `.env.prod` ⇒ `pull` + `up -d --wait` (§3b).
+- Tài khoản demo = đúng script seed của local (`admin@`/`staff@`/`staff2@demo.local`), mật khẩu = `DEMO_PASSWORD` (đang để
+  giống `infrastructure/.env` của dev).
 
 ## 4. An toàn cho bản demo công khai
 
