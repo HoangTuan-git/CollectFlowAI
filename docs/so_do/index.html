@@ -3,7 +3,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-  /* Bố cục: một cột đọc, mỗi sơ đồ là một "tờ bản vẽ" nền giấy sáng (sơ đồ vẽ cho slide nền trắng), chú thích ngay dưới. */
+  /* Bố cục: một cột đọc; hai tab "Bản minh hoạ" (mặc định) / "Bản kỹ thuật"; mỗi sơ đồ là một "tờ bản vẽ" nền giấy sáng (sơ đồ vẽ cho slide nền trắng), chú thích ngay dưới. */
   :root {
     --bg: #f3f5f4;
     --ink: #17201d;
@@ -33,19 +33,13 @@
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
     padding-block: 32px 56px;
   }
-  .wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 40px; }
+  .wrap { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
   header { display: grid; gap: 10px; max-width: 70ch; }
   .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
   h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 0; text-wrap: balance; font-weight: 700; }
   h2 { font-size: 21px; margin: 0; text-wrap: balance; font-weight: 600; }
   p { margin: 0; }
   .lead { color: var(--muted); }
-  nav { display: flex; flex-wrap: wrap; gap: 8px; }
-  nav a {
-    font-size: 14px; color: var(--ink); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line);
-    border-radius: 999px;
-  }
-  nav a:hover, nav a:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
   section { display: grid; gap: 16px; scroll-margin-top: 16px; }
   .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
   .file { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
@@ -64,63 +58,129 @@
   .sw { width: 18px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.18); flex: none; }
   footer { color: var(--muted); font-size: 13.5px; max-width: 75ch; }
   code { font-family: var(--mono); font-size: .92em; }
-  @media (prefers-reduced-motion: no-preference) { nav a { transition: color .15s, border-color .15s; } }
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; width: fit-content; max-width: 100%; }
+  .tabs button {
+    font: inherit; font-size: 15px; font-weight: 600; color: var(--muted); background: none; border: 0; cursor: pointer;
+    padding: 8px 18px; border-radius: 999px; min-height: 40px;
+  }
+  .tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--ink); }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [role="tabpanel"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; min-width: 0; }
+  section { min-width: 0; }
+  [role="tabpanel"][hidden] { display: none; }
+  .sheet.big img { min-width: 640px; }
+  .keys { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 15px; }
+  .keys span { display: flex; align-items: center; gap: 8px; }
+  @media (prefers-reduced-motion: no-preference) { .tabs button { transition: background .15s, color .15s; } }
 </style>
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">GlauxFlow · tài liệu kiến trúc</div>
-    <h1>Sơ đồ hệ thống và luồng AI + Graph RAG</h1>
-    <p class="lead">Hai sơ đồ vẽ theo code đang chạy ngày 03/12/2026, dùng cho thuyết minh khoá luận và slide. Ảnh gốc dạng SVG nằm trong thư mục <code>docs/so_do/</code> của repo.</p>
-    <nav aria-label="Các sơ đồ">
-      <a href="#tong-the">Kiến trúc tổng thể</a>
-      <a href="#ai-rag">AI Agent + Graph RAG</a>
-      <a href="#chu-giai">Chú giải</a>
-    </nav>
+    <div class="eyebrow">GlauxFlow · sơ đồ</div>
+    <h1>GlauxFlow trong hai bức hình</h1>
+    <p class="lead">Bản minh hoạ để trình bày. Bản kỹ thuật cho người cần chi tiết.</p>
+    <div class="tabs" role="tablist" aria-label="Chọn bản sơ đồ">
+      <button role="tab" id="tab-mh" aria-controls="minh-hoa" aria-selected="true">Bản minh hoạ</button>
+      <button role="tab" id="tab-kt" aria-controls="ky-thuat" aria-selected="false" tabindex="-1">Bản kỹ thuật</button>
+    </div>
   </header>
 
-  <section id="tong-the">
-    <div class="head">
-      <h2>1. Kiến trúc tổng thể</h2>
-      <span class="file">he_thong_tong_the.svg · 1600×900</span>
-    </div>
-    <div class="sheet"><img src="he_thong_tong_the.svg" alt="Sơ đồ kiến trúc tổng thể GlauxFlow: người dùng và khách hàng qua Caddy HTTPS, frontend, api-gateway tới 11 service; Postgres, Redis Streams, Neo4j; Gemini chỉ qua llm-gateway; triển khai GitHub Actions, GHCR, VPS."></div>
-    <div class="notes">
-      <div><h3>Người dùng</h3><p>Nhân viên tài chính, Kế toán trưởng và Quản trị hệ thống đăng nhập bằng JWT. Khách hàng không có tài khoản, chỉ dùng trang <code>/verify</code>: tra mã, rồi nhập OTP để xem chi tiết và thư đã duyệt.</p></div>
-      <div><h3>Biên</h3><p>Caddy (HTTPS, glauxflow.click) là cổng duy nhất mở ra ngoài. api-gateway chỉ định tuyến và chặn mọi đường <code>/api/internal/*</code>.</p></div>
-      <div><h3>11 service</h3><p>Mỗi service có database riêng. Mũi tên đánh số ①–⑩ là lời gọi đồng bộ chính. Thay đổi dữ liệu phát sự kiện qua Redis Streams (outbox → stream → inbox).</p></div>
-      <div><h3>An toàn tiền</h3><p>Agent không có đường nào ghi tiền. Gemini chỉ được gọi từ llm-gateway. Bí mật chỉ nằm trên VPS, không lên GitHub.</p></div>
-    </div>
-  </section>
+  <div role="tabpanel" id="minh-hoa" aria-labelledby="tab-mh">
+    <section>
+      <div class="head">
+        <h2>GlauxFlow hoạt động thế nào</h2>
+        <span class="file">minh_hoa_tong_the.svg</span>
+      </div>
+      <div class="sheet big"><img src="minh_hoa_tong_the.svg" alt="Năm bước: nhân viên mở hồ sơ, Trợ lý AI điều tra và đề xuất, Kế toán trưởng duyệt, khách nhận yêu cầu có mã xác minh, khách kiểm mã rồi trả tiền. AI không tự chuyển tiền."></div>
+      <div class="keys">
+        <span><i class="sw" style="background:#dbeafe"></i>Người dùng</span>
+        <span><i class="sw" style="background:#fce7f3"></i>AI</span>
+        <span><i class="sw" style="background:#ccfbf1"></i>Máy kiểm, an toàn</span>
+        <span><i class="sw" style="background:#ffedd5"></i>Con người quyết định</span>
+      </div>
+    </section>
 
-  <section id="ai-rag">
-    <div class="head">
-      <h2>2. Một lượt điều tra: AI Agent + Graph RAG</h2>
-      <span class="file">ai_rag.svg · 1600×1000</span>
-    </div>
-    <div class="sheet"><img src="ai_rag.svg" alt="Luồng một lượt điều tra: Intake cô lập, vòng agent với harness và 11 tool, Graph RAG nạp và truy xuất có neo đồ thị, đề xuất qua Rule Engine, con người duyệt và phát hành, thư giải trình."></div>
-    <div class="notes">
-      <div><h3>1 · Intake</h3><p><span class="tag ai">AI</span> đọc lời khách bằng một lượt LLM không có tool, ra JSON ý định. <span class="tag code">Code</span> kiểm câu trích có đúng nguyên văn. Agent chỉ thấy JSON.</p></div>
-      <div><h3>2 · Vòng agent</h3><p><span class="tag ai">AI</span> chỉ đề xuất gọi tool. <span class="tag code">Harness</span> kiểm tham số, hạn 80 s, chốt số liệu; tool đọc chạy song song, tool ghi chạy tuần tự.</p></div>
-      <div><h3>3 · Graph RAG</h3><p>Đoạn văn được embedding và lưu ở Neo4j. Truy xuất bằng vector, lọc phạm vi và hiệu lực tại ngày xét, rồi cộng điểm theo số bước từ hồ sơ trên đồ thị.</p></div>
-      <div><h3>4 · Duyệt</h3><p><span class="tag code">Rule Engine</span> kiểm lại ở mọi bước. <span class="tag human">Con người</span> duyệt trong hạn mức và tự bấm phát hành yêu cầu thanh toán.</p></div>
-      <div><h3>5 · Thư giải trình</h3><p>Code điền mẫu, LLM diễn đạt lại, code đối chiếu mọi số tiền, ngày, mã. Lệch thì dùng bản mẫu. Nhân viên duyệt trước khi gửi.</p></div>
-    </div>
-  </section>
+    <section>
+      <div class="head">
+        <h2>Trợ lý AI điều tra một hồ sơ</h2>
+        <span class="file">minh_hoa_ai.svg</span>
+      </div>
+      <div class="sheet big"><img src="minh_hoa_ai.svg" alt="Năm bước của Trợ lý AI: đọc lời khách, tra cứu dữ liệu, tìm văn bản liên quan, kiểm tra quy tắc, viết đề xuất và thư giải trình; người duyệt quyết định cuối."></div>
+      <p class="lead">AI đọc và đề xuất. Máy kiểm số liệu. Con người quyết định.</p>
+    </section>
+  </div>
 
-  <section id="chu-giai">
-    <h2>Chú giải màu</h2>
-    <div class="legend">
-      <span><i class="sw" style="background:#dbeafe"></i>Người dùng, khách hàng</span>
-      <span><i class="sw" style="background:#e5e7eb"></i>Biên, cổng vào, CI/CD</span>
-      <span><i class="sw" style="background:#dcfce7"></i>Service nghiệp vụ</span>
-      <span><i class="sw" style="background:#fce7f3"></i>Thành phần AI</span>
-      <span><i class="sw" style="background:#ede9fe"></i>Dữ liệu: Postgres, Redis, Neo4j</span>
-      <span><i class="sw" style="background:#ccfbf1"></i>Code kiểm tất định</span>
-      <span><i class="sw" style="background:#ffedd5"></i>Con người quyết định</span>
-      <span><i class="sw" style="background:#fee2e2"></i>Bất biến an toàn tiền, dữ liệu không đáng tin</span>
-    </div>
-  </section>
+  <div role="tabpanel" id="ky-thuat" aria-labelledby="tab-kt" hidden>
+    <section id="tong-the">
+      <div class="head">
+        <h2>Kiến trúc tổng thể</h2>
+        <span class="file">he_thong_tong_the.svg · 1600×900</span>
+      </div>
+      <div class="sheet"><img src="he_thong_tong_the.svg" alt="Sơ đồ kiến trúc tổng thể GlauxFlow: người dùng và khách hàng qua Caddy HTTPS, frontend, api-gateway tới 11 service; Postgres, Redis Streams, Neo4j; Gemini chỉ qua llm-gateway; triển khai GitHub Actions, GHCR, VPS."></div>
+      <div class="notes">
+        <div><h3>Biên</h3><p>Caddy (HTTPS) là cổng duy nhất mở ra ngoài; api-gateway chặn <code>/api/internal/*</code>.</p></div>
+        <div><h3>11 service</h3><p>Mỗi service một database. Sự kiện đi qua Redis Streams (outbox → inbox).</p></div>
+        <div><h3>An toàn tiền</h3><p>Agent không có đường ghi tiền. Gemini chỉ gọi qua llm-gateway.</p></div>
+      </div>
+    </section>
 
-  <footer>Mũi tên liền xám là gọi đồng bộ HTTP; nét đứt tím là sự kiện qua Redis Streams. Chỗ tài liệu cũ khác code (cơ chế đồng bộ đồ thị, số bước neo, số tool, cách phát hành thanh toán) được liệt kê trong <code>docs/so_do/README.md</code>; sơ đồ theo code.</footer>
+    <section id="ai-rag">
+      <div class="head">
+        <h2>AI Agent + Graph RAG</h2>
+        <span class="file">ai_rag.svg · 1600×1000</span>
+      </div>
+      <div class="sheet"><img src="ai_rag.svg" alt="Luồng một lượt điều tra: Intake cô lập, vòng agent với harness và 11 tool, Graph RAG nạp và truy xuất có neo đồ thị, đề xuất qua Rule Engine, con người duyệt và phát hành, thư giải trình."></div>
+      <div class="notes">
+        <div><h3>AI</h3><p><span class="tag ai">LLM</span> đọc lời khách ra JSON ý định, rồi chỉ đề xuất gọi tool.</p></div>
+        <div><h3>Code</h3><p><span class="tag code">Harness, Rule Engine</span> kiểm tham số, số liệu, trích dẫn ở mọi bước.</p></div>
+        <div><h3>Con người</h3><p><span class="tag human">Người duyệt</span> quyết định trong hạn mức; nhân viên tự phát hành và gửi thư.</p></div>
+      </div>
+    </section>
+
+    <section id="chu-giai">
+      <h2>Chú giải màu</h2>
+      <div class="legend">
+        <span><i class="sw" style="background:#dbeafe"></i>Người dùng, khách hàng</span>
+        <span><i class="sw" style="background:#e5e7eb"></i>Biên, cổng vào, CI/CD</span>
+        <span><i class="sw" style="background:#dcfce7"></i>Service nghiệp vụ</span>
+        <span><i class="sw" style="background:#fce7f3"></i>Thành phần AI</span>
+        <span><i class="sw" style="background:#ede9fe"></i>Dữ liệu: Postgres, Redis, Neo4j</span>
+        <span><i class="sw" style="background:#ccfbf1"></i>Code kiểm tất định</span>
+        <span><i class="sw" style="background:#ffedd5"></i>Con người quyết định</span>
+        <span><i class="sw" style="background:#fee2e2"></i>An toàn tiền, dữ liệu không đáng tin</span>
+      </div>
+    </section>
+
+    <footer>Sơ đồ vẽ theo code ngày 03/12/2026. Chỗ tài liệu cũ khác code ghi trong <code>docs/so_do/README.md</code>.</footer>
+  </div>
 </div>
+
+<script>
+  // Tab "Bản minh hoạ" / "Bản kỹ thuật". Nhớ lựa chọn qua #hash (#ky-thuat, #tong-the, #ai-rag, #chu-giai mở bản kỹ thuật).
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+    var KT = ['#ky-thuat', '#tong-the', '#ai-rag', '#chu-giai'];
+    function show(id, focus) {
+      tabs.forEach(function (t) {
+        var on = t.getAttribute('aria-controls') === id;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+        if (on && focus) t.focus();
+      });
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () {
+        var id = t.getAttribute('aria-controls');
+        show(id);
+        try { history.replaceState(null, '', id === 'ky-thuat' ? '#ky-thuat' : location.pathname + location.search); } catch (e) {}
+      });
+      t.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        var n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        show(n.getAttribute('aria-controls'), true);
+      });
+    });
+    if (KT.indexOf(location.hash) >= 0) show('ky-thuat');
+  })();
+</script>

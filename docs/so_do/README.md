@@ -1,14 +1,43 @@
 # Sơ đồ GlauxFlow (cho khoá luận / slide)
 
+## Bản minh hoạ (cho người không chuyên) — dùng TRƯỚC
+
+Hai sơ đồ hình là chính, ít chữ (mỗi nhãn ≤ 4 từ, ~60–90 âm tiết cả sơ đồ, so với ~800–1000 ở bản kỹ thuật), chữ ≥ 18px,
+tiêu đề 40px, nền trắng, tỉ lệ 16:9 để chiếu slide. Không có tên service, cổng hay giao thức.
+
+| Tệp | viewBox | Nội dung |
+| :-- | :-- | :-- |
+| `minh_hoa_tong_the.svg` | 1600 × 900 | GlauxFlow hoạt động thế nào: 3 nhóm người, khối GlauxFlow, dữ liệu + AI Gemini, 5 bước |
+| `minh_hoa_ai.svg` | 1600 × 900 | Trợ lý AI điều tra một hồ sơ: 5 bước + Người duyệt; dải "AI / Máy / Con người" |
+
+Màu (dùng chung hai bản): **xanh dương** = người dùng, khách hàng · **hồng** = AI · **xanh ngọc** = GlauxFlow, máy kiểm,
+thanh toán an toàn · **cam** = con người quyết định · xám = dữ liệu, kết nối.
+
+Sinh lại (từ `src/`, chỉ cần Python chuẩn; script tự in lỗi tràn/chồng chữ):
+
+```bash
+python minh_hoa_1.py ../minh_hoa_tong_the.svg
+python minh_hoa_2.py ../minh_hoa_ai.svg
+```
+
+`src/hinh.py` chứa các biểu tượng vẽ bằng hình cơ bản (người, máy tính, điện thoại, cú, khiên, ổ khoá, sổ, hoá đơn, tài
+liệu, đám mây, kính lúp, mạng nút). Phông `Be Vietnam Pro, Segoe UI, Arial, sans-serif`; bộ kiểm ước lượng chữ rộng hơn
+12 % (`WSCALE_MH`) để vẫn an toàn khi máy có Be Vietnam Pro.
+
+---
+
+## Phụ lục — bản kỹ thuật
+
 Hai sơ đồ SVG viết tay, không cần phông hay thư viện ngoài (phông hệ thống `Segoe UI, Arial, sans-serif`), nền sáng, tỉ lệ
 hợp slide 16:9. Nội dung bám **code đang chạy** (03/12/2026). Chỗ nào tài liệu cũ nói khác thì sơ đồ theo code (xem cuối trang).
+Sinh lại: `python so_do_1.py ../he_thong_tong_the.svg`, `python so_do_2.py ../ai_rag.svg` (trong `src/`).
 
 | Tệp | viewBox | Nội dung |
 | :-- | :-- | :-- |
 | `he_thong_tong_the.svg` | 1600 × 900 | Kiến trúc tổng thể: người dùng, khách hàng, biên, 11 service, dữ liệu, triển khai |
 | `ai_rag.svg` | 1600 × 1000 | Một lượt điều tra: Intake, vòng agent, Graph RAG, đề xuất và duyệt, thư giải trình |
 
-## Sơ đồ 1 — Kiến trúc tổng thể
+### Sơ đồ 1 — Kiến trúc tổng thể
 
 - **Người dùng nội bộ** (Nhân viên tài chính, Kế toán trưởng, Quản trị hệ thống) dùng trình duyệt và đăng nhập JWT.
   **Khách hàng** không có tài khoản, chỉ vào trang `/verify`: tầng 1 tra mã yêu cầu thanh toán, tầng 2 nhập mã + OTP để
@@ -26,7 +55,7 @@ hợp slide 16:9. Nội dung bám **code đang chạy** (03/12/2026). Chỗ nào
 - **Góc triển khai:** GitHub Actions CI (không bí mật, 0 lượt Gemini). Release đẩy 12 image lên GHCR. VPS kéo image rồi
   chạy bằng Docker Compose; bí mật chỉ nằm trên VPS.
 
-## Sơ đồ 2 — Luồng AI Agent + Graph RAG
+### Sơ đồ 2 — Luồng AI Agent + Graph RAG
 
 1. **Intake cô lập.** Phản hồi thô của khách (không đáng tin) đi qua **một** lượt LLM **không tool** (chế độ Quy tắc dùng
    regex) để ra JSON ý định. Code kiểm JSON bằng Pydantic, kiểm `quote` có nguyên văn trong phản hồi, rồi case-service ghi
@@ -46,7 +75,7 @@ hợp slide 16:9. Nội dung bám **code đang chạy** (03/12/2026). Chỗ nào
 5. **Thư giải trình.** Code điền mẫu → LLM diễn đạt lại (một lượt, chỉ nhận bản mẫu) → code đối chiếu số tiền, ngày, mã (lệch
    thì dùng bản mẫu) → nhân viên duyệt → khách xem ở `/verify` tầng 2.
 
-## Chú giải ký hiệu (dùng chung cho cả hai sơ đồ)
+### Chú giải ký hiệu (hai sơ đồ kỹ thuật)
 
 | Ký hiệu | Ý nghĩa |
 | :-- | :-- |
@@ -64,7 +93,7 @@ hợp slide 16:9. Nội dung bám **code đang chạy** (03/12/2026). Chỗ nào
 | Mũi tên liền tím / hồng | Truy cập kho dữ liệu (SQL, Bolt) / gọi ra Gemini |
 | Số trong vòng tròn | Lời gọi đồng bộ chính, giải thích ở bảng trong sơ đồ 1 |
 
-## Điểm sơ đồ theo code thay vì tài liệu
+### Điểm sơ đồ theo code thay vì tài liệu
 
 | Chủ đề | Tài liệu cũ nói | Code đang chạy (sơ đồ theo) |
 | :-- | :-- | :-- |

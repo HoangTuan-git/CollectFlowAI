@@ -39,8 +39,9 @@ def text_w(s: str, size: float, bold: bool = False) -> float:
 
 
 class Svg:
-    def __init__(self, w, h, title, desc):
+    def __init__(self, w, h, title, desc, font=FONT, wscale=1.0):
         self.w, self.h = w, h
+        self.font, self.wscale = font, wscale   # wscale > 1: ước lượng chữ rộng hơn (phông rộng như Be Vietnam Pro)
         self.el: list[str] = []
         self.texts: list[tuple] = []     # (x0, y0, x1, y1, s)
         self.problems: list[str] = []
@@ -52,7 +53,7 @@ class Svg:
         self.el.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
 
     def text(self, x, y, s, size=12, bold=False, fill=INK, anchor="start", italic=False, check=True):
-        w = text_w(s, size, bold)
+        w = text_w(s, size, bold) * self.wscale
         x0 = x if anchor == "start" else (x - w / 2 if anchor == "middle" else x - w)
         if check:
             self.texts.append((x0, y - size * 0.80, x0 + w, y + size * 0.22, s))
@@ -90,7 +91,7 @@ class Svg:
         return ly
 
     def _fit(self, x, y, w, h, s, size, bold, pad, base):
-        tw = text_w(s, size, bold)
+        tw = text_w(s, size, bold) * self.wscale
         if tw > w - 2 * pad + 2:
             self.problems.append(f"TRÀN NGANG ({tw:.0f} > {w - 2 * pad}): {s!r}")
         if base + size * 0.25 > y + h:
@@ -134,7 +135,7 @@ class Svg:
             defs.append(f'<marker id="{mid}s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" '
                         f'orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="{col}"/></marker>')
         head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" '
-                f'font-family="{FONT}" fill="{INK}" role="img" aria-labelledby="t d">\n'
+                f'font-family="{self.font}" fill="{INK}" role="img" aria-labelledby="t d">\n'
                 f'<title id="t">{escape(self.title)}</title>\n<desc id="d">{escape(self.desc)}</desc>\n'
                 f'<defs>{"".join(defs)}</defs>\n'
                 f'<rect x="0" y="0" width="{self.w}" height="{self.h}" fill="#FFFFFF"/>\n')
