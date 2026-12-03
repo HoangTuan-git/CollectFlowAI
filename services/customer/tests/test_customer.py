@@ -15,13 +15,13 @@ def _imp(client, h, entity, text):
     return client.post(f"/api/admin/imports/{entity}", headers=h, files={"file": (f"{entity}.csv", text.encode())})
 
 
-def test_import_customers_contracts_with_row_errors(client, admin_h, db):
-    r = _imp(client, admin_h, "customers", CUS + "KH-T3,[TEST] Ba,,nobody@demo.local\n").json()
+def test_import_customers_contracts_with_row_errors(client, admin_h, manager_h, db):
+    r = _imp(client, manager_h, "customers", CUS + "KH-T3,[TEST] Ba,,nobody@demo.local\n").json()
     assert r["created"] == 2 and r["errors"][0]["row"] == 4 and "nhân viên" in r["errors"][0]["message"]
     assert db.scalar(select(Customer).where(Customer.code == "KH-T1")).assigned_staff_id == STAFF
-    r = _imp(client, admin_h, "contracts", CON).json()
+    r = _imp(client, manager_h, "contracts", CON).json()
     assert r["created"] == 1 and [e["row"] for e in r["errors"]] == [3, 4]
-    again = _imp(client, admin_h, "customers", CUS).json()
+    again = _imp(client, manager_h, "customers", CUS).json()
     assert again["created"] == 0 and "đã tồn tại" in again["errors"][0]["message"]
     assert db.query(Outbox).filter_by(type="audit.recorded").count() == 3
 
@@ -31,9 +31,9 @@ def test_staff_cannot_import(client, staff_h, db):
     assert db.query(Outbox).filter_by(type="audit.recorded").count() == 1          # forbidden ghi audit
 
 
-def test_internal_lookup_by_code_and_id_needs_scope(client, admin_h, staff_h):
-    _imp(client, admin_h, "customers", CUS)
-    _imp(client, admin_h, "contracts", CON)
+def test_internal_lookup_by_code_and_id_needs_scope(client, admin_h, manager_h, staff_h):
+    _imp(client, manager_h, "customers", CUS)
+    _imp(client, manager_h, "contracts", CON)
     r = client.post("/api/internal/lookup", headers=svc("customer:read"), json={"contract_codes": ["HD-T1"]}).json()
     assert r["contracts"][0]["customer_code"] == "KH-T1" and r["customers"][0]["assigned_staff_id"] == STAFF
     c = client.get("/api/internal/contracts/by-code/HD-T1", headers=svc("customer:read")).json()
@@ -43,9 +43,9 @@ def test_internal_lookup_by_code_and_id_needs_scope(client, admin_h, staff_h):
     assert client.post("/api/internal/lookup", headers=staff_h, json={}).status_code == 403
 
 
-def test_projection_owners_from_case_retry_when_case_down(client, admin_h, db, fakes):
-    _imp(client, admin_h, "customers", CUS)
-    _imp(client, admin_h, "contracts", CON)
+def test_projection_owners_from_case_retry_when_case_down(client, admin_h, manager_h, db, fakes):
+    _imp(client, manager_h, "customers", CUS)
+    _imp(client, manager_h, "contracts", CON)
     cid = db.scalar(select(Customer.id).where(Customer.code == "KH-T1"))
     fakes["case"].owners_by_customer[cid] = [STAFF]
     fakes["case"].down = True
@@ -72,8 +72,8 @@ def test_scope_changed_event_reprojects(db, fakes):
     assert up["node"]["owners"] == ["u-9"]
 
 
-def test_graph_export_requires_scope(client, admin_h):
-    _imp(client, admin_h, "customers", CUS)
+def test_graph_export_requires_scope(client, admin_h, manager_h):
+    _imp(client, manager_h, "customers", CUS)
     assert client.get("/api/internal/graph/export", headers=svc("customer:read")).status_code == 403
     ex = client.get("/api/internal/graph/export", headers=svc("customer:graph")).json()
     assert {p["label"] for p in ex["projections"]} == {"Customer"}
@@ -81,9 +81,10 @@ def test_graph_export_requires_scope(client, admin_h):
 
 # ---------- phân công (03/12; K15): người phụ trách mặc định của khách — CHỈ Kế toán trưởng (admin chỉ xem)
 def test_manager_lists_and_sets_customer_assignee(client, admin_h, manager_h, staff_h, db):
-    _imp(client, admin_h, "customers", "code,name,contact_ref,assigned_staff_email\nKH-P1,Khách P1,a@example.invalid,\n")
+    _imp(client, manager_h, "customers", "code,name,contact_ref,assigned_staff_email\nKH-P1,Khách P1,a@example.invalid,\n")
     cus = db.scalar(select(Customer).where(Customer.code == "KH-P1"))
-    lst = client.get("/api/admin/customers", headers=admin_h)
+    assert client.get("/api/admin/customers", headers=admin_h).status_code == 403    # K22: admin không xem khách
+    lst = client.get("/api/admin/customers", headers=manager_h)
     assert lst.status_code == 200 and any(c["code"] == "KH-P1" and c["assigned_staff_id"] is None for c in lst.json())
     assert client.get("/api/admin/customers", headers=staff_h).status_code == 403
     assert client.get("/api/admin/customers", headers=manager_h).status_code == 200

@@ -67,7 +67,7 @@ export const FLAG_LABEL: Record<string, string> = {
   OVERDUE: "Quá hạn",
 }
 
-export const ROLE_LABEL: Record<string, string> = { admin: "Quản trị hệ thống", manager: "Kế toán trưởng", finance_staff: "Nhân viên tài chính" }
+export const ROLE_LABEL: Record<string, string> = { admin: "Quản trị hệ thống", manager: "Quản trị", finance_staff: "Nhân viên tài chính" }
 
 export const INTENT_LABEL: Record<string, string> = {
   claims_paid: "Khách khai đã trả", disputes_service: "Phàn nàn dịch vụ", disputes_amount: "Không đồng ý số tiền",

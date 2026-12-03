@@ -30,6 +30,7 @@ from collectflow_common.auth import Principal
 from collectflow_common.context import request_id_var, user_token_var
 from collectflow_common.errors import Conflict, Invalid, NotFound, ServiceError, Unauthorized
 from collectflow_common.outbox import emit_audit
+from collectflow_common.roles import sees_all
 
 from agent_service import api, runs
 from agent_service.config import settings
@@ -205,7 +206,7 @@ def create_batch(db: Session, user: Principal, *, case_ids: list[str] | None = N
 
 def _get_visible(db: Session, user: Principal, batch_id: str) -> AgentBatch:
     b = db.get(AgentBatch, batch_id)
-    if b is None or (user.role not in ("admin", "manager") and b.user_id != user.id):   # admin: chỉ xem
+    if b is None or (not sees_all(user.role) and b.user_id != user.id):   # K22: chỉ Quản trị xem lô của người khác
         raise NotFound("Không tìm thấy lô điều tra.")
     return b
 
@@ -217,7 +218,7 @@ def get_batch(db: Session, user: Principal, batch_id: str) -> dict:
 
 def list_batches(db: Session, user: Principal, limit: int = 50) -> list[dict]:
     stmt = select(AgentBatch).order_by(AgentBatch.created_at.desc()).limit(max(1, min(limit, 200)))
-    if user.role not in ("admin", "manager"):           # admin (chỉ xem) + Kế toán trưởng thấy mọi lô
+    if not sees_all(user.role):                         # K22: chỉ Quản trị thấy mọi lô
         stmt = stmt.where(AgentBatch.user_id == user.id)
     return [batch_dict(b) for b in db.scalars(stmt)]
 

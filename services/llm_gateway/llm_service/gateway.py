@@ -17,6 +17,11 @@ tạo ra lượt gọi vô hình (AGENTS.md).
   đã thử lại, 5xx/quá tải, khoá bị từ chối) ⇒ lượt đó chuyển sang khoá 2 và khoá 1 "nghỉ" (xem `KeyPool`). Lỗi do yêu cầu
   (400, sai schema) hay trần CỦA HỆ THỐNG (trần ngày, `max_calls`, hạn mức tháng) KHÔNG chuyển khoá — các trần đó đếm
   TỔNG cả hai khoá và được kiểm lại trước khi chuyển. Không có khoá 2 ⇒ hành vi như cũ.
+- K21: model DỰ PHÒNG `GEMINI_MODEL_FALLBACK` (generate + extract; embedding giữ một model để cùng không gian vector).
+  Quá tải (5xx) tính theo MODEL ⇒ chuyển thẳng sang model kia (không phí thời gian thử khoá 2 trên model đang quá tải) và
+  model quá tải nghỉ `GEMINI_KEY_COOLDOWN_S`. Quota/429/khoá bị từ chối vẫn đổi khoá như K19 — trạng thái nghỉ tính theo
+  (khoá, model) vì quota Gemini tính theo từng model. Chữ ký suy nghĩ mang tên model (`model@base64`): lịch sử có chữ ký
+  của model KHÁC ⇒ các lượt gọi tool cũ gửi dạng văn bản (chữ ký chỉ hợp lệ với model đã sinh ra nó ⇒ tránh lỗi 400).
 """
 
 from __future__ import annotations
@@ -329,7 +334,7 @@ class KeyPool:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
         self._lock = threading.Lock()
-        self._rest: dict[int, tuple[float, str]] = {}
+        self._rest: dict[tuple[int, str], tuple[float, str]] = {}   # K21: (khoá, model) → (nghỉ tới, lý do)
 
     def reset(self) -> None:
         with self._lock:
@@ -339,38 +344,53 @@ class KeyPool:
     def slots() -> list[int]:
         return [1, 2] if settings.gemini_api_key_2 else [1]
 
-    def order(self) -> list[int]:
+    def _expire(self, now: float) -> None:
+        for k in [k for k, (until, _) in self._rest.items() if until <= now]:
+            del self._rest[k]
+
+    def order(self, model: str | None = None) -> list[int]:
+        model = model or settings.gemini_model
         slots, now = self.slots(), self.clock()
         with self._lock:
-            for s in [s for s, (until, _) in self._rest.items() if until <= now]:
-                del self._rest[s]
-            ready = [s for s in slots if s not in self._rest]
+            self._expire(now)
+            ready = [s for s in slots if (s, model) not in self._rest]
             if ready:
                 return ready
-            return [min(slots, key=lambda s: self._rest[s][0])]
+            return [min(slots, key=lambda s: self._rest[(s, model)][0])]
 
-    def rest(self, slot: int, reason: str, seconds: float | None) -> float:
+    def resting_until(self, model: str) -> float | None:
+        """Mọi khoá của `model` đang nghỉ ⇒ thời điểm sớm nhất có khoá hết nghỉ; còn khoá dùng được ⇒ None."""
+        now = self.clock()
+        with self._lock:
+            self._expire(now)
+            rests = [self._rest.get((s, model)) for s in self.slots()]
+            return None if any(r is None for r in rests) else min(r[0] for r in rests)
+
+    def rest(self, slot: int, reason: str, seconds: float | None, model: str | None = None) -> float:
         now = self.clock()
         until = now + seconds if seconds else _next_utc_midnight(now)
         with self._lock:
-            self._rest[slot] = (until, reason)
+            self._rest[(slot, model or settings.gemini_model)] = (until, reason)
         return until
 
-    def ok(self, slot: int) -> None:
+    def ok(self, slot: int, model: str | None = None) -> None:
         with self._lock:
-            self._rest.pop(slot, None)
+            self._rest.pop((slot, model or settings.gemini_model), None)
 
     def status(self) -> dict:
         """Cho `usage/today` (không lộ khoá): số khoá cấu hình, khoá lượt kế tiếp sẽ dùng, khoá nào nghỉ tới khi nào."""
         from datetime import datetime, timezone
 
         configured = int(bool(settings.gemini_api_key)) + int(bool(settings.gemini_api_key_2))
-        order = self.order()
+        chain = generate_models()
+        active = next((m for m in chain if self.resting_until(m) is None), chain[0])
+        order = self.order(active)
         with self._lock:
             rest = dict(self._rest)
-        out: dict[str, Any] = {"keys_configured": configured, "key_active": order[0] if configured else None}
+        out: dict[str, Any] = {"keys_configured": configured, "key_active": order[0] if configured else None,
+                               "models": chain, "model_active": active}
         for s in (1, 2):
-            until, reason = rest.get(s, (None, None))
+            until, reason = rest.get((s, active), (None, None))
             out[f"key{s}_resting_until"] = (datetime.fromtimestamp(until, timezone.utc).replace(tzinfo=None).isoformat()
                                             if until else None)
             out[f"key{s}_rest_reason"] = reason
@@ -380,13 +400,57 @@ class KeyPool:
 _keys = KeyPool()
 
 
+def generate_models() -> list[str]:
+    """K21: chuỗi model cho generate/extract: chính rồi dự phòng (bỏ trống/trùng)."""
+    out: list[str] = []
+    for m in (settings.gemini_model, settings.gemini_model_fallback):
+        m = (m or "").strip()
+        if m and m not in out:
+            out.append(m)
+    return out
+
+
+# Model của lượt thử GẦN NHẤT trong request (ghi vào llm_task_logs.model khi chuyển khoá/model).
+_model_var: contextvars.ContextVar[str | None] = contextvars.ContextVar("llm_model", default=None)
+
+
+def _call_models(fn: Callable[[Any, str], Any], limiter: RateLimiter, rpm: int, sleep: Callable[[float], Any], *,
+                 client: Any = None, client2: Any = None,
+                 on_switch: Callable[[BaseException, int], None] | None = None,
+                 on_model_switch: Callable[[BaseException, str], None] | None = None) -> tuple[Any, str]:
+    """K21: gọi `fn(client, model)` lần lượt theo chuỗi model (bỏ qua model mà MỌI khoá đang nghỉ, trừ khi tất cả đều
+    nghỉ). Mỗi model đi qua `_call_keys`. Lỗi nhà cung cấp (trừ khoá bị từ chối — đổi model không cứu) ⇒
+    `on_model_switch(exc, model_hỏng)` rồi sang model kế. Trả (kết quả, model đã trả lời)."""
+    chain = generate_models()
+    ready = [m for m in chain if _keys.resting_until(m) is None]
+    cands = ready or [min(chain, key=lambda m: _keys.resting_until(m) or 0.0)]
+    for i, model in enumerate(cands):
+        _model_var.set(model)
+        last = i == len(cands) - 1
+        try:
+            out = _call_keys(lambda cli, m=model: fn(cli, m), limiter, rpm, sleep, client=client, client2=client2,
+                             on_switch=on_switch, model=model, model_fallback=not last)
+        except Exception as exc:  # noqa: BLE001
+            fault = _provider_fault(exc)
+            if fault is None or fault[0] == "key_rejected" or last:
+                raise
+            if on_model_switch:
+                on_model_switch(exc, model)
+            logger.warning("llm_gateway: model %s lỗi nhà cung cấp (%s), chuyển sang %s", model, fault[0], cands[i + 1])
+            continue
+        return out, model
+    raise RuntimeError("không có model nào để gọi")  # không tới được
+
+
 def _call_keys(fn: Callable[[Any], Any], limiter: RateLimiter, rpm: int, sleep: Callable[[float], Any], *, units: int = 1,
-               client: Any = None, client2: Any = None, on_switch: Callable[[BaseException, int], None] | None = None) -> Any:
+               client: Any = None, client2: Any = None, on_switch: Callable[[BaseException, int], None] | None = None,
+               model: str | None = None, model_fallback: bool = False) -> Any:
     """Gọi `fn(client)` qua `_call_with_retry` lần lượt theo `_keys.order()`. Khoá gặp lỗi nhà cung cấp ⇒ ghi nghỉ (chỉ khi
     có khoá 2) rồi — nếu còn khoá — `on_switch(exc, khoá_hỏng)` (ghi log lượt hỏng + KIỂM LẠI trần hệ thống, có thể ném)
     và thử khoá kế. Lỗi khác ⇒ ném ngay. Hết khoá ⇒ ném lỗi của khoá cuối (provider_daily_quota/provider_error như cũ)."""
-    order = _keys.order()
-    backup = len(_keys.slots()) > 1
+    model = model or settings.gemini_model
+    order = _keys.order(model)
+    backup = len(_keys.slots()) > 1 or len(generate_models()) > 1
     for i, slot in enumerate(order):
         _slot_var.set(slot)
         try:
@@ -396,9 +460,14 @@ def _call_keys(fn: Callable[[Any], Any], limiter: RateLimiter, rpm: int, sleep: 
             fault = _provider_fault(exc)
             if fault is None:
                 raise
+            if fault[0] == "provider_unavailable" and model_fallback:
+                # K21: quá tải tính theo MODEL ⇒ mọi khoá của model này nghỉ, sang thẳng model dự phòng (không thử khoá 2)
+                for s in _keys.slots():
+                    _keys.rest(s, fault[0], fault[1], model)
+                raise
             if backup:
-                until = _keys.rest(slot, *fault)
-                logger.warning("llm_gateway: khoá %d lỗi nhà cung cấp (%s), nghỉ tới %s UTC", slot, fault[0],
+                until = _keys.rest(slot, *fault, model)
+                logger.warning("llm_gateway: khoá %d (%s) lỗi nhà cung cấp (%s), nghỉ tới %s UTC", slot, model, fault[0],
                                time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(until)))
             if i == len(order) - 1:
                 raise
@@ -406,17 +475,20 @@ def _call_keys(fn: Callable[[Any], Any], limiter: RateLimiter, rpm: int, sleep: 
                 on_switch(exc, slot)
             logger.warning("llm_gateway: chuyển sang khoá %d", order[i + 1])
             continue
-        _keys.ok(slot)
+        _keys.ok(slot, model)
         return out
     raise RuntimeError("không có khoá nào để gọi")  # không tới được: order() luôn có ≥ 1 khoá
 
 
-def _switch_logger(db: Session, run_id: str | None, model: str, t0: list[float], tokens_in: int = 0):
-    """on_switch chuẩn: một dòng log `failed` cho lượt của khoá hỏng (nó đã tốn quota, tính vào trần), rồi kiểm lại trần
-    ngày + hạn mức tháng TRƯỚC khi dùng khoá 2 — khoá 2 không được dùng để lách trần của hệ thống."""
-    def cb(exc: BaseException, slot: int) -> None:
-        log_llm_call(db, run_id=run_id, model=model, tokens_in=tokens_in, status="failed",
-                     error=f"[chuyển khoá] {type(exc).__name__}: {exc}", latency_ms=(time.perf_counter() - t0[0]) * 1000)
+def _switch_logger(db: Session, run_id: str | None, model: str | None, t0: list[float], tokens_in: int = 0,
+                   tag: str = "chuyển khoá"):
+    """on_switch chuẩn: một dòng log `failed` cho lượt của khoá/model hỏng (nó đã tốn quota, tính vào trần), rồi kiểm lại
+    trần ngày + hạn mức tháng TRƯỚC khi thử tiếp — khoá 2/model 2 không được dùng để lách trần của hệ thống.
+    `model=None` ⇒ model của lượt thử gần nhất (K21: generate/extract đổi model giữa chừng)."""
+    def cb(exc: BaseException, _which: Any) -> None:
+        log_llm_call(db, run_id=run_id, model=model or _model_var.get() or settings.gemini_model, tokens_in=tokens_in,
+                     status="failed", error=f"[{tag}] {type(exc).__name__}: {exc}",
+                     latency_ms=(time.perf_counter() - t0[0]) * 1000)
         t0[0] = time.perf_counter()
         check_daily_cap(db)
         _quota_check(db)
@@ -443,16 +515,34 @@ def _parse_arguments(raw: Any) -> dict:
     return {}
 
 
-def _signature_text(sig: Any) -> str | None:
-    """`thought_signature` (bytes, nội dung CHÍNH LÀ base64) → chuỗi base64 để mang trong lịch sử lượt chạy."""
+def _signature_text(sig: Any, model: str | None = None) -> str | None:
+    """`thought_signature` (bytes, nội dung CHÍNH LÀ base64) → chuỗi base64 để mang trong lịch sử lượt chạy.
+    K21: có `model` ⇒ `model@base64` (chữ ký chỉ hợp lệ với model đã sinh ra nó)."""
     if not isinstance(sig, (bytes, bytearray)) or not sig:
         return None
     try:
         text = bytes(sig).decode("ascii")
         base64.b64decode(text, validate=True)
-        return text
     except (UnicodeDecodeError, ValueError):
-        return base64.b64encode(bytes(sig)).decode("ascii")
+        text = base64.b64encode(bytes(sig)).decode("ascii")
+    return f"{model}@{text}" if model else text
+
+
+def _split_signature(sig: str) -> tuple[str | None, str]:
+    """`model@base64` → (model, base64); chữ ký cũ không có model ⇒ (None, base64) — coi như của model đang gọi."""
+    if "@" in sig:
+        m, b = sig.split("@", 1)
+        return m, b
+    return None, sig
+
+
+def _foreign_signatures(messages: list[dict], model: str) -> bool:
+    for m in messages:
+        for tc in m.get("tool_calls") or []:
+            sig = tc.get("thought_signature")
+            if sig and _split_signature(sig)[0] not in (None, model):
+                return True
+    return False
 
 
 _FINISH_BI_CHAN = {"SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT"}
@@ -472,8 +562,10 @@ def _blocked_reason(resp: Any, has_calls: bool) -> str | None:
     return fr if fr in _FINISH_BI_CHAN and not has_calls else None
 
 
-def _to_contents(messages: list[dict], gtypes: Any) -> tuple[str | None, list[Any]]:
-    """Định dạng nội bộ ({role: system|user|assistant|tool, content, tool_calls?, tool_name?}) → Gemini Contents."""
+def _to_contents(messages: list[dict], gtypes: Any, model: str | None = None) -> tuple[str | None, list[Any]]:
+    """Định dạng nội bộ ({role: system|user|assistant|tool, content, tool_calls?, tool_name?}) → Gemini Contents.
+    K21: lịch sử có chữ ký của model KHÁC `model` ⇒ lượt gọi tool + kết quả cũ gửi dạng VĂN BẢN (không function_call)."""
+    as_text = bool(model) and _foreign_signatures(messages, model)
     system: list[str] = []
     contents: list[Any] = []
     pending: list[Any] = []
@@ -494,7 +586,11 @@ def _to_contents(messages: list[dict], gtypes: Any) -> tuple[str | None, list[An
                 body = m.get("content") or ""
             if not isinstance(body, dict):
                 body = {"result": body}
-            pending.append(gtypes.Part(function_response=gtypes.FunctionResponse(name=m.get("tool_name") or "tool", response=body)))
+            name = m.get("tool_name") or "tool"
+            if as_text:
+                pending.append(gtypes.Part(text=f"[Kết quả công cụ {name}] {json.dumps(body, ensure_ascii=False)}"))
+            else:
+                pending.append(gtypes.Part(function_response=gtypes.FunctionResponse(name=name, response=body)))
         else:
             flush()
             if role == "assistant":
@@ -503,10 +599,15 @@ def _to_contents(messages: list[dict], gtypes: Any) -> tuple[str | None, list[An
                     parts.append(gtypes.Part(text=m["content"]))
                 for tc in m.get("tool_calls") or []:
                     fn = tc.get("function") or {}
+                    args = _parse_arguments(fn.get("arguments"))
+                    if as_text:
+                        parts.append(gtypes.Part(text=f"[Đã gọi công cụ {fn.get('name')}] {json.dumps(args, ensure_ascii=False)}"))
+                        continue
                     sig = tc.get("thought_signature")
+                    sig_b64 = _split_signature(sig)[1] if sig else None
                     parts.append(gtypes.Part(
-                        function_call=gtypes.FunctionCall(name=fn.get("name"), args=_parse_arguments(fn.get("arguments"))),
-                        **({"thought_signature": base64.b64decode(sig)} if sig else {})))
+                        function_call=gtypes.FunctionCall(name=fn.get("name"), args=args),
+                        **({"thought_signature": base64.b64decode(sig_b64)} if sig_b64 else {})))
                 if parts:
                     contents.append(gtypes.Content(role="model", parts=parts))
             else:
@@ -522,24 +623,29 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
     Mọi lượt (kể cả hỏng) ghi `llm_task_logs`; lỗi được ném lại. `client`/`client2`/`sleep` để test tiêm giả."""
     from google.genai import types as gtypes
 
-    model = settings.gemini_model
     check_daily_cap(db)
     _quota_check(db)
     _slot_var.set(None)
+    _model_var.set(None)
     t0 = [time.perf_counter()]
     try:
-        system, contents = _to_contents(messages, gtypes)
         decls = [gtypes.FunctionDeclaration(name=t["name"], description=t["description"], parameters_json_schema=t["parameters"])
                  for t in tools]
-        config = gtypes.GenerateContentConfig(
-            system_instruction=system, temperature=temperature,
-            tools=[gtypes.Tool(function_declarations=decls)] if decls else None,
-            automatic_function_calling=gtypes.AutomaticFunctionCallingConfig(disable=True))
-        resp = _call_keys(lambda cli: cli.models.generate_content(model=model, contents=contents, config=config),
-                          _limiter, settings.gemini_rpm, sleep, client=client, client2=client2,
-                          on_switch=_switch_logger(db, run_id, model, t0))
+
+        def call(cli: Any, m: str) -> Any:
+            system, contents = _to_contents(messages, gtypes, m)
+            config = gtypes.GenerateContentConfig(
+                system_instruction=system, temperature=temperature,
+                tools=[gtypes.Tool(function_declarations=decls)] if decls else None,
+                automatic_function_calling=gtypes.AutomaticFunctionCallingConfig(disable=True))
+            return cli.models.generate_content(model=m, contents=contents, config=config)
+
+        resp, model = _call_models(call, _limiter, settings.gemini_rpm, sleep, client=client, client2=client2,
+                                   on_switch=_switch_logger(db, run_id, None, t0),
+                                   on_model_switch=_switch_logger(db, run_id, None, t0, tag="chuyển model"))
     except Exception as exc:  # noqa: BLE001
-        _log_failure(db, exc, run_id=run_id, model=model, latency_ms=(time.perf_counter() - t0[0]) * 1000)
+        _log_failure(db, exc, run_id=run_id, model=_model_var.get() or settings.gemini_model,
+                     latency_ms=(time.perf_counter() - t0[0]) * 1000)
         raise
     started = t0[0]
 
@@ -551,7 +657,7 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
         fc = getattr(part, "function_call", None)
         if fc is not None and getattr(fc, "name", None):
             calls.append({"name": fc.name, "arguments": _parse_arguments(getattr(fc, "args", None)),
-                          "signature": _signature_text(getattr(part, "thought_signature", None))})
+                          "signature": _signature_text(getattr(part, "thought_signature", None), model)})
         elif getattr(part, "text", None) and not getattr(part, "thought", False):
             text_parts.append(part.text)
     usage = getattr(resp, "usage_metadata", None)
@@ -561,8 +667,8 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
                  latency_ms=(time.perf_counter() - started) * 1000)
     blocked = _blocked_reason(resp, bool(calls))
     if blocked:
-        return {"text": "", "tool_calls": [], "blocked": blocked}
-    return {"text": "".join(text_parts).strip(), "tool_calls": calls, "blocked": None}
+        return {"text": "", "tool_calls": [], "blocked": blocked, "model": model}
+    return {"text": "".join(text_parts).strip(), "tool_calls": calls, "blocked": None, "model": model}
 
 
 # ---------- Embedding (Graph RAG, D11). Port từ NexisHire longmem/embedder.py: lô ≤ 100, task_type, chuẩn hoá L2,
@@ -601,7 +707,7 @@ def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str 
         t0 = [time.perf_counter()]
         try:
             res = _call_keys(lambda cli: cli.models.embed_content(model=model, contents=batch, config=cfg),
-                             _embed_limiter, rpm, sleep, units=len(batch), client=client, client2=client2,
+                             _embed_limiter, rpm, sleep, units=len(batch), client=client, client2=client2, model=model,
                              on_switch=_switch_logger(db, run_id, model, t0, tokens_in=len(batch)))
             embs = list(getattr(res, "embeddings", None) or [])
             if len(embs) != len(batch):
@@ -774,20 +880,22 @@ def extract(db: Session, image_b64: str, mime: str, prompt: str, schema: dict, *
     data = decode_image(image_b64, mime)
     from google.genai import types as gtypes
 
-    model = settings.gemini_model
     check_daily_cap(db)
     _quota_check(db)
     _slot_var.set(None)
+    _model_var.set(None)
     t0 = [time.perf_counter()]
     try:
         contents = [gtypes.Content(role="user", parts=[gtypes.Part.from_bytes(data=data, mime_type=mime)])]
         config = gtypes.GenerateContentConfig(system_instruction=prompt, temperature=0.0,
                                               response_mime_type="application/json", response_json_schema=schema)
-        resp = _call_keys(lambda cli: cli.models.generate_content(model=model, contents=contents, config=config),
-                          _limiter, settings.gemini_rpm, sleep, client=client, client2=client2,
-                          on_switch=_switch_logger(db, run_id, model, t0))
+        resp, model = _call_models(lambda cli, m: cli.models.generate_content(model=m, contents=contents, config=config),
+                                   _limiter, settings.gemini_rpm, sleep, client=client, client2=client2,
+                                   on_switch=_switch_logger(db, run_id, None, t0),
+                                   on_model_switch=_switch_logger(db, run_id, None, t0, tag="chuyển model"))
     except Exception as exc:  # noqa: BLE001
-        _log_failure(db, exc, run_id=run_id, model=model, latency_ms=(time.perf_counter() - t0[0]) * 1000)
+        _log_failure(db, exc, run_id=run_id, model=_model_var.get() or settings.gemini_model,
+                     latency_ms=(time.perf_counter() - t0[0]) * 1000)
         raise
     started = t0[0]
     usage = getattr(resp, "usage_metadata", None)

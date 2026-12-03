@@ -12,7 +12,7 @@ from identity_service.db import SessionLocal  # noqa: E402
 
 DEMO_USERS = [
     ("admin@demo.local", "Quản trị hệ thống (demo)", "admin", 0),          # IT: KHÔNG quyền tài chính (K15)
-    ("manager@demo.local", "Kế toán trưởng (demo)", "manager", 100_000_000),
+    ("manager@demo.local", "Quản trị (demo)", "manager", 100_000_000),   # K22: hiển thị "Quản trị"
     ("staff@demo.local", "Nhân viên tài chính (demo)", "finance_staff", 5_000_000),
     ("staff2@demo.local", "Nhân viên tài chính 2 (demo)", "finance_staff", 5_000_000),
 ]

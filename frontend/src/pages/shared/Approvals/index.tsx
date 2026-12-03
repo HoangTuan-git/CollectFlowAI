@@ -40,7 +40,7 @@ export default function Approvals() {
       <div className="flex items-center gap-2">
       <h1 className="text-xl font-bold">Phê duyệt</h1>
       <Alert dismissKey="approvals-limit" tone="blue">
-        Hạn mức duyệt của bạn: <b>{vnd(user?.approval_limit)}</b>{user?.role === "manager" ? " (Kế toán trưởng: duyệt được cả đề xuất chuyển cấp)" : ""}. Không vai trò nào duyệt vượt hạn mức. Hệ thống kiểm tra lại Rule Engine trên dữ liệu mới nhất ngay lúc duyệt; vượt hạn mức hoặc dữ liệu đã đổi sẽ bị từ chối.
+        Hạn mức duyệt của bạn: <b>{vnd(user?.approval_limit)}</b>{user?.role === "manager" ? " (Quản trị: duyệt được cả đề xuất chuyển cấp)" : ""}. Không vai trò nào duyệt vượt hạn mức. Hệ thống kiểm tra lại Rule Engine trên dữ liệu mới nhất ngay lúc duyệt; vượt hạn mức hoặc dữ liệu đã đổi sẽ bị từ chối.
       </Alert>
       </div>
       {flash && <Alert tone="green">{flash}</Alert>}

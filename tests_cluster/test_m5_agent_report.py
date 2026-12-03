@@ -31,10 +31,10 @@ def test_investigate_rules_via_gateway_and_run_scope(api, staff, staff2):
     assert _cases(api, staff)["CF-1001"]["balance"] == bal                               # B1: agent không đổi tiền
 
 
-def test_agent_audit_reaches_report_and_admin_only(api, staff, admin):
+def test_agent_audit_reaches_report_and_admin_only(api, staff, admin, manager):
     rid = api.post("/cases/CF-1002/investigate", headers=staff, json={"mode": "rules"}, timeout=180).json()["run_id"]
     ok = _poll(lambda: any(x["action"] == "investigate" and (x.get("after") or {}).get("run_id") == rid
-                           for x in api.get("/audit-logs", headers=admin, params={"action": "investigate"}).json()))
+                           for x in api.get("/audit-logs", headers=manager, params={"action": "investigate"}).json()))
     assert ok, "audit investigate từ agent-service chưa tới audit-report-service"
     assert api.get("/audit-logs", headers=staff).status_code == 403
     assert api.get("/admin/status", headers=staff).status_code == 403                    # case-service ghi forbidden
@@ -45,7 +45,7 @@ def test_agent_audit_reaches_report_and_admin_only(api, staff, admin):
     assert found, "audit forbidden của case-service chưa tới audit-report-service"
 
 
-def test_agent_run_reaches_graph_and_rebuild_matches(api, staff, admin):
+def test_agent_run_reaches_graph_and_rebuild_matches(api, staff, admin, manager):
     rid = api.post("/cases/CF-1003/investigate", headers=staff, json={"mode": "rules"}, timeout=180).json()["run_id"]
     ok = _poll(lambda: any(n["id"] == rid for n in api.get("/cases/CF-1003/graph", headers=staff, params={"depth": 1})
                            .json()["nodes"]))

@@ -8,7 +8,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./llm_dev.db"
     identity_jwks_url: str = "http://identity:8000/.well-known/jwks.json"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    # K21: model DỰ PHÒNG — chỉ dùng khi model chính lỗi THUỘC NHÀ CUNG CẤP (quá tải 5xx, 429, hết quota ngày): mỗi model có
+    # sức chứa/quota riêng nên đổi model cứu được lúc đổi khoá thì không (quá tải theo model). Trống/trùng ⇒ chỉ một model.
+    gemini_model_fallback: str = "gemini-3.1-flash-lite"
     gemini_rpm: int = 15
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_embed_dim: int = 768

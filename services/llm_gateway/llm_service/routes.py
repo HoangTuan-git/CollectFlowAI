@@ -137,7 +137,7 @@ def extract(body: ExtractIn, _p: Principal = Depends(need("llm:extract")), db: S
 
     def call():
         out = gateway.extract(db, body.image_b64, body.mime, body.prompt, body.response_schema, run_id=body.run_id)
-        return {**out, "model": settings.gemini_model, "calls_used": gateway.calls_used()}
+        return {**out, "model": gateway._model_var.get() or settings.gemini_model, "calls_used": gateway.calls_used()}
     return _run(call)
 
 
@@ -165,6 +165,7 @@ def usage_today(_p: Principal = Depends(need("llm:usage")), db: Session = Depend
                              .group_by(LlmTaskLog.key_slot)).all())
     # K19 (chỉ THÊM trường): số khoá cấu hình, khoá lượt kế tiếp dùng, khoá nào nghỉ tới khi nào (UTC) — không lộ khoá.
     return {"configured": bool(settings.gemini_api_key), "model": settings.gemini_model,
+            "model_fallback": settings.gemini_model_fallback or None,
             "embed_model": settings.gemini_embed_model, "embed_dim": settings.gemini_embed_dim,
             "rpm": settings.gemini_rpm, "embed_texts_per_min": settings.gemini_embed_rpm,
             "daily_cap": settings.gemini_daily_cap, "used_today": sum(used.values()), "failed_today": used.get("failed", 0),

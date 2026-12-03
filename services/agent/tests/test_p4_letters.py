@@ -276,9 +276,10 @@ def test_approve_reject_and_scope(lc):
     assert lc.post(f"/api/letters/{x['id']}/approve", headers=H("staff@demo.local"), json={}).status_code == 409
     assert lc.patch(f"/api/letters/{x['id']}", headers=H("staff@demo.local"), json={"content": x["content"]}).status_code == 409
     assert _audit_has("letter_approve")
-    # K15: quản trị hệ thống XEM được nhưng không sửa/duyệt/từ chối; Kế toán trưởng từ chối bản nháp mới
+    # K22: quản trị hệ thống KHÔNG xem, không sửa/duyệt/từ chối; Quản trị từ chối bản nháp mới
     _rules(lc)
-    y = lc.get("/api/cases/CF-1001/letters", headers=H("admin@demo.local")).json()[0]
+    assert lc.get("/api/cases/CF-1001/letters", headers=H("admin@demo.local")).status_code in (403, 404)
+    y = lc.get("/api/cases/CF-1001/letters", headers=H("manager@demo.local")).json()[0]
     assert y["status"] == "DRAFT"
     for call in (lambda h: lc.post(f"/api/letters/{y['id']}/reject", headers=h, json={"note": "x"}),
                  lambda h: lc.post(f"/api/letters/{y['id']}/approve", headers=h, json={}),

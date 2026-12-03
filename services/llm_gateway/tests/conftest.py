@@ -16,7 +16,9 @@ from tests.keys import PRIV, PUB, svc_token  # noqa: E402,F401
 
 
 @pytest.fixture(autouse=True)
-def _fresh():
+def _fresh(monkeypatch):
+    # K21: test cũ viết cho MỘT model ⇒ mặc định tắt model dự phòng; test_model_fallback.py tự bật.
+    monkeypatch.setattr(gateway.settings, "gemini_model_fallback", "")
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     gateway._limiter.reset()

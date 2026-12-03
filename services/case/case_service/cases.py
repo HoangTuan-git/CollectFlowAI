@@ -333,7 +333,7 @@ def reassign_cases(db: Session, user: User, case_ids: list[str], owner_id: str, 
     if not target.active:
         raise Invalid("Nhân viên nhận đang bị khoá.")
     if target.role not in ASSIGNABLE_ROLES:
-        raise Invalid("Chỉ giao hồ sơ cho nhân viên tài chính hoặc Kế toán trưởng.")
+        raise Invalid("Chỉ giao hồ sơ cho nhân viên tài chính hoặc Quản trị.")
     ids = list(dict.fromkeys(i for i in case_ids if i))
     if not ids:
         raise Invalid("Chưa chọn hồ sơ nào.")

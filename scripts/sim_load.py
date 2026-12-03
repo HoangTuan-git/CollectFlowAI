@@ -60,7 +60,7 @@ class Loader:
     def __init__(self, http: Any, headers: dict[str, dict], data: Path, log: Callable[[str], None] = print,
                  allow_other: bool = False):
         self.h, self.hdr, self.dir, self.log, self.allow_other = http, headers, data, log, allow_other
-        self.admin = headers["admin@demo.local"]          # tích hợp dữ liệu: nhập CSV, mở hồ sơ quá hạn
+        self.admin = headers["manager@demo.local"]        # K22: nhập CSV / mở hồ sơ quá hạn / xem toàn bộ = Quản trị (manager)
         self.manager = headers["manager@demo.local"]      # K15: nghiệp vụ (tải/duyệt văn bản, hồ sơ chưa có người phụ trách)
         self.scen = json.loads((data / "scenarios.json").read_text(encoding="utf-8"))["hoa_don"]
         self.stats: dict[str, Any] = {}

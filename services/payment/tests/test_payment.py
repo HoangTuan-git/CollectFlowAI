@@ -127,7 +127,7 @@ def test_k15_admin_cannot_issue_or_callback_manager_can(client, db, staff_h, adm
     assert client.post("/api/payments/mock/callback", headers=admin_h,
                        json={"provider_ref": ref, "result": "SUCCESS"}).status_code == 403
     assert fakes["core"].payments == {}
-    assert len(client.get("/api/payment-requests", headers=admin_h).json()) == 1          # XEM được (chỉ đọc)
+    assert client.get("/api/payment-requests", headers=admin_h).json() == []              # K22: không xem yêu cầu TT
     assert len(client.get("/api/payment-requests", headers=manager_h).json()) == 1
     assert client.post("/api/payments/mock/callback", headers=manager_h,
                        json={"provider_ref": ref, "result": "SUCCESS"}).json()["request_status"] == "SUCCEEDED"

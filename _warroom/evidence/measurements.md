@@ -6,6 +6,20 @@
 
 ---
 
+## M42 — K22 bỏ trùng admin/manager: nguồn dữ liệu + chính sách + phân công CHỈ manager (hiển thị "Quản trị"); nhật ký chia đôi ở report-service (`audit_scope`, trường `category`); admin quyền tối thiểu (không xem dữ liệu nghiệp vụ) (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+Phát hiện: admin NHẬP được CSV giao dịch/hoá đơn (đưa tiền vào số dư) — trái luật 6. Chủ dự án chốt 3 câu: nguồn dữ liệu chỉ manager + đổi tên hiển thị "Kế toán trưởng" ⇒ "Quản trị"; nhật ký chia 2 + Quản trị giám sát thay đổi người dùng; admin quyền tối thiểu.
+Sửa: `roles.py` SEE_ALL/DATA = (manager,); customer/ledger import, open-overdue, chính sách, tài liệu ⇒ manager; admin đọc nghiệp vụ ⇒ rỗng/404 (như người không phụ trách hồ sơ); hạn mức AI chuyển sang trang Người dùng & hệ thống; trang chủ admin = /admin/settings; seed ledger + sim_load nhập bằng manager; tên demo "Quản trị (demo)". Test: 602 đơn vị đạt (agent 211, case 119, llm 81, payment 60, ledger 32, document 22, kg 21, approval 19, libs 13, identity 10, customer 9, report 5); tests_cluster sửa theo (chưa chạy cụm trắng). docs/07 §11 + AGENTS.md luật 6 cập nhật.
+
+## M41 — Lỗi "Glaux gặp lỗi hệ thống" trên web: Gemini 503 "high demand" (quá tải phía Google, theo MODEL) ⇒ K21 model dự phòng; VPS đổi `GEMINI_MODEL=gemini-3.5-flash-lite` (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+Nhật ký `llm_task_logs` 14:07–14:09 UTC: 4 lượt `gemini-3.1-flash-lite` (prod lấy model từ `.env` dev — không phải 2.5-flash như ước đoán ban đầu); khoá 1 hỏng ⇒ khoá 2 cứu 1 lượt (K19 chạy đúng) rồi cả hai khoá 503 ⇒ đổi khoá không cứu được quá tải theo model.
+K21 (chủ dự án: "chỉ dùng Gemini 3.1 Flash Lite và 3.5 Flash Lite"; tên tra bằng `models.list`): chính 3.5, dự phòng 3.1 (`GEMINI_MODEL_FALLBACK`). Quá tải ⇒ sang thẳng model kia (không thử khoá 2 trên model quá tải), model quá tải nghỉ `GEMINI_KEY_COOLDOWN_S`; quota/429 ⇒ đổi khoá trước, trạng thái nghỉ theo (khoá, model). Chữ ký suy nghĩ mang tên model (`model@b64`); lịch sử có chữ ký model khác ⇒ lượt gọi tool cũ gửi dạng văn bản (tránh 400). Embedding không đổi. Test: llm-gateway 68 → 81, toàn bộ 601 đạt. ⚠ Chưa đo chất lượng agent trên dòng 3.x Flash Lite (temperature 0 — Google khuyên 1.0 cho Gemini 3) — cần eval có trần lượt.
+
+## M40 — VPS lên `sha-b9326c5` (main sau PR #16: K15 tách vai trò, K17 GlauxFlow, K18 phạm vi câu hỏi AI, K19 khoá Gemini dự phòng, K20 sơ đồ + MoMo sandbox/gửi thư của Duyên): 12 service healthy chạy image mới, migration llm `llm_0003`, seed 4 tài khoản (thêm `manager@demo.local`), llm-gateway nhận 2 khoá (khác nhau); deploy_check HTTPS ĐẠT HẾT (đăng nhập admin/manager/staff/staff2, `llm: true`) (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+Cách làm: sao lưu `.env.prod` ⇒ `git archive b9326c5 infrastructure scripts | ssh tar -x` ⇒ `set_env_keys.py` (IMAGE_TAG + GEMINI_API_KEY_2 từ `~/.collectflow/prod.secrets.env`, qua stdin) ⇒ pull + `up -d --wait` ⇒ restart gateway ⇒ `seed_demo.py` ⇒ `deploy_check.py`. Biến mới MoMo/SMTP đều tuỳ chọn (MOMO_MODE=off, SMTP trống ⇒ Mailpit). Lưu ý: dấu cách trong `$HOME` máy dự án làm hỏng `ssh -i $HOME/...` ⇒ dùng `~/.ssh/...`.
+
 ## M39 — VPS lên `sha-2a33009` (main sau PR #9: phần Duyên — hạn mức AI tháng, healthcheck thưa hơn, giao diện — + P4 + sửa `HttpLlm.get(params)`) + tên miền **glauxflow.click** (HTTPS Let's Encrypt) + bí mật như local + embed: 12 service healthy, migration agent ag_0003 · llm llm_0002 · payment pay_0004; deploy_check qua HTTPS ĐẠT HẾT (gồm HSTS, `llm: true`); embed 239/239 đoạn, **6 lượt Gemini** (2026-12-03, S02) 🟢 `HT`
 
 **Không triển khai `sha-ffb3862`** (main trước PR #9): thiếu P4 (DB đã ag_0003 ⇒ agent không khởi động) + mang lỗi `HttpLlm.get` không nhận `params` (mọi lượt điều tra LLM trả 500 — tìm ra ở cụm dựng trắng, đã sửa 7935dff).

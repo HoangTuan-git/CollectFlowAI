@@ -100,7 +100,7 @@ class DocumentDetail(DocumentOut):
 
 router = APIRouter()
 user_dep = auth.user()
-editor_dep = auth.require_role("admin", "manager")      # xem/soạn nháp chính sách (K15)
+editor_dep = auth.require_role("manager")               # xem/soạn nháp chính sách: chỉ Quản trị (K22)
 manager_dep = auth.require_role("manager")              # DUYỆT/thu hồi tài liệu + phiên bản chính sách (K15)
 
 

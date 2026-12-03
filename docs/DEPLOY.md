@@ -98,6 +98,11 @@ bao giờ lên GitHub.
   thời: `GEMINI_KEY_COOLDOWN_S`, mặc định 300 giây). `GEMINI_DAILY_CAP`, `max_calls` và hạn mức AI tháng tính TỔNG hai khoá.
   Dùng cùng `GEMINI_MODEL`/`GEMINI_EMBED_MODEL` (embedding cùng không gian vector). Kiểm: trang Trạng thái hệ thống
   (`keys_configured`, `key_active`, `key1_resting_until`) — không lộ khoá; `llm_task_logs.key_slot` ghi lượt nào đi khoá nào.
+- **Model (K21)**: chỉ dùng `GEMINI_MODEL=gemini-3.5-flash-lite` + `GEMINI_MODEL_FALLBACK=gemini-3.1-flash-lite` (đặt trong
+  `prod.secrets.env`, đẩy như trên, rồi `up -d --wait llm-gateway`). Model chính báo QUÁ TẢI (503 "high demand" — tính theo
+  model nên đổi khoá không cứu) ⇒ chuyển thẳng sang model dự phòng và model chính nghỉ `GEMINI_KEY_COOLDOWN_S`; hết quota /
+  429 kéo dài ⇒ đổi khoá trước (quota tính theo từng model), hết khoá mới đổi model. Embedding không đổi model.
+  Kiểm: Trạng thái hệ thống (`models`, `model_active`); `llm_task_logs.model` ghi model đã trả lời từng lượt.
 - **Sao lưu** toàn bộ `.env.prod` về máy dự án sau mỗi lần đổi khoá (dựng lại máy chủ không phải tạo lại khoá; mất bản sao lưu
   + mất máy chủ ⇒ mất mật khẩu DB):
   ```bash

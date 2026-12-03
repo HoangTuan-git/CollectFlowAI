@@ -295,7 +295,7 @@ const STAFF_DOC_KINDS = ["email", "receipt", "minutes", "other"]
 function DocumentsCard({ caseId }: { caseId: string }) {
   const canWrite = useCanWrite()
   const { session } = useAuth()
-  const isAdmin = session?.user.role === "manager"   // K15: tải hợp đồng/phụ lục vào hồ sơ = Kế toán trưởng
+  const isAdmin = session?.user.role === "manager"   // K15/K22: tải hợp đồng/phụ lục vào hồ sơ = Quản trị
   const docs = useLoad(() => api.get<DocumentOut[]>(`/documents?case=${caseId}`), [caseId])
   const [open, setOpen] = useState<DocumentDetail | null>(null)
   const [file, setFile] = useState<File | null>(null)
