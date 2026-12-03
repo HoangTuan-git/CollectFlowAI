@@ -6,6 +6,10 @@
 
 ---
 
+## M40 — VPS lên `sha-b9326c5` (main sau PR #16: K15 tách vai trò, K17 GlauxFlow, K18 phạm vi câu hỏi AI, K19 khoá Gemini dự phòng, K20 sơ đồ + MoMo sandbox/gửi thư của Duyên): 12 service healthy chạy image mới, migration llm `llm_0003`, seed 4 tài khoản (thêm `manager@demo.local`), llm-gateway nhận 2 khoá (khác nhau); deploy_check HTTPS ĐẠT HẾT (đăng nhập admin/manager/staff/staff2, `llm: true`) (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+Cách làm: sao lưu `.env.prod` ⇒ `git archive b9326c5 infrastructure scripts | ssh tar -x` ⇒ `set_env_keys.py` (IMAGE_TAG + GEMINI_API_KEY_2 từ `~/.collectflow/prod.secrets.env`, qua stdin) ⇒ pull + `up -d --wait` ⇒ restart gateway ⇒ `seed_demo.py` ⇒ `deploy_check.py`. Biến mới MoMo/SMTP đều tuỳ chọn (MOMO_MODE=off, SMTP trống ⇒ Mailpit). Lưu ý: dấu cách trong `$HOME` máy dự án làm hỏng `ssh -i $HOME/...` ⇒ dùng `~/.ssh/...`.
+
 ## M39 — VPS lên `sha-2a33009` (main sau PR #9: phần Duyên — hạn mức AI tháng, healthcheck thưa hơn, giao diện — + P4 + sửa `HttpLlm.get(params)`) + tên miền **glauxflow.click** (HTTPS Let's Encrypt) + bí mật như local + embed: 12 service healthy, migration agent ag_0003 · llm llm_0002 · payment pay_0004; deploy_check qua HTTPS ĐẠT HẾT (gồm HSTS, `llm: true`); embed 239/239 đoạn, **6 lượt Gemini** (2026-12-03, S02) 🟢 `HT`
 
 **Không triển khai `sha-ffb3862`** (main trước PR #9): thiếu P4 (DB đã ag_0003 ⇒ agent không khởi động) + mang lỗi `HttpLlm.get` không nhận `params` (mọi lượt điều tra LLM trả 500 — tìm ra ở cụm dựng trắng, đã sửa 7935dff).
