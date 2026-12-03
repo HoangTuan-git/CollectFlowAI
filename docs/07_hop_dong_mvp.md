@@ -397,8 +397,41 @@ thêm scope identity nào.
   (2) **số còn lại**; (3) các khoản **khách báo nhưng chưa xác nhận** (lời khai `claims_paid`, giao dịch PENDING/UNKNOWN) — nêu
   rõ "chưa trừ vào số dư, đang chờ đối chiếu"; (4) đoạn **chống lừa đảo**: chỉ thanh toán theo yêu cầu có mã xác minh tra được
   tại trang `/xac-minh/`, mã không tra được ⇒ đừng chuyển tiền.
-- LLM không viết, không sửa thư; chốt số của harness vẫn áp cho câu trả lời của agent. Không có route/tool gửi thư.
-- Giao diện Agent Workspace: thẻ "Thư giải trình (bản nháp)" + nút sao chép; ghi rõ "hệ thống không tự gửi".
+- Không có route/tool gửi thư; chốt số của harness vẫn áp cho câu trả lời của agent.
+
+**P4 (K12, H04 §4) — lưu thư + LLM diễn đạt + luồng duyệt (đã hiện thực, pytest; chưa chạy trên cụm).**
+- **Lưu:** bảng `explanation_letters` (agent-service, migration `ag_0003`): `status` DRAFT/APPROVED/REJECTED, `loai`, `title`,
+  `content` (bản cuối), `template_content` (bản mẫu bằng code), `facts` (`so_tien`/`ngay`/`ma`/`ten`/`duong_dan`/
+  `cho_ma_xac_minh` — tách từ `can_cu`), `evidence` (= `can_cu`, chip căn cứ), `source` template|llm|edited, `source_note`
+  (vì sao dùng bản mẫu), người/giờ tạo, sửa, quyết định + `decision_note`. Lượt chạy có thư `san_sang` ⇒ một DRAFT, ghi trong
+  `runs.investigate` CÙNG giao dịch lưu lượt chạy (lô K11 tự hưởng). DRAFT cũ của cùng hồ sơ ⇒ REJECTED tự động
+  ("thay bằng bản mới (lượt chạy …)") để không ai duyệt bản nháp tính trên số liệu cũ; thư APPROVED cũ giữ nguyên.
+  Kết quả §4.3 `thu_giai_trinh` thêm `letter_id`, `trang_thai`, `nguon`, `ly_do_dung_ban_mau`; `noi_dung` = bản cuối.
+- **LLM diễn đạt (chỉ chế độ `llm`):** MỘT lượt `chat(messages, tools=[])` qua CÙNG bộ chuyển của lượt chạy (route/eval:
+  Gemini qua llm-gateway; lô K11: tính vào trần lượt), đầu vào CHỈ là bản mẫu (không văn bản thô của khách — P3). Vết thêm
+  bước `dien_dat_thu`. Chế độ `rules` ⇒ bản mẫu, 0 lượt. Test truyền `llm` kịch bản mà không có `letter_llm` ⇒ bản mẫu.
+  ⚠ Chế độ llm giờ tốn thêm 1 lượt Gemini mỗi lượt chạy có thư.
+- **Kiểm số liệu bằng CODE (`letters.check_content`)** — áp cho bản LLM, bản nhân viên sửa và lúc duyệt: (1) mọi số tiền,
+  ngày, mã (hoá đơn/giao dịch) trong `facts` có NGUYÊN VĂN trong thư; (2) bỏ các giá trị đó + tên khách + đường dẫn cổng xác
+  minh đi thì không còn chữ số nào (số lạ, kể cả viết khác dạng như "5,5 triệu"), mã dạng `ABC-…`, đường dẫn hay email lạ;
+  (3) câu giữ chỗ mã xác minh còn nguyên và không có chuỗi trông như mã xác minh (`CF-XXXXX-XXXXX`, `XXXX-XXXX`). Bản LLM lệch /
+  rỗng / gọi tool / bị chặn / lỗi / hết trần ⇒ dùng bản mẫu (`source=template`, `source_note` ghi lý do) — TC-19; lượt chạy
+  không hỏng. Bản sửa lệch ⇒ 422 nêu từng số/mã.
+- **Mã xác minh:** DB payment chỉ có hash ⇒ thư lưu KHÔNG BAO GIỜ có mã rõ; chỉ có cụm giữ chỗ `MA_XAC_MINH_CHO` = "mã xác
+  minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách". Trình duyệt thay cụm này bằng mã (`fillVerifyCode`): (a) trang
+  Thanh toán, khung "chỉ hiện một lần" sau phát hành ⇒ nút "Chép thư kèm mã" (thư APPROVED mới nhất của hồ sơ); (b) cổng
+  tầng 2 hiển thị thư với mã khách vừa nhập.
+- **API nhân viên (qua api-gateway, khối agent của `Caddyfile.dev`):** `GET /api/cases/{case_ref}/letters` ·
+  `PATCH /api/letters/{id}` {content} (chỉ DRAFT; `source=edited`) · `POST /api/letters/{id}/approve` {note?} ·
+  `POST /api/letters/{id}/reject` {note — bắt buộc}. Ai: chủ hồ sơ hoặc admin (phạm vi do case-service quyết; staff khác ⇒ 404).
+  Không cần hạn mức (thư không đổi tiền). Không phải DRAFT ⇒ 409. Lời gọi mang `X-Agent-Run-Id` ⇒ 403; agent không có tool nào
+  chạm thư. Audit qua outbox: `letter_create`, `letter_superseded`, `letter_edit`, `letter_approve`, `letter_reject`.
+- **API nội bộ:** `GET /api/internal/cases/{case_id}/letters/approved` (scope `agent:letters:read`, cấp cho client `payment`,
+  chỉ đọc) ⇒ `{"letter": {id, case_id, loai, tieu_de, noi_dung, duyet_luc, cho_ma_xac_minh} | null}`. payment
+  `portal.case_detail` trả `thu_giai_trinh` = {tieu_de, noi_dung, duyet_luc, cho_ma_xac_minh} hoặc null; agent-service lỗi
+  hoặc thiếu `AGENT_URL` ⇒ null, cổng vẫn chạy.
+- **Giao diện:** Agent Workspace + chi tiết hồ sơ: danh sách thư (trạng thái, nguồn), chip căn cứ cạnh câu có số, Sửa /
+  Duyệt / Từ chối (bản nháp), Sao chép (APPROVED; DRAFT phải xác nhận "chưa duyệt"); ghi rõ "hệ thống không tự gửi".
 
 ### 9.4 T3 — Kiểm tra ảnh biên lai (case-service + llm-gateway-service)
 

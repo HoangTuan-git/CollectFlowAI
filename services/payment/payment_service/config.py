@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     case_url: str = ""              # hồ sơ (phạm vi B8) + chuyển trạng thái hồ sơ (D15 M4)
     ledger_url: str = ""            # Rule Engine (B3) + ghi giao dịch vào sổ (B4)
     approval_url: str = ""          # đề xuất đã duyệt + người duyệt
+    agent_url: str = ""             # K12/P4: thư giải trình ĐÃ DUYỆT cho cổng tầng 2 (chỉ đọc); trống ⇒ thư luôn null
     svc_client_id: str = "payment"
     svc_client_secret: str = ""
     as_of_date: date | None = None

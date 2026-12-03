@@ -37,10 +37,12 @@ def test_agent_audit_reaches_report_and_admin_only(api, staff, admin):
                            for x in api.get("/audit-logs", headers=admin, params={"action": "investigate"}).json()))
     assert ok, "audit investigate từ agent-service chưa tới audit-report-service"
     assert api.get("/audit-logs", headers=staff).status_code == 403
-    assert api.get("/admin/status", headers=staff).status_code == 403                    # monolith ghi forbidden
-    mono = _poll(lambda: any(x["producer"] == "monolith" for x in
-                             api.get("/audit-logs", headers=admin, params={"action": "forbidden"}).json()))
-    assert mono, "audit của monolith chưa tới audit-report-service"
+    assert api.get("/admin/status", headers=staff).status_code == 403                    # case-service ghi forbidden
+    # Từ M4 monolith đã gỡ: /admin/status do case-service phục vụ ⇒ producer "case". (Trước đây test chờ "monolith" và chỉ
+    # qua nhờ dòng audit CŨ còn trong volume cụm test — CI dựng cụm TRẮNG nên lộ ra, 03/12.)
+    found = _poll(lambda: any(x["producer"] == "case" for x in
+                              api.get("/audit-logs", headers=admin, params={"action": "forbidden"}).json()))
+    assert found, "audit forbidden của case-service chưa tới audit-report-service"
 
 
 def test_agent_run_reaches_graph_and_rebuild_matches(api, staff, admin):

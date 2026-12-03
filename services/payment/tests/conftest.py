@@ -107,13 +107,27 @@ class FakePortal:
                 "evaluation": {"balance": 2_500_000, "paid_verified": 1_000_000, "pending_amount": 500_000}}
 
 
+class FakeAgent:
+    """K12/P4: agent-service giả — thư giải trình APPROVED mới nhất theo hồ sơ (chỉ đọc). `down` ⇒ lỗi như service tắt."""
+
+    def __init__(self):
+        self.letters, self.down, self.calls = {}, False, []
+
+    def approved_letter(self, case_id):
+        self.calls.append(case_id)
+        if self.down:
+            raise Unavailable("agent tắt")
+        return self.letters.get(case_id)
+
+
 @pytest.fixture(autouse=True)
 def fakes(monkeypatch):
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     verify.limiter.reset()                       # giới hạn lần tra mã (bộ nhớ tiến trình) không rò giữa các test
     monkeypatch.setattr(remote.auth, "verifier", cauth.JwtVerifier(public_keys={KID: PUB}))
-    f = {"approval": FakeApproval(), "core": FakeCore(), "identity": FakeIdentity(), "portal": FakePortal()}
+    f = {"approval": FakeApproval(), "core": FakeCore(), "identity": FakeIdentity(), "portal": FakePortal(),
+         "agent": FakeAgent()}
     for k, v in f.items():
         remote.set_impl(k, v)
     yield f

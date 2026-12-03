@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
-import { api } from "@/api/client"
+import { api, fillVerifyCode, latestApprovedLetter } from "@/api/client"
 import type { CallbackOut, CaseSummary, PaymentRequestWithVerify, Proposal } from "@/api/types"
 import { Alert, Badge, Button, Card, Empty, Table, Td, statusTone, useAction, useLoad, SkeletonTable } from "@/components/ui"
 import { REQUEST_STATUS_LABEL, fmtDate, vnd } from "@/components/format"
@@ -26,8 +26,9 @@ function Issue({ p, code, onDone }: { p: Proposal; code?: string; onDone: (m: st
 
 /** Mã xác minh vừa phát hành — CHỈ HIỆN MỘT LẦN (đặc tả P1: DB chỉ lưu hash, không lấy lại được). Nhân viên chép mã / đường
  *  dẫn / QR để đưa vào thư giải trình gửi khách. Đóng khung này là mất mã. */
-function OneTimeCode({ r, caseCode, onClose }: { r: PaymentRequestWithVerify; caseCode?: string; onClose: () => void }) {
+function OneTimeCode({ r, caseCode, caseId, onClose }: { r: PaymentRequestWithVerify; caseCode?: string; caseId?: string; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null)
+  const [letterMsg, setLetterMsg] = useState<string | null>(null)
   if (!r.verify_code || !r.verify_url) return null
   const url = r.verify_url
   async function copy(what: string, text: string) {
@@ -37,6 +38,22 @@ function OneTimeCode({ r, caseCode, onClose }: { r: PaymentRequestWithVerify; ca
       setTimeout(() => setCopied(null), 1500)
     } catch {
       window.prompt("Sao chép:", text)
+    }
+  }
+  // K12/P4: thư ĐÃ DUYỆT mới nhất của hồ sơ + mã đang có trong bộ nhớ trang (máy chủ chỉ giữ hash, thư lưu không có mã rõ)
+  async function copyLetter() {
+    setLetterMsg(null)
+    if (!caseId) { setLetterMsg("Không xác định được hồ sơ của yêu cầu này."); return }
+    try {
+      const x = await latestApprovedLetter(caseId)
+      if (!x) { setLetterMsg("Hồ sơ chưa có thư giải trình ĐÃ DUYỆT. Duyệt thư ở trang hồ sơ rồi bấm lại (đừng đóng khung này)."); return }
+      await copy("letter", `${x.title}
+
+${fillVerifyCode(x.content, r.verify_code!)}
+
+Kiểm tra yêu cầu thanh toán: ${url}`)
+    } catch (e) {
+      setLetterMsg(e instanceof Error ? e.message : String(e))
     }
   }
   return (
@@ -55,7 +72,9 @@ function OneTimeCode({ r, caseCode, onClose }: { r: PaymentRequestWithVerify; ca
           <div className="flex flex-wrap gap-1">
             <Button variant="secondary" onClick={() => copy("code", r.verify_code!)}>{copied === "code" ? "Đã chép mã" : "Chép mã"}</Button>
             <Button variant="secondary" onClick={() => copy("url", url)}>{copied === "url" ? "Đã chép link" : "Chép đường dẫn"}</Button>
+            <Button variant="secondary" onClick={copyLetter} title="Thư giải trình ĐÃ DUYỆT mới nhất của hồ sơ, mã xác minh ghép ngay trên trình duyệt">{copied === "letter" ? "Đã chép thư" : "Chép thư kèm mã"}</Button>
           </div>
+          {letterMsg && <div className="max-w-md text-xs">{letterMsg}</div>}
           {r.due_at && <div className="text-xs">Hạn thanh toán: {fmtDate(r.due_at)}</div>}
         </div>
       </div>
@@ -96,6 +115,7 @@ function RequestRow({ r, code, onDone }: { r: PaymentRequestWithVerify; code?: s
 export default function Payments() {
   const [flash, setFlash] = useState<{ msg: string; tone: "green" | "amber" } | null>(null)
   const [issued, setIssued] = useState<PaymentRequestWithVerify | null>(null)   // mã rõ: chỉ trong bộ nhớ trang này
+  const [issuedCase, setIssuedCase] = useState<string | undefined>(undefined)
   const approved = useLoad(() => api.get<Proposal[]>("/proposals?status=APPROVED"), [])
   const reqs = useLoad(() => api.get<PaymentRequestWithVerify[]>("/payment-requests"), [])
   const cases = useLoad(() => api.get<CaseSummary[]>("/cases"), [])
@@ -117,7 +137,7 @@ export default function Payments() {
         Gửi kèm <b>mã xác minh</b> (hoặc QR / đường dẫn) trong mọi thư đòi tiền: khách tự mở trang công khai <span className="font-mono">/verify</span> để kiểm tra yêu cầu là thật hay giả mạo, không cần đăng nhập. Mã chỉ hiện <b>một lần</b> lúc phát hành; danh sách chỉ giữ 2 ký tự cuối để đối chiếu khi khách gọi.
       </Alert>
       {flash && <Alert tone={flash.tone}>{flash.msg}</Alert>}
-      {issued && <OneTimeCode r={issued} caseCode={(() => { const cid = caseOfProposal(issued.proposal_id); return cid ? code(cid) : undefined })()} onClose={() => setIssued(null)} />}
+      {issued && <OneTimeCode r={issued} caseId={issuedCase} caseCode={issuedCase ? code(issuedCase) : undefined} onClose={() => setIssued(null)} />}
       {(approved.loading || reqs.loading) && !approved.data && <SkeletonTable rows={4} cols={5} />}
       {approved.error && <Alert>{approved.error}</Alert>}
       {reqs.error && <Alert>{reqs.error}</Alert>}
@@ -125,7 +145,7 @@ export default function Payments() {
       <Card title="Đề xuất thu nợ đã duyệt, chờ phát hành payment request">
         {ready.length === 0 ? <Empty>Không có đề xuất đã duyệt nào cần phát hành.</Empty> : (
           <Table head={["Hồ sơ", "Số tiền", "Lý do", ""]}>
-            {ready.map((p) => <Issue key={p.id} p={p} code={code(p.case_id)} onDone={(m, r) => { setFlash({ msg: m, tone: "amber" }); setIssued(r); reload() }} />)}
+            {ready.map((p) => <Issue key={p.id} p={p} code={code(p.case_id)} onDone={(m, r) => { setFlash({ msg: m, tone: "amber" }); setIssued(r); setIssuedCase(p.case_id); reload() }} />)}
           </Table>
         )}
       </Card>

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
@@ -96,6 +96,57 @@ def get_batch(batch_id: str, user: Principal = Depends(user_dep), db: Session = 
 def cancel_batch(batch_id: str, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
     from agent_service import batches
     return batches.cancel_batch(db, user, batch_id)
+
+
+# ---------- K12/P4: THƯ GIẢI TRÌNH có luồng duyệt (docs/07 §9.3). Chủ hồ sơ hoặc admin; agent KHÔNG có tool nào gọi tới đây.
+class LetterEditIn(BaseModel):
+    content: str
+
+
+class LetterDecisionIn(BaseModel):
+    note: str | None = None
+
+
+def _no_agent(x_agent_run_id: str | None = Header(default=None)) -> None:
+    """Lớp chặn hạ tầng như approval-service: lời gọi mang `X-Agent-Run-Id` (phát ra từ tool trong lượt chạy) không sửa/duyệt/
+    từ chối thư được."""
+    if x_agent_run_id:
+        from collectflow_common.errors import Forbidden
+        raise Forbidden("Agent không được sửa hay duyệt thư giải trình.")
+
+
+@router.get("/cases/{case_ref}/letters")
+def list_letters(case_ref: str, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
+    from agent_service import letters
+    return letters.list_for_case(db, user, case_ref)
+
+
+@router.patch("/letters/{letter_id}", dependencies=[Depends(_no_agent)])
+def edit_letter(letter_id: str, body: LetterEditIn, user: Principal = Depends(user_dep), db: Session = Depends(get_db)):
+    from agent_service import letters
+    return letters.update(db, user, letter_id, body.content)
+
+
+@router.post("/letters/{letter_id}/approve", dependencies=[Depends(_no_agent)])
+def approve_letter(letter_id: str, body: LetterDecisionIn | None = None, user: Principal = Depends(user_dep),
+                   db: Session = Depends(get_db)):
+    from agent_service import letters
+    return letters.approve(db, user, letter_id, body.note if body else None)
+
+
+@router.post("/letters/{letter_id}/reject", dependencies=[Depends(_no_agent)])
+def reject_letter(letter_id: str, body: LetterDecisionIn, user: Principal = Depends(user_dep),
+                  db: Session = Depends(get_db)):
+    from agent_service import letters
+    return letters.reject(db, user, letter_id, body.note)
+
+
+@router.get("/internal/cases/{case_id}/letters/approved", tags=["internal"])
+def internal_approved_letter(case_id: str, _p: Principal = Depends(api.auth.require_scope("agent:letters:read")),
+                             db: Session = Depends(get_db)):
+    """Cổng khách tầng 2 (payment-service): thư APPROVED mới nhất của hồ sơ, CHỈ ĐỌC. Không có ⇒ {"letter": null}."""
+    from agent_service import letters
+    return {"letter": letters.latest_approved(db, case_id)}
 
 
 # ---------- nội bộ cho eval (chỉ khi DEMO_RESET_ENABLED=on, token dịch vụ scope demo:reset)

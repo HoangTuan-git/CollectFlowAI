@@ -76,3 +76,24 @@ def test_query_case_graph_uses_kgrag_then_kg_lite(seeded, staff):
         assert out["nodes"][0]["label"] == "DebtCase" and "không chứa số tiền" in out["luu_y"]
     finally:
         KGRAG.reset()
+
+
+def test_http_llm_get_forwards_params_to_service_http(monkeypatch):
+    """03/12 (tìm ra ở cụm dựng trắng): check_ai_quota gọi HttpLlm.get(path, params=…) nhưng HttpLlm.get không nhận params ⇒
+    mọi lượt điều tra chế độ LLM trả 500. Test chữ ký THẬT của client (LLM giả trong các test khác nhận mọi tham số nên không bắt)."""
+    from agent_service import api, llm_gateway
+
+    seen = []
+
+    class _Svc:
+        def get(self, path, **kw):
+            seen.append((path, kw))
+            return {"blocked": None}
+
+    client = api.HttpLlm()
+    monkeypatch.setattr(client.h, "as_service", lambda: _Svc())
+    monkeypatch.setitem(api._impl, "llm", client)
+    llm_gateway.check_ai_quota("u-1")                       # không được ném TypeError
+    assert seen == [("/api/v1/quota/check", {"params": {"user_id": "u-1"}})]
+    client.get("/api/v1/usage/today")
+    assert seen[-1] == ("/api/v1/usage/today", {})

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from datetime import timedelta
@@ -26,6 +27,7 @@ from payment_service import codes, events, remote, verify
 from payment_service.config import settings
 from payment_service.models import PaymentRequest, utcnow
 
+logger = logging.getLogger(__name__)
 LOCKED_MSG = ("Mã xác minh này đã bị khoá do nhập sai OTP quá nhiều lần. Bạn vẫn kiểm tra được tính xác thực của yêu cầu, "
               "nhưng để xem chi tiết hãy liên hệ doanh nghiệp qua kênh chính thức.")
 NO_CONTACT_MSG = "Hồ sơ chưa có kênh liên lạc đã đăng ký — liên hệ doanh nghiệp qua kênh chính thức để xem chi tiết."
@@ -137,6 +139,20 @@ def request_from_token(db: Session, authorization: str | None) -> PaymentRequest
     return req
 
 
+def _approved_letter(req: PaymentRequest) -> dict | None:
+    """Thư giải trình APPROVED mới nhất của hồ sơ (agent-service, scope `agent:letters:read`). Chỉ trả trường khách được xem.
+    Thư KHÔNG chứa mã xác minh rõ (DB chỉ có hash) — trang khách tự ghép mã khách vừa nhập vào câu giữ chỗ `cho_ma_xac_minh`."""
+    try:
+        x = remote.get("agent").approved_letter(req.case_id)
+    except Exception:  # noqa: BLE001 — agent-service tắt/lỗi không được làm hỏng cổng khách
+        logger.warning("không lấy được thư giải trình đã duyệt cho yêu cầu %s", req.id)
+        return None
+    if not x or not x.get("noi_dung"):
+        return None
+    return {"tieu_de": x.get("tieu_de") or "", "noi_dung": x["noi_dung"], "duyet_luc": x.get("duyet_luc"),
+            "cho_ma_xac_minh": x.get("cho_ma_xac_minh")}
+
+
 def case_detail(db: Session, req: PaymentRequest) -> dict:
     inv = remote.get("portal").invoice(req.invoice_id)
     i, ev = inv.get("invoice") or {}, inv.get("evaluation") or {}
@@ -150,7 +166,7 @@ def case_detail(db: Session, req: PaymentRequest) -> dict:
                                for p in verified],
         "yeu_cau": {"so_tien": req.amount, "trang_thai": req.status, "han": req.due_at.date().isoformat() if req.due_at else None,
                     "ma_goi_y": req.verify_code_hint},
-        "thu_giai_trinh": None,                  # P4: chỉ thư ĐÃ DUYỆT mới hiện ở đây
+        "thu_giai_trinh": _approved_letter(req),  # P4: chỉ thư ĐÃ DUYỆT; agent-service lỗi ⇒ null, cổng vẫn chạy
         "ghi_chu": "Chỉ các khoản đã được xác minh mới được tính. Khoản bạn báo đã chuyển nhưng chưa xác minh sẽ được "
                    "doanh nghiệp kiểm tra sau khi bạn gửi phản hồi.",
     }

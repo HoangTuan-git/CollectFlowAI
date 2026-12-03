@@ -222,3 +222,11 @@ Working tree còn có thay đổi giao diện của các phiên UI khác (Landin
 ## Báo cáo
 
 (Tuấn ghi kết quả ở đây: số test sau khi đo lại, đã triển khai P2/P3 chưa, P4/P5 làm tới đâu.)
+
+- **P4 (K12, 03/12) — code + pytest XONG, CHƯA lên cụm, chưa commit:** bảng `explanation_letters` (`ag_0003`), DRAFT ghi cùng
+  giao dịch lượt chạy, LLM diễn đạt 1 lượt (chỉ chế độ llm, kiểm số bằng code ⇒ lệch dùng bản mẫu), API thư (liệt kê/sửa/duyệt/
+  từ chối, chủ hồ sơ hoặc admin), API nội bộ + scope `agent:letters:read` cho payment, cổng tầng 2 trả thư APPROVED, UI (Agent
+  Workspace, chi tiết hồ sơ, "Chép thư kèm mã" ở Thanh toán, cổng tầng 2 ghép mã). Test: agent 139→164, payment 47→50,
+  identity 7; `npm run build` qua. Hợp đồng: docs/07 §9.3. Test cụm mới `tests_cluster/test_p4_letters.py` chưa chạy.
+  Để lên cụm: build `agent` + `payment` + `identity` + `frontend`, migration `ag_0003`, restart gateway; prod cần `AGENT_URL`
+  cho payment.
