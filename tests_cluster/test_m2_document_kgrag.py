@@ -35,7 +35,7 @@ def test_upload_approve_then_chunks_appear_in_kgrag(api, admin, manager):
     assert d["status"] == "draft" and d["contract_code"] == "HD-06"
     assert api.post(f"/documents/{d['id']}/approve", headers=admin).status_code == 403      # K15: admin không duyệt
     assert api.post(f"/documents/{d['id']}/approve", headers=manager).json()["status"] == "approved"
-    det = _poll(lambda: (x := api.get(f"/documents/{code}", headers=admin).json())["chunks"] and x)
+    det = _poll(lambda: (x := api.get(f"/documents/{code}", headers=manager).json())["chunks"] and x)
     assert det and det["chunks"][0]["mentions"] == ["INV-1006"]          # kg-rag đã tách đoạn qua sự kiện
 
 

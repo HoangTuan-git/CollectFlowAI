@@ -9,7 +9,7 @@ const VERSION_STATUS: Record<string, string> = { draft: "Nháp", approved: "Đã
 
 function VersionRow({ v, onDone }: { v: PolicyVersion; onDone: () => void }) {
   const act = useAction()
-  const canDecide = isManager(useRole())   // K15: DUYỆT/thu hồi chính sách = Kế toán trưởng; admin chỉ soạn nháp
+  const canDecide = isManager(useRole())   // K22: trang này chỉ Quản trị — soạn, duyệt, thu hồi chính sách
   async function go(kind: "approve" | "revoke") {
     const r = await act.run(() => api.post(`/admin/policy-versions/${v.id}/${kind}`))
     if (r) onDone()
@@ -22,7 +22,7 @@ function VersionRow({ v, onDone }: { v: PolicyVersion; onDone: () => void }) {
         <span className="text-xs text-slate-500">Hiệu lực: {fmtDate(v.effective_from)} - {v.effective_to ? fmtDate(v.effective_to) : "chưa kết thúc"}</span>
         <span className="ml-auto flex gap-1">
           {canDecide && v.status === "draft" && <Button disabled={act.busy} onClick={() => go("approve")}>Duyệt</Button>}
-          {!canDecide && v.status === "draft" && <span className="text-xs text-slate-500">Chờ Kế toán trưởng duyệt</span>}
+          {!canDecide && v.status === "draft" && <span className="text-xs text-slate-500">Chờ Quản trị duyệt</span>}
           {canDecide && v.status === "approved" && <Button variant="danger" disabled={act.busy} onClick={() => go("revoke")}>Thu hồi</Button>}
         </span>
       </div>

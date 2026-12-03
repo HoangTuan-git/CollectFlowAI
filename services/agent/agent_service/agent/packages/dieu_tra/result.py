@@ -31,7 +31,7 @@ def conditions_for(action: str | None, amount: int | None) -> list[str]:
     return {
         "wait_verification": ["Chờ xác minh giao dịch/yêu cầu thanh toán đang mở; chưa coi là đã thu."],
         "request_evidence": ["Yêu cầu bổ sung chứng từ trước khi thu hoặc kết luận."],
-        "escalate_approval": ["Cần Kế toán trưởng duyệt (chuyển cấp)."],
+        "escalate_approval": ["Cần Quản trị duyệt (chuyển cấp)."],
         "stop_reminder": ["Dừng nhắc nợ cho đến khi tình trạng hồ sơ thay đổi."],
     }.get(action or "", [])
 

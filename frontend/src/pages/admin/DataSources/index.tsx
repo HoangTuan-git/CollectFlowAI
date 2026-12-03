@@ -109,7 +109,7 @@ function OpenOverdueCases() {
 
 // UC03 (docs/07 §8.5): tài liệu nghiệp vụ — nháp ⇒ admin duyệt (tách đoạn, lập chỉ mục) ⇒ thu hồi (tắt khỏi truy xuất).
 function DocumentsAdmin() {
-  const canDecide = isManager(useRole())   // K15: duyệt/thu hồi tài liệu = Kế toán trưởng; admin chỉ tải bản nháp
+  const canDecide = isManager(useRole())   // K22: trang này chỉ Quản trị — tải, duyệt, thu hồi tài liệu
   const [status, setStatus] = useState("")
   const docs = useLoad(() => api.get<DocumentOut[]>(`/documents${status ? `?status=${status}` : ""}`), [status])
   const [file, setFile] = useState<File | null>(null)

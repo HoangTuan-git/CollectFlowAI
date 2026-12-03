@@ -122,7 +122,7 @@ def set_assignee(db: Session, user: Principal, customer_id: str, staff_id: str |
         if not u.get("active", True):
             raise Invalid("Nhân viên này đang bị khoá.")
         if u.get("role") not in ("finance_staff", "manager"):       # quản trị hệ thống không phụ trách hồ sơ (K15)
-            raise Invalid("Chỉ giao cho nhân viên tài chính hoặc Kế toán trưởng.")
+            raise Invalid("Chỉ giao cho nhân viên tài chính hoặc Quản trị.")
     before = c.assigned_staff_id
     c.assigned_staff_id = staff_id or None
     mark(db, Pending, "customers", [c.id])          # chiếu lại nút khách lên đồ thị (cùng giao dịch)

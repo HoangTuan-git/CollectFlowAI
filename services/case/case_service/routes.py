@@ -18,7 +18,7 @@ from case_service.security import get_current_user, require_role
 
 router = APIRouter()
 admin_only = require_role("admin")                       # quản trị HỆ THỐNG (trạng thái hệ thống)
-data_roles = require_role("admin", "manager")             # tích hợp dữ liệu: mở hồ sơ quá hạn (K15)
+data_roles = require_role("manager")                      # mở hồ sơ quá hạn: chỉ Quản trị (K22)
 manager_only = require_role("manager")                    # phân công hồ sơ = nghiệp vụ (K15)
 
 
@@ -37,7 +37,7 @@ class ReassignIn(BaseModel):
 
 @router.post("/admin/cases/reassign", tags=["admin"])
 def reassign(body: ReassignIn, user: User = Depends(manager_only), db: Session = Depends(get_db)):
-    """Phân công: chuyển người phụ trách cho một hoặc nhiều hồ sơ (chỉ Kế toán trưởng — K15)."""
+    """Phân công: chuyển người phụ trách cho một hoặc nhiều hồ sơ (chỉ Quản trị — K15/K22)."""
     return cases.reassign_cases(db, user, body.case_ids, body.owner_id, body.reason)
 
 

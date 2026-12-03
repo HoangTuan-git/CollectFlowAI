@@ -24,23 +24,26 @@ const ICON = {
   close: I(<path d="M6 6l12 12M18 6L6 18" />),
 }
 
-// `roles`: vai trò thấy mục (không ghi ⇒ mọi vai trò). K15: admin = quản trị HỆ THỐNG ⇒ không thấy mục nghiệp vụ tài chính
-// (Agent, Phê duyệt, Thanh toán); Kế toán trưởng thấy Phê duyệt + Phân công + Chính sách. `admin: true` = nhóm "Quản trị".
+// `roles`: vai trò thấy mục (không ghi ⇒ mọi vai trò). K22 — không trùng: Quản trị (manager) có nhóm nghiệp vụ (Chính sách,
+// Nguồn dữ liệu, Phân công, Nhật ký nghiệp vụ); quản trị hệ thống (admin) CHỈ có Người dùng & hệ thống + Nhật ký hệ thống.
+// `admin: true` = nhóm "Quản trị". Nhãn theo vai trò: `labelFor`.
 const FIN: Role[] = ["finance_staff", "manager"]
+const MGR: Role[] = ["manager"]
 const HIGH: Role[] = ["admin", "manager"]
-interface Item { to: string; label: string; icon: ReactNode; admin?: boolean; roles?: Role[] }
+interface Item { to: string; label: string; icon: ReactNode; admin?: boolean; roles?: Role[]; labelFor?: Partial<Record<Role, string>> }
 const ITEMS: Item[] = [
-  { to: "/", label: "Tổng quan", icon: ICON.home },
-  { to: "/cases", label: "Hồ sơ công nợ", icon: ICON.cases },
+  { to: "/", label: "Tổng quan", icon: ICON.home, roles: FIN },
+  { to: "/cases", label: "Hồ sơ công nợ", icon: ICON.cases, roles: FIN },
   { to: "/agent", label: "AI Agent Workspace", icon: ICON.agent, roles: FIN },
   { to: "/agent/batches", label: "Điều tra hàng loạt", icon: ICON.agent, roles: FIN },
   { to: "/approvals", label: "Phê duyệt", icon: ICON.approve, roles: FIN },
   { to: "/payments", label: "Thanh toán", icon: ICON.pay, roles: FIN },
-  { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true, roles: HIGH },
-  { to: "/admin/data-sources", label: "Nguồn dữ liệu", icon: ICON.data, admin: true, roles: HIGH },
-  { to: "/admin/audit", label: "Nhật ký", icon: ICON.audit, admin: true, roles: HIGH },
-  { to: "/admin/assignments", label: "Phân công", icon: ICON.assign, admin: true, roles: HIGH },
-  { to: "/admin/settings", label: "Cài đặt", icon: ICON.settings, admin: true, roles: ["admin"] },
+  { to: "/admin/policies", label: "Chính sách", icon: ICON.policy, admin: true, roles: MGR },
+  { to: "/admin/data-sources", label: "Nguồn dữ liệu", icon: ICON.data, admin: true, roles: MGR },
+  { to: "/admin/assignments", label: "Phân công", icon: ICON.assign, admin: true, roles: MGR },
+  { to: "/admin/settings", label: "Người dùng & hệ thống", icon: ICON.settings, admin: true, roles: ["admin"] },
+  { to: "/admin/audit", label: "Nhật ký", icon: ICON.audit, admin: true, roles: HIGH,
+    labelFor: { manager: "Nhật ký nghiệp vụ", admin: "Nhật ký hệ thống" } },
 ]
 
 export default function AppLayout() {
@@ -62,6 +65,7 @@ export default function AppLayout() {
   }, [open, seen])
   // Ẩn menu theo vai trò chỉ để tiện dùng; backend vẫn chặn quyền.
   const items = ITEMS.filter((i) => !i.roles || (user?.role != null && i.roles.includes(user.role)))   // K15: 3 vai trò
+    .map((i) => (user?.role && i.labelFor?.[user.role] ? { ...i, label: i.labelFor[user.role]! } : i))
   const current = items.filter((i) => i.to === "/" ? pathname === "/" : pathname === i.to || pathname.startsWith(i.to + "/"))
     .sort((a, b) => b.to.length - a.to.length)[0]
   useEffect(() => { setOpen(false) }, [pathname])

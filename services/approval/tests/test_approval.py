@@ -135,7 +135,7 @@ def test_k15_admin_has_no_financial_action_on_proposals(client, db, staff_h, adm
     assert client.post(f"/api/proposals/{p['id']}/approve", headers=admin_h).status_code == 403
     assert client.post(f"/api/proposals/{p['id']}/reject", headers=admin_h).status_code == 403
     assert client.get(f"/api/proposals/{p['id']}", headers=admin_h).json()["status"] == "PENDING_APPROVAL"
-    assert len(client.get("/api/proposals", headers=admin_h).json()) == 1                 # xem mọi đề xuất (chỉ đọc)
+    assert client.get("/api/proposals", headers=admin_h).json() == []                     # K22: không xem đề xuất
     assert sum(1 for e in _events(db, "audit.recorded") if e["action"] == "forbidden") >= 4
     assert db.scalar(select(Approval)) is None
 

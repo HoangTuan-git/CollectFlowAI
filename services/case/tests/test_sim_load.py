@@ -62,7 +62,7 @@ def test_load_opens_100_cases_and_engine_matches_scenarios(loaded):
     assert st["khuyen_nghi"] == {"collect_remaining": 51, "escalate_approval": 8, "request_evidence": 17,
                                  "stop_reminder": 12, "wait_verification": 12}
     assert st["customers.csv"] == {"tao_moi": 60, "bo_qua": 0} and st["invoices.csv"]["tao_moi"] == 132
-    rows = api.get("/cases", headers=login("admin@demo.local")).json()
+    rows = api.get("/cases", headers=login("manager@demo.local")).json()   # K22
     sim = [c for c in rows if c["invoice_no"].startswith("INV-S")]
     assert len(sim) == 100 and all(c["code"].startswith("HS-") for c in sim)
     # cụm chưa có hồ sơ HS- nào ⇒ mã tất định: hồ sơ thứ k theo số hoá đơn = HS-00000k (docs/10 dẫn các mã này)
@@ -117,7 +117,7 @@ def test_reload_is_idempotent(loaded):
 def test_precheck_refuses_when_foreign_overdue_invoices_exist(loaded):
     """Cụm có hoá đơn quá hạn NGOÀI bộ giả lập chưa có hồ sơ ⇒ Loader dừng trước khi ghi gì (trừ khi cho phép)."""
     mod, api, _ = loaded
-    admin = login("admin@demo.local")
+    admin = login("manager@demo.local")   # K22: nhập CSV = Quản trị
     api.post("/admin/imports/customers", headers=admin, files={"file": (
         "c.csv", "code,name,contact_ref,assigned_staff_email\nTK-K7X,[TEST] khách K7,t@example.invalid,staff@demo.local\n"
         .encode())})
@@ -174,7 +174,7 @@ def test_reset_removes_sim_and_emits_graph_delete(loaded):
     # 12 hồ sơ demo vẫn đúng bảng kỳ vọng §6 (eval bám vào)
     from tests.core import _seed_mod
     expected = _seed_mod("case").EXPECTED
-    admin = login("admin@demo.local")
+    admin = login("manager@demo.local")   # K22
     rows = {c["code"]: c for c in _Api(RoutedClient()).get("/cases", headers=admin).json()}
     for code, (rec, amount) in expected.items():
         assert rows[code]["recommended"] == rec, code

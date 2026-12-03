@@ -534,35 +534,40 @@ Trạng thái lô: `queued | running | done | cancelled | failed`; `stop_reason`
 - Bảng: `agent_batches`, `agent_batch_items` (migration `ag_0002`), không khoá ngoại sang service khác.
 - Kiểm: `services/agent/tests/test_batches.py` (15 ca, LLM giả + bộ ba thật trong tiến trình), cụm: `tests_cluster/test_batches.py`.
 
-## 11. Phân quyền theo vai trò — tách biệt nhiệm vụ (K15, 03/12) — chủ dự án duyệt
+## 11. Phân quyền theo vai trò — tách biệt nhiệm vụ (K15, K22 — 03/12) — chủ dự án duyệt
 
-`admin` trước đây ôm cả quản trị hệ thống lẫn quyền tài chính cao nhất (duyệt mọi đề xuất, vượt hạn mức) ⇒ IT tự tạo tài
-khoản rồi tự duyệt chi. Nay 3 vai trò (`collectflow_common/roles.py`), áp bằng CODE ở tầng nghiệp vụ từng service:
+K15: `admin` trước đây ôm cả quản trị hệ thống lẫn quyền tài chính cao nhất ⇒ IT tự tạo tài khoản rồi tự duyệt chi.
+K22: admin và manager còn trùng nhiều (nguồn dữ liệu, nhật ký, chính sách, xem hồ sơ) — admin còn NHẬP được CSV giao dịch
+(đưa tiền vào số dư). Chủ dự án chốt: nguồn dữ liệu chỉ manager (hiển thị **"Quản trị"**), nhật ký chia đôi + Quản trị giám
+sát thay đổi người dùng, admin quyền TỐI THIỂU. 3 vai trò (`collectflow_common/roles.py`), áp bằng CODE ở tầng nghiệp vụ:
 
-| Chức năng | finance_staff | manager (Kế toán trưởng) | admin (Quản trị hệ thống) |
+| Chức năng | finance_staff | manager ("Quản trị") | admin (Quản trị hệ thống) |
 | :-- | :-- | :-- | :-- |
-| Xem hồ sơ/hoá đơn/đồ thị/dashboard/đề xuất/yêu cầu TT/lô | hồ sơ của mình | tất cả | tất cả (CHỈ ĐỌC) |
+| Xem hồ sơ/hoá đơn/đồ thị/dashboard/đề xuất/yêu cầu TT/lô/tài liệu | hồ sơ của mình | tất cả | ✗ (như người không phụ trách hồ sơ nào: danh sách rỗng, 404) |
 | Điều tra agent (route + lô K11), tạo/gửi đề xuất | của mình | tất cả | ✗ 403 |
 | Duyệt/từ chối `collect_remaining` | ≤ hạn mức | ≤ hạn mức riêng | ✗ |
 | Duyệt `escalate_approval` | ✗ | ✓ (≤ hạn mức nếu có số tiền) | ✗ |
 | Phát hành yêu cầu TT, callback mock | hồ sơ của mình | tất cả | ✗ |
 | Ghi phản hồi / ý định / chứng cứ / biên lai / đổi trạng thái hồ sơ | của mình | tất cả | ✗ |
-| Thư giải trình: sửa/duyệt/từ chối | hồ sơ của mình | tất cả | ✗ (xem được) |
+| Thư giải trình: sửa/duyệt/từ chối | hồ sơ của mình | tất cả | ✗ |
 | Phân công hồ sơ + người phụ trách mặc định của khách | ✗ | ✓ | ✗ |
-| Chính sách / tài liệu: soạn NHÁP | ✗ (staff: chứng cứ gắn hồ sơ mình) | ✓ | ✓ (không gắn hồ sơ) |
-| Chính sách / tài liệu: DUYỆT, thu hồi | ✗ | ✓ | ✗ |
-| Nhập CSV, mở hồ sơ quá hạn | ✗ | ✓ | ✓ |
+| Chính sách / tài liệu: soạn NHÁP, DUYỆT, thu hồi | ✗ (staff: chứng cứ gắn hồ sơ mình) | ✓ | ✗ 403 |
+| Nguồn dữ liệu: nhập CSV (khách, hợp đồng, hoá đơn, giao dịch, thoả thuận), mở hồ sơ quá hạn | ✗ | ✓ | ✗ 403 |
 | Danh bạ người dùng (xem) | ✗ | ✓ | ✓ |
 | Người dùng (tạo/sửa vai trò/hạn mức/khoá), hạn mức AI, trạng thái hệ thống, dựng lại/embed đồ thị | ✗ | ✗ | ✓ |
-| Nhật ký kiểm toán | ✗ | ✓ | ✓ |
+| Nhật ký NGHIỆP VỤ (hồ sơ, đề xuất, duyệt, thanh toán, thư, tài liệu, nhập liệu…) + thay đổi người dùng + truy cập hồ sơ người khác | ✗ | ✓ | ✗ |
+| Nhật ký HỆ THỐNG & BẢO MẬT (đăng nhập, sai mật khẩu, thay đổi người dùng, mọi lượt bị chặn) | ✗ | ✗ (trừ 2 loại trùng ở dòng trên) | ✓ |
 
+- Nhật ký lọc ở report-service (`report_service/routes.py::audit_scope`), mỗi bản ghi có `category` ∈ nghiep_vu |
+  nguoi_dung | bao_mat | he_thong. Trùng CÓ CHỦ ĐÍCH: thay đổi người dùng (Quản trị giám sát admin) và `forbidden_case_access`.
 - **Không vai trò nào vượt hạn mức**: Rule Engine `check_approval` BLOCK mọi `amount > approver_limit`; admin làm người duyệt ⇒ BLOCK.
 - Vai trò lúc duyệt/phát hành lấy TƯƠI từ identity (`fresh_approver`) — token cũ ghi `finance_staff` mà identity đã đổi sang `admin` ⇒ 403.
 - Người nhận phân công chỉ `finance_staff`/`manager` (admin không phụ trách hồ sơ).
 - Rủi ro còn lại (ghi nhận): admin vẫn đặt được `approval_limit`/vai trò của người khác (cấu hình hệ thống) — kể cả nâng một
-  tài khoản lên `manager`; mọi thay đổi có audit trước/sau. Admin không tự đổi được thành người duyệt mà không để lại vết.
+  tài khoản lên `manager`; mọi thay đổi có audit trước/sau VÀ hiện trong nhật ký của Quản trị (K22).
 - Văn bản chính sách demo (`data/policies/*.md`) còn câu "quản trị viên duyệt" — dữ liệu đã lập chỉ mục, CHƯA sửa để giữ eval.
-- Frontend chỉ ẩn/hiện cho tiện (`src/auth/roles.ts`); quyền thật ở backend.
+- Frontend chỉ ẩn/hiện cho tiện (`src/auth/roles.ts`); quyền thật ở backend. Trang chủ của admin = Người dùng & hệ thống.
+- Seed/script nạp dữ liệu (`ledger seed_demo`, `scripts/sim_load.py`) nhập dữ liệu bằng tài khoản manager (K22).
 
 ## 12. Phạm vi câu hỏi cho AI (K18, 03/12) — chủ dự án duyệt
 

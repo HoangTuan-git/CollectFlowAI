@@ -287,7 +287,7 @@ def visible(node: dict | None, user: Principal) -> bool:
     if not node:
         return False
     # admin (chỉ đọc) + Kế toán trưởng thấy mọi nút (K15); staff: nút công khai hoặc của mình
-    return user.role in ("admin", "manager") or bool(node.get("public")) or user.id in (node.get("owners") or [])
+    return user.role == "manager" or bool(node.get("public")) or user.id in (node.get("owners") or [])   # K22: admin như người ngoài hồ sơ
 
 
 def _public_node(label: str, node: dict) -> dict:
