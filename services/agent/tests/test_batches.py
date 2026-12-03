@@ -74,6 +74,7 @@ def balances(c, h):
 def test_rules_batch_runs_like_route(bc):
     h = H("staff@demo.local")
     before = balances(bc, h)
+    calls0 = len(fakes.LLM.calls)        # fakes.LLM.calls dùng chung cả bộ test (test LLM khác để lại /quota/check…)
     r = bc.post("/api/agent-batches", headers=h, json={"case_ids": list(EXPECTED), "mode": "rules"})
     assert r.status_code == 202, r.text
     b = r.json()
@@ -106,7 +107,7 @@ def test_rules_batch_runs_like_route(bc):
     assert balances(bc, h) == before
     assert all(rec["status"] in ("DRAFT", "PENDING_APPROVAL") for rec in fakes.APPROVAL.records.values())
     assert set(fakes.PAYMENT.open_by_invoice_no) == {"INV-1009"}
-    assert fakes.LLM.calls == []
+    assert fakes.LLM.calls[calls0:] == []                         # chế độ Quy tắc: lô KHÔNG gọi llm-gateway lần nào
     # audit: tạo lô + xong lô (outbox cùng giao dịch) + mỗi lượt điều tra như route
     assert len(audits("agent_batch_create")) == 1 and len(audits("agent_batch_finish")) == 1
     assert len(audits("investigate")) == 5
