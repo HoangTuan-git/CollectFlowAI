@@ -73,7 +73,7 @@ Harness nay nằm ở `backend/app/agent/harness`, **đồng bộ** (services c�
 
 Nguồn: repo KLTN `backend/ai-service/app/agent/longmem/` và `backend/knowledge-graph-service/api/services/graph_writer.py` (chỉ đọc, không import).
 
-| Nguồn NexisHire | Đích CollectFlow | Giữ | Đổi / bỏ |
+| Nguồn NexisHire | Đích GlauxFlow (khi đó: CollectFlow) | Giữ | Đổi / bỏ |
 | :-- | :-- | :-- | :-- |
 | `longmem/chunking.py` `split_long` + `_split` | `app/rag/chunking.py` | thuật toán nguyên văn (đánh dấu khối CHÉP) | bỏ phần tách hội thoại (`same_topic`, `turn_text`, `job_ids_from_steps`…); thêm tách theo mục Điều/§/Phụ lục/Mục, số trang (`\f`), `find_mentions` |
 | `longmem/embedder.py` `GeminiEmbedder` | `llm_gateway.embed` + `app/rag/embedder.py` | lô ≤ 100, `task_type` RETRIEVAL_DOCUMENT/QUERY, `output_dimensionality`, chuẩn hoá L2, kiểm số chiều, che PII bằng Redactor | **không gọi thẳng SDK** (vi phạm AGENTS) ⇒ đi qua gateway (log `llm_task_logs`, ngân sách, giới hạn nhịp riêng tính THEO SỐ CHUỖI — M7); bỏ `LocalEmbedder`, `aencode`, `gemini_key_for`; settings `GEMINI_EMBED_MODEL/DIM/RPM` |

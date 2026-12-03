@@ -24,6 +24,7 @@ from agent_service.agent.harness.types import RunContext
 from agent_service.agent.packages.dieu_tra import build_package
 from agent_service.agent.packages.dieu_tra.llm_mode import run_llm
 from agent_service.agent.packages.dieu_tra.intake import run_intake
+from agent_service.agent.packages.dieu_tra.pham_vi import THONG_BAO_NGOAI_PHAM_VI, kiem_pham_vi
 from agent_service.agent.packages.dieu_tra.rules_mode import run_rules
 from agent_service.agent.packages.dieu_tra.thu_giai_trinh import GHI_CHU_CHUNG, chua_san_sang
 from agent_service import letters
@@ -70,6 +71,24 @@ def require_finance(db: Session, user: Principal, what: str, entity: str = "debt
         raise Forbidden(detail)
 
 
+AUDIT_QUESTION_CHARS = 200
+
+
+def require_in_scope(db: Session, user: Principal, case: dict, question: str | None, mode: str) -> None:
+    """K18: GIỚI HẠN PHẠM VI câu hỏi tự do bằng CODE (dieu_tra/pham_vi.py, hàm thuần) — chạy SAU kiểm quyền hồ sơ, TRƯỚC khi
+    kiểm hạn mức AI / tạo lượt chạy / gọi LLM; áp cho cả hai chế độ (route lẫn lô K11 — lô không có question nên luôn qua).
+    Lạc đề ⇒ audit `investigate_off_topic` (câu hỏi cắt ≤ 200 ký tự) + 422 lịch sự."""
+    verdict = kiem_pham_vi(question)
+    if verdict.hop_le:
+        return
+    q = (question or "").strip()
+    emit_audit(db, Outbox, PRODUCER, user.id, "investigate_off_topic", "debt_case", case.get("case_id"),
+               after={"ly_do": verdict.ly_do, "mode": mode, "question_chars": len(q),
+                      "question": q[:AUDIT_QUESTION_CHARS] + ("…" if len(q) > AUDIT_QUESTION_CHARS else "")})
+    db.commit()
+    raise Invalid(THONG_BAO_NGOAI_PHAM_VI.format(ly_do=verdict.ly_do))
+
+
 class AiQuotaBlocked(ServiceError):
     """Hết hạn mức AI tháng ⇒ KHÔNG mở lượt chạy LLM (chặn AI, nhân viên vẫn chạy được chế độ Quy tắc)."""
     status_code = 429
@@ -91,6 +110,7 @@ def investigate(db: Session, user: Principal, case_ref: str, question: str | Non
     mode = mode or settings.agent_mode
     if mode not in ("llm", "rules"):
         raise Invalid("Chế độ agent phải là 'llm' hoặc 'rules'.")
+    require_in_scope(db, user, case, question, mode)      # K18: câu hỏi lạc đề ⇒ 422, 0 run, 0 lượt LLM, 0 hạn mức
     if mode == "llm" and llm is None:                     # Gemini thật (route) — test tiêm LLM giả thì không tốn hạn mức
         try:
             llm_client.check_ai_quota(user.id)

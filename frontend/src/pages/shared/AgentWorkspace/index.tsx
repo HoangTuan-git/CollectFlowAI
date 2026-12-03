@@ -155,7 +155,7 @@ export default function AgentWorkspace() {
           </div>
         </div>
         <div className="flex items-end gap-2">
-          <textarea ref={ask} rows={1} value={question} disabled={running} maxLength={1000}
+          <textarea ref={ask} rows={1} value={question} disabled={running} maxLength={500}
             onChange={(e) => { setQuestion(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
             placeholder={picked ? "Hỏi gì về hồ sơ này? Để trống để Glaux tự điều tra toàn bộ. (Enter gửi, Shift+Enter xuống dòng)" : "Chọn hồ sơ trước, rồi đặt câu hỏi…"}

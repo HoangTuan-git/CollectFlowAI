@@ -84,12 +84,20 @@ bao giờ lên GitHub.
 
 - **Bí mật tự sinh** (mật khẩu DB, bí mật dịch vụ, `VERIFY_SECRET`): `ensure_env_keys.py` sinh TRÊN máy chủ lần đầu, nằm luôn
   trong `/opt/collectflow/infrastructure/.env.prod` (quyền 600).
-- **Bí mật lấy từ ngoài** (`GEMINI_API_KEY`, `DEMO_PASSWORD`, `GEMINI_MODEL`): giữ trong `~/.collectflow/prod.secrets.env`
-  trên máy chủ dự án (ngoài git, quyền 600). Đẩy lên máy chủ qua STDIN của SSH (không lên dòng lệnh/log):
+- **Bí mật lấy từ ngoài** (`GEMINI_API_KEY`, `GEMINI_API_KEY_2` (tuỳ chọn), `DEMO_PASSWORD`, `GEMINI_MODEL`): giữ trong
+  `~/.collectflow/prod.secrets.env` trên máy chủ dự án (ngoài git, quyền 600). Đẩy lên máy chủ qua STDIN của SSH (không lên
+  dòng lệnh/log):
   ```bash
   ssh -i ~/.ssh/collectflow_vps root@<IP> 'cd /opt/collectflow/infrastructure && python3 ../scripts/set_env_keys.py .env.prod'       < ~/.collectflow/prod.secrets.env
   # rồi áp: "${PROD[@]}" up -d --wait   (+ đổi DEMO_PASSWORD ⇒ "${PROD[@]}" exec identity python scripts/seed_demo.py)
   ```
+- **Khoá Gemini dự phòng `GEMINI_API_KEY_2` (K19)**: thêm dòng `GEMINI_API_KEY_2=...` vào `~/.collectflow/prod.secrets.env`, đẩy
+  bằng đúng lệnh `set_env_keys` ở trên, rồi `"${PROD[@]}" up -d --wait llm-gateway` (chỉ llm-gateway đọc khoá; compose tự tạo lại
+  container vì env đổi). llm-gateway chỉ chuyển sang khoá 2 khi khoá 1 lỗi NHÀ CUNG CẤP (hết quota ngày, 429 kéo dài sau khi đã
+  thử lại, 5xx/quá tải, khoá bị từ chối) và cho khoá 1 nghỉ (quota ngày: tới lúc Gemini báo, không có thì hết ngày UTC; lỗi tạm
+  thời: `GEMINI_KEY_COOLDOWN_S`, mặc định 300 giây). `GEMINI_DAILY_CAP`, `max_calls` và hạn mức AI tháng tính TỔNG hai khoá.
+  Dùng cùng `GEMINI_MODEL`/`GEMINI_EMBED_MODEL` (embedding cùng không gian vector). Kiểm: trang Trạng thái hệ thống
+  (`keys_configured`, `key_active`, `key1_resting_until`) — không lộ khoá; `llm_task_logs.key_slot` ghi lượt nào đi khoá nào.
 - **Sao lưu** toàn bộ `.env.prod` về máy dự án sau mỗi lần đổi khoá (dựng lại máy chủ không phải tạo lại khoá; mất bản sao lưu
   + mất máy chủ ⇒ mất mật khẩu DB):
   ```bash

@@ -161,10 +161,15 @@ def usage_today(_p: Principal = Depends(need("llm:usage")), db: Session = Depend
     rows = db.execute(select(LlmTaskLog.status, func.count()).where(LlmTaskLog.at >= start)
                       .group_by(LlmTaskLog.status)).all()
     used = {s: int(n) for s, n in rows}
+    by_key = dict(db.execute(select(LlmTaskLog.key_slot, func.count()).where(LlmTaskLog.at >= start)
+                             .group_by(LlmTaskLog.key_slot)).all())
+    # K19 (chỉ THÊM trường): số khoá cấu hình, khoá lượt kế tiếp dùng, khoá nào nghỉ tới khi nào (UTC) — không lộ khoá.
     return {"configured": bool(settings.gemini_api_key), "model": settings.gemini_model,
             "embed_model": settings.gemini_embed_model, "embed_dim": settings.gemini_embed_dim,
             "rpm": settings.gemini_rpm, "embed_texts_per_min": settings.gemini_embed_rpm,
-            "daily_cap": settings.gemini_daily_cap, "used_today": sum(used.values()), "failed_today": used.get("failed", 0)}
+            "daily_cap": settings.gemini_daily_cap, "used_today": sum(used.values()), "failed_today": used.get("failed", 0),
+            **gateway._keys.status(),
+            "used_today_by_key": {"1": int(by_key.get(1, 0)), "2": int(by_key.get(2, 0))}}
 
 
 @router.post("/wait-idle")

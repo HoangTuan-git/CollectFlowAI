@@ -41,6 +41,7 @@ services:
     <<: *svc
     environment:
       GEMINI_DAILY_CAP: ${GEMINI_DAILY_CAP:-300}     # trần lượt Gemini/ngày của bản công khai (đếm cả embed + lượt hỏng)
+      GEMINI_API_KEY_2: ${GEMINI_API_KEY_2:-}        # K19: khoá dự phòng (tuỳ chọn); trần ngày trên đếm TỔNG cả hai khoá
   customer:
     <<: *svc
     environment:

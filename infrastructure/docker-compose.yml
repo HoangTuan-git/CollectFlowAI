@@ -122,6 +122,8 @@ services:
       DATABASE_URL: postgresql+psycopg://llm_user:${LLM_DB_PASSWORD:?thieu LLM_DB_PASSWORD}@postgres:5432/llm_db
       IDENTITY_JWKS_URL: http://identity:8000/.well-known/jwks.json
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_API_KEY_2: ${GEMINI_API_KEY_2:-}            # K19: khoá DỰ PHÒNG (tuỳ chọn) — chỉ dùng khi khoá 1 lỗi nhà cung cấp
+      GEMINI_KEY_COOLDOWN_S: ${GEMINI_KEY_COOLDOWN_S:-300}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       GEMINI_RPM: ${GEMINI_RPM:-15}
       GEMINI_EMBED_RPM: ${GEMINI_EMBED_RPM:-90}

@@ -1,5 +1,7 @@
 # GlauxFlow
 
+> **GlauxFlow (trước đây: CollectFlow AI)** — xem [Ghi chú về tên gọi](#ghi-chú-về-tên-gọi).
+
 **Trợ lý AI điều tra và xử lý công nợ quá hạn, với con người là người quyết định cuối cùng về tiền.**
 
 Hướng đề tài: *Trợ lý thanh toán* + *Chống lừa đảo* · Toàn bộ dữ liệu trong dự án là **giả lập**.

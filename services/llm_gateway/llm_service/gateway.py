@@ -13,6 +13,10 @@ tạo ra lượt gọi vô hình (AGENTS.md).
   thay vì để Gemini trả 429. Gặp 429 vẫn lùi lại theo `retryDelay` Gemini báo (trần `RATE_LIMIT_MAX_WAIT_S`).
 - Ghi log KHÔNG BAO GIỜ làm hỏng lượt gọi: lỗi DB chỉ log rồi bỏ qua.
 - Hàm đồng bộ (services của dự án đồng bộ); route đồng bộ chạy trong threadpool của FastAPI.
+- K19: khoá DỰ PHÒNG `GEMINI_API_KEY_2` (tuỳ chọn). Khoá 1 gặp lỗi THUỘC NHÀ CUNG CẤP (hết quota ngày, 429 kéo dài sau khi
+  đã thử lại, 5xx/quá tải, khoá bị từ chối) ⇒ lượt đó chuyển sang khoá 2 và khoá 1 "nghỉ" (xem `KeyPool`). Lỗi do yêu cầu
+  (400, sai schema) hay trần CỦA HỆ THỐNG (trần ngày, `max_calls`, hạn mức tháng) KHÔNG chuyển khoá — các trần đó đếm
+  TỔNG cả hai khoá và được kiểm lại trước khi chuyển. Không có khoá 2 ⇒ hành vi như cũ.
 """
 
 from __future__ import annotations
@@ -102,6 +106,9 @@ class RateLimiter:
             waited += wait
 
 
+# K19: hai khoá DÙNG CHUNG một limiter (không tách theo khoá) — khoá 2 là DỰ PHÒNG, chỉ gánh lượt khi khoá 1 đang nghỉ,
+# nên nhịp tổng của hệ thống không cần gấp đôi; giữ một quỹ chung còn giữ đúng nghĩa GEMINI_RPM = nhịp của cả hệ thống
+# và không mở đường dùng khoá 2 để vượt nhịp (giống nguyên tắc các trần). Lượt thử trên khoá 2 cũng trừ quỹ này.
 _limiter = RateLimiter()
 _embed_limiter = RateLimiter()   # embedding có quỹ lượt riêng (GEMINI_EMBED_RPM)
 
@@ -221,26 +228,207 @@ def log_llm_call(db: Session, *, run_id: str | None, model: str, tokens_in: int 
     try:
         from llm_service.quota import user_var
         db.add(LlmTaskLog(run_id=run_id, caller=caller_var.get(), user_id=user_var.get(), model=model, tokens_in=int(tokens_in or 0), tokens_out=int(tokens_out or 0),
-                          latency_ms=int(latency_ms or 0), status=status, error=(error or None) and error[:500]))
+                          latency_ms=int(latency_ms or 0), status=status, error=(error or None) and error[:500],
+                          key_slot=_slot_var.get()))
         db.commit()
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("llm_gateway: ghi llm_task_logs lỗi (bỏ qua): %s", exc)
 
 
+def _make_client(api_key: str) -> Any:
+    from google import genai
+    from google.genai import types as gtypes
+
+    return genai.Client(api_key=api_key, http_options=gtypes.HttpOptions(timeout=HTTP_TIMEOUT_S * 1000))
+
+
 def _get_client(client: Any = None) -> Any:
+    """Client của khoá 1 (GEMINI_API_KEY)."""
     global _client
     if client is not None:
         return client
     if _client is None:
         if not settings.gemini_api_key:
             raise ValueError("GEMINI_API_KEY chưa được đặt — không chạy được chế độ llm.")
-        from google import genai
-        from google.genai import types as gtypes
-
-        _client = genai.Client(api_key=settings.gemini_api_key,
-                               http_options=gtypes.HttpOptions(timeout=HTTP_TIMEOUT_S * 1000))
+        _client = _make_client(settings.gemini_api_key)
     return _client
+
+
+def _get_client_2(client: Any = None) -> Any:
+    """Client của khoá DỰ PHÒNG (GEMINI_API_KEY_2). Chỉ được gọi khi khoá 2 đã cấu hình (KeyPool.slots)."""
+    global _client2
+    if client is not None:
+        return client
+    if _client2 is None:
+        if not settings.gemini_api_key_2:
+            raise ValueError("Khoá dự phòng chưa được đặt.")
+        _client2 = _make_client(settings.gemini_api_key_2)
+    return _client2
+
+
+# ---------- K19: khoá DỰ PHÒNG ----------
+_client2: Any = None
+# Khoá của lượt thử GẦN NHẤT trong request (ghi vào llm_task_logs.key_slot). Chỉ số 1/2 — không bao giờ là khoá.
+_slot_var: contextvars.ContextVar[int | None] = contextvars.ContextVar("llm_key_slot", default=None)
+
+# Khoá bị từ chối. Gemini trả khoá sai bằng 400 INVALID_ARGUMENT "API key not valid" (reason API_KEY_INVALID) ⇒ phải kiểm
+# TRƯỚC luật "400 = lỗi yêu cầu".
+_AUTH_RE = re.compile(r"\b(?:401|403)\b|api[ _]?key[ _](?:not[ _]valid|invalid|expired)|api_key_invalid|permission_denied"
+                      r"|unauthenticated", re.IGNORECASE)
+_REQUEST_RE = re.compile(r"\b400\b|invalid_argument|failed_precondition", re.IGNORECASE)
+_SERVER_RE = re.compile(r"\b(?:500|502|503|504)\b|unavailable|overloaded|high demand", re.IGNORECASE)
+_RETRY_HMS_RE = re.compile(r"retry in (?=\d)(?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+(?:\.\d+)?)s)?", re.IGNORECASE)
+
+
+def _retry_after_s(msg: str) -> float | None:
+    """Thời gian nhà cung cấp bảo chờ ('retry in 13h51m10s' / retryDelay '37s'); không có ⇒ None."""
+    m = _RETRY_HMS_RE.search(msg or "")
+    if m and any(m.groups()):
+        h, mi, s = m.groups()
+        return int(h or 0) * 3600 + int(mi or 0) * 60 + float(s or 0)
+    m = _RETRY_DELAY_RE.search(msg or "")
+    return float(m.group(1)) if m else None
+
+
+def _provider_fault(exc: BaseException) -> tuple[str, float | None] | None:
+    """Lỗi THUỘC NHÀ CUNG CẤP (đáng chuyển khoá) ⇒ (lý do, số giây nghỉ | None = tới hết ngày UTC); còn lại ⇒ None.
+    Không chuyển: trần/ngân sách của hệ thống (BudgetExceeded trừ ProviderDailyQuota), lỗi do yêu cầu (400, schema),
+    lỗi mạng/hết giờ chờ (đường mạng chung cho cả hai khoá — đổi khoá chỉ nhân đôi thời gian chờ)."""
+    cooldown = float(max(1, int(settings.gemini_key_cooldown_s or 0)))
+    if isinstance(exc, ProviderDailyQuota):
+        wait = _retry_after_s(str(exc.__cause__ or exc))
+        return "daily_quota", (max(wait, cooldown) if wait else None)
+    if isinstance(exc, (BudgetExceeded, InvalidInput, InvalidOutput)):
+        return None
+    msg = str(exc)
+    code = getattr(exc, "code", None)
+    if code in (401, 403) or _AUTH_RE.search(msg):
+        return "key_rejected", None
+    if code == 400 or _REQUEST_RE.search(msg):
+        return None
+    if code == 429 or _is_rate_limited(msg.lower()):
+        return "rate_limit", cooldown
+    if (isinstance(code, int) and 500 <= code <= 599) or _SERVER_RE.search(msg):
+        return "provider_unavailable", cooldown
+    return None
+
+
+def _next_utc_midnight(now: float) -> float:
+    from datetime import datetime, timedelta, timezone
+
+    d = datetime.fromtimestamp(now, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    return d.timestamp()
+
+
+class KeyPool:
+    """Trạng thái "khoá nào đang nghỉ" (trong bộ nhớ tiến trình; khởi động lại ⇒ thử khoá 1 trước như mới).
+    `order()` = các khoá thử lần lượt cho MỘT lượt: khoá không nghỉ theo thứ tự 1, 2; nếu mọi khoá đều nghỉ ⇒ chỉ thử khoá
+    sắp hết nghỉ nhất (một lượt, lỗi trả về như cũ). `clock` tiêm được cho test."""
+
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._rest: dict[int, tuple[float, str]] = {}
+
+    def reset(self) -> None:
+        with self._lock:
+            self._rest.clear()
+
+    @staticmethod
+    def slots() -> list[int]:
+        return [1, 2] if settings.gemini_api_key_2 else [1]
+
+    def order(self) -> list[int]:
+        slots, now = self.slots(), self.clock()
+        with self._lock:
+            for s in [s for s, (until, _) in self._rest.items() if until <= now]:
+                del self._rest[s]
+            ready = [s for s in slots if s not in self._rest]
+            if ready:
+                return ready
+            return [min(slots, key=lambda s: self._rest[s][0])]
+
+    def rest(self, slot: int, reason: str, seconds: float | None) -> float:
+        now = self.clock()
+        until = now + seconds if seconds else _next_utc_midnight(now)
+        with self._lock:
+            self._rest[slot] = (until, reason)
+        return until
+
+    def ok(self, slot: int) -> None:
+        with self._lock:
+            self._rest.pop(slot, None)
+
+    def status(self) -> dict:
+        """Cho `usage/today` (không lộ khoá): số khoá cấu hình, khoá lượt kế tiếp sẽ dùng, khoá nào nghỉ tới khi nào."""
+        from datetime import datetime, timezone
+
+        configured = int(bool(settings.gemini_api_key)) + int(bool(settings.gemini_api_key_2))
+        order = self.order()
+        with self._lock:
+            rest = dict(self._rest)
+        out: dict[str, Any] = {"keys_configured": configured, "key_active": order[0] if configured else None}
+        for s in (1, 2):
+            until, reason = rest.get(s, (None, None))
+            out[f"key{s}_resting_until"] = (datetime.fromtimestamp(until, timezone.utc).replace(tzinfo=None).isoformat()
+                                            if until else None)
+            out[f"key{s}_rest_reason"] = reason
+        return out
+
+
+_keys = KeyPool()
+
+
+def _call_keys(fn: Callable[[Any], Any], limiter: RateLimiter, rpm: int, sleep: Callable[[float], Any], *, units: int = 1,
+               client: Any = None, client2: Any = None, on_switch: Callable[[BaseException, int], None] | None = None) -> Any:
+    """Gọi `fn(client)` qua `_call_with_retry` lần lượt theo `_keys.order()`. Khoá gặp lỗi nhà cung cấp ⇒ ghi nghỉ (chỉ khi
+    có khoá 2) rồi — nếu còn khoá — `on_switch(exc, khoá_hỏng)` (ghi log lượt hỏng + KIỂM LẠI trần hệ thống, có thể ném)
+    và thử khoá kế. Lỗi khác ⇒ ném ngay. Hết khoá ⇒ ném lỗi của khoá cuối (provider_daily_quota/provider_error như cũ)."""
+    order = _keys.order()
+    backup = len(_keys.slots()) > 1
+    for i, slot in enumerate(order):
+        _slot_var.set(slot)
+        try:
+            cli = _get_client(client) if slot == 1 else _get_client_2(client2)
+            out = _call_with_retry(lambda: fn(cli), limiter, rpm, sleep, units)
+        except Exception as exc:  # noqa: BLE001
+            fault = _provider_fault(exc)
+            if fault is None:
+                raise
+            if backup:
+                until = _keys.rest(slot, *fault)
+                logger.warning("llm_gateway: khoá %d lỗi nhà cung cấp (%s), nghỉ tới %s UTC", slot, fault[0],
+                               time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(until)))
+            if i == len(order) - 1:
+                raise
+            if on_switch:
+                on_switch(exc, slot)
+            logger.warning("llm_gateway: chuyển sang khoá %d", order[i + 1])
+            continue
+        _keys.ok(slot)
+        return out
+    raise RuntimeError("không có khoá nào để gọi")  # không tới được: order() luôn có ≥ 1 khoá
+
+
+def _switch_logger(db: Session, run_id: str | None, model: str, t0: list[float], tokens_in: int = 0):
+    """on_switch chuẩn: một dòng log `failed` cho lượt của khoá hỏng (nó đã tốn quota, tính vào trần), rồi kiểm lại trần
+    ngày + hạn mức tháng TRƯỚC khi dùng khoá 2 — khoá 2 không được dùng để lách trần của hệ thống."""
+    def cb(exc: BaseException, slot: int) -> None:
+        log_llm_call(db, run_id=run_id, model=model, tokens_in=tokens_in, status="failed",
+                     error=f"[chuyển khoá] {type(exc).__name__}: {exc}", latency_ms=(time.perf_counter() - t0[0]) * 1000)
+        t0[0] = time.perf_counter()
+        check_daily_cap(db)
+        _quota_check(db)
+    return cb
+
+
+def _log_failure(db: Session, exc: BaseException, **kw: Any) -> None:
+    """Log lượt hỏng — trừ khi lỗi là trần hệ thống chặn TRƯỚC khi gọi (kiểm lại lúc chuyển khoá): lượt đó không gọi API."""
+    from llm_service import quota
+    if isinstance(exc, (DailyCapExceeded, quota.QuotaExceeded)):
+        return
+    log_llm_call(db, status="failed", error=f"{type(exc).__name__}: {exc}", **kw)
 
 
 def _parse_arguments(raw: Any) -> dict:
@@ -328,18 +516,18 @@ def _to_contents(messages: list[dict], gtypes: Any) -> tuple[str | None, list[An
 
 
 def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[dict], *,
-             temperature: float = 0.0, client: Any = None, sleep=time.sleep) -> dict:
+             temperature: float = 0.0, client: Any = None, client2: Any = None, sleep=time.sleep) -> dict:
     """Một lượt Gemini có tool calling. `tools` = [{name, description, parameters(JSON schema)}].
     Trả `{"text", "tool_calls": [{name, arguments, signature}], "blocked": str|None}`.
-    Mọi lượt (kể cả hỏng) ghi `llm_task_logs`; lỗi được ném lại. `client`/`sleep` để test tiêm giả."""
+    Mọi lượt (kể cả hỏng) ghi `llm_task_logs`; lỗi được ném lại. `client`/`client2`/`sleep` để test tiêm giả."""
     from google.genai import types as gtypes
 
     model = settings.gemini_model
     check_daily_cap(db)
     _quota_check(db)
-    started = time.perf_counter()
+    _slot_var.set(None)
+    t0 = [time.perf_counter()]
     try:
-        cli = _get_client(client)
         system, contents = _to_contents(messages, gtypes)
         decls = [gtypes.FunctionDeclaration(name=t["name"], description=t["description"], parameters_json_schema=t["parameters"])
                  for t in tools]
@@ -347,12 +535,13 @@ def generate(db: Session, run_id: str | None, messages: list[dict], tools: list[
             system_instruction=system, temperature=temperature,
             tools=[gtypes.Tool(function_declarations=decls)] if decls else None,
             automatic_function_calling=gtypes.AutomaticFunctionCallingConfig(disable=True))
-        resp = _call_with_retry(lambda: cli.models.generate_content(model=model, contents=contents, config=config),
-                                _limiter, settings.gemini_rpm, sleep)
+        resp = _call_keys(lambda cli: cli.models.generate_content(model=model, contents=contents, config=config),
+                          _limiter, settings.gemini_rpm, sleep, client=client, client2=client2,
+                          on_switch=_switch_logger(db, run_id, model, t0))
     except Exception as exc:  # noqa: BLE001
-        log_llm_call(db, run_id=run_id, model=model, status="failed", error=f"{type(exc).__name__}: {exc}",
-                     latency_ms=(time.perf_counter() - started) * 1000)
+        _log_failure(db, exc, run_id=run_id, model=model, latency_ms=(time.perf_counter() - t0[0]) * 1000)
         raise
+    started = t0[0]
 
     text_parts: list[str] = []
     calls: list[dict] = []
@@ -390,7 +579,7 @@ def _l2(vec: list[float]) -> list[float]:
 
 
 def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str | None = None,
-          client: Any = None, sleep=time.sleep) -> list[list[float]]:
+          client: Any = None, client2: Any = None, sleep=time.sleep) -> list[list[float]]:
     """Embed `texts` bằng Gemini. `kind` ∈ {document, query}. Mỗi lời gọi API (≤ 100 chuỗi) = một dòng `llm_task_logs`
     (tokens_in = số chuỗi của lô). Trả vector đã chuẩn hoá L2, đúng `settings.gemini_embed_dim` chiều."""
     if kind not in _EMBED_TASK:
@@ -408,11 +597,12 @@ def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str 
     step = min(EMBED_BATCH_MAX, rpm) if rpm > 0 else EMBED_BATCH_MAX   # lô không vượt quỹ chuỗi/phút
     for i in range(0, len(texts), step):
         batch = list(texts[i:i + step])
-        started = time.perf_counter()
+        _slot_var.set(None)
+        t0 = [time.perf_counter()]
         try:
-            cli = _get_client(client)
-            res = _call_with_retry(lambda: cli.models.embed_content(model=model, contents=batch, config=cfg),
-                                   _embed_limiter, rpm, sleep, units=len(batch))
+            res = _call_keys(lambda cli: cli.models.embed_content(model=model, contents=batch, config=cfg),
+                             _embed_limiter, rpm, sleep, units=len(batch), client=client, client2=client2,
+                             on_switch=_switch_logger(db, run_id, model, t0, tokens_in=len(batch)))
             embs = list(getattr(res, "embeddings", None) or [])
             if len(embs) != len(batch):
                 raise ValueError(f"Gemini trả {len(embs)} embedding cho {len(batch)} chuỗi")
@@ -423,11 +613,11 @@ def embed(db: Session, texts: list[str], kind: str = "document", *, run_id: str 
                     raise ValueError(f"embedding {len(v)} chiều, cấu hình {dim}")
                 vecs.append(_l2(v))
         except Exception as exc:  # noqa: BLE001
-            log_llm_call(db, run_id=run_id, model=model, tokens_in=len(batch), status="failed",
-                         error=f"{type(exc).__name__}: {exc}", latency_ms=(time.perf_counter() - started) * 1000)
+            _log_failure(db, exc, run_id=run_id, model=model, tokens_in=len(batch),
+                         latency_ms=(time.perf_counter() - t0[0]) * 1000)
             raise
         log_llm_call(db, run_id=run_id, model=model, tokens_in=len(batch),
-                     latency_ms=(time.perf_counter() - started) * 1000)
+                     latency_ms=(time.perf_counter() - t0[0]) * 1000)
         out.extend(vecs)
     return out
 
@@ -569,7 +759,7 @@ def parse_json_output(text: str, schema: dict) -> dict:
 
 
 def extract(db: Session, image_b64: str, mime: str, prompt: str, schema: dict, *, run_id: str | None = None,
-            client: Any = None, sleep=time.sleep) -> dict:
+            client: Any = None, client2: Any = None, sleep=time.sleep) -> dict:
     """Một lượt Gemini đa phương thức: system_instruction = `prompt` (cố định, của bên gọi), nội dung = DUY NHẤT ảnh;
     `response_mime_type=application/json` + `response_json_schema`. Trả `{"data": dict|None, "blocked": str|None}`.
     Đầu vào sai ⇒ `InvalidInput` TRƯỚC khi tốn lượt; đầu ra sai schema ⇒ `InvalidOutput` (lượt ghi log `failed`)."""
@@ -587,18 +777,19 @@ def extract(db: Session, image_b64: str, mime: str, prompt: str, schema: dict, *
     model = settings.gemini_model
     check_daily_cap(db)
     _quota_check(db)
-    started = time.perf_counter()
+    _slot_var.set(None)
+    t0 = [time.perf_counter()]
     try:
-        cli = _get_client(client)
         contents = [gtypes.Content(role="user", parts=[gtypes.Part.from_bytes(data=data, mime_type=mime)])]
         config = gtypes.GenerateContentConfig(system_instruction=prompt, temperature=0.0,
                                               response_mime_type="application/json", response_json_schema=schema)
-        resp = _call_with_retry(lambda: cli.models.generate_content(model=model, contents=contents, config=config),
-                                _limiter, settings.gemini_rpm, sleep)
+        resp = _call_keys(lambda cli: cli.models.generate_content(model=model, contents=contents, config=config),
+                          _limiter, settings.gemini_rpm, sleep, client=client, client2=client2,
+                          on_switch=_switch_logger(db, run_id, model, t0))
     except Exception as exc:  # noqa: BLE001
-        log_llm_call(db, run_id=run_id, model=model, status="failed", error=f"{type(exc).__name__}: {exc}",
-                     latency_ms=(time.perf_counter() - started) * 1000)
+        _log_failure(db, exc, run_id=run_id, model=model, latency_ms=(time.perf_counter() - t0[0]) * 1000)
         raise
+    started = t0[0]
     usage = getattr(resp, "usage_metadata", None)
     tok = {"tokens_in": getattr(usage, "prompt_token_count", 0) or 0,
            "tokens_out": getattr(usage, "candidates_token_count", None) or getattr(usage, "response_token_count", 0) or 0,

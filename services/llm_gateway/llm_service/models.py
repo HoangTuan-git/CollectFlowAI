@@ -28,6 +28,8 @@ class LlmTaskLog(Base):
     status: Mapped[str] = mapped_column(String(20))
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    # K19: lượt đi bằng khoá nào (1 = GEMINI_API_KEY, 2 = GEMINI_API_KEY_2). CHỈ số thứ tự — không lưu khoá/ký tự khoá.
+    key_slot: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class AiQuotaSetting(Base):

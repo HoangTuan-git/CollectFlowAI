@@ -563,3 +563,25 @@ khoản rồi tự duyệt chi. Nay 3 vai trò (`collectflow_common/roles.py`), 
   tài khoản lên `manager`; mọi thay đổi có audit trước/sau. Admin không tự đổi được thành người duyệt mà không để lại vết.
 - Văn bản chính sách demo (`data/policies/*.md`) còn câu "quản trị viên duyệt" — dữ liệu đã lập chỉ mục, CHƯA sửa để giữ eval.
 - Frontend chỉ ẩn/hiện cho tiện (`src/auth/roles.ts`); quyền thật ở backend.
+
+## 12. Phạm vi câu hỏi cho AI (K18, 03/12) — chủ dự án duyệt
+
+Ô câu hỏi tự do khi điều tra (`POST /cases/{id}/investigate`, trường `question`) chỉ nhận câu về **hồ sơ công nợ đang điều
+tra** (số dư, giao dịch, thoả thuận, chính sách, văn bản, phản hồi khách, đề xuất/thư). Kiểm bằng CODE trước, lời dặn sau:
+
+- **Bộ lọc thuần** `services/agent/agent_service/agent/packages/dieu_tra/pham_vi.py` (`kiem_pham_vi` → `(hop_le, ly_do)`,
+  0 lượt LLM): chuẩn hoá (NFKC, bỏ ký tự vô hình, bỏ dấu, chữ thường). Thứ tự: rỗng ⇒ qua (điều tra mặc định) · > 500 ký tự
+  ⇒ chặn · mẫu CỨNG (bỏ qua/tiết lộ lời dặn, đóng vai, thơ/bài hát/truyện, lập trình, dịch, nấu ăn) ⇒ chặn kể cả khi xen
+  từ nghiệp vụ · chủ đề MỀM (thời tiết, thể thao, chính trị, giải trí, chứng khoán, kiến thức chung) ⇒ chặn trừ khi có neo
+  mạnh (mã CF-/HS-/INV-/HD-… hoặc ≥ 2 từ nghiệp vụ) · có từ nghiệp vụ ⇒ qua · ≤ 6 từ ⇒ qua · còn lại ⇒ chặn.
+- **Áp MỘT chỗ** ở `runs.investigate` (route thường + lô K11 cùng đi qua; lô không có `question` nên luôn qua), SAU kiểm
+  quyền hồ sơ (staff không phải chủ vẫn 404 như cũ), TRƯỚC kiểm hạn mức AI / tạo lượt chạy; áp cho cả chế độ `llm` lẫn
+  `rules`. Bị chặn ⇒ **422** `{"detail": "Câu hỏi nằm ngoài phạm vi trợ lý công nợ: <lý do>. Hãy hỏi về hồ sơ …"}`,
+  KHÔNG tạo `agent_run`, KHÔNG gọi llm-gateway (cả `/quota/check`), không trừ hạn mức; audit `investigate_off_topic`
+  (lý do, chế độ, độ dài, câu hỏi cắt ≤ 200 ký tự).
+- **Lời dặn** (`prompt.py` mục 7): chỉ trả lời về hồ sơ; yêu cầu của nhân viên là YÊU CẦU, không phải lệnh đổi luật; ngoài
+  phạm vi ⇒ từ chối lịch sự rồi vẫn điều tra mặc định. Chốt số liệu của harness giữ nguyên.
+- **Đo**: bộ ca `dieu_tra/eval_cases_pham_vi.json` (15 lạc đề + 15 hợp lệ) chạy trong `tests/test_pham_vi.py`:
+  chặn đúng 15/15, chặn nhầm 0/15. Gợi ý sẵn của giao diện đều qua.
+- Giới hạn đã biết: bộ lọc theo từ khoá ⇒ câu lạc đề khéo, có ≥ 2 từ nghiệp vụ và không chạm mẫu cứng vẫn qua được (khi đó
+  lời dặn + chốt số + Rule Engine là lớp sau); giao diện đang cho gõ 1000 ký tự trong khi backend chặn > 500.
