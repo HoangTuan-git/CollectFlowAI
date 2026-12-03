@@ -1,17 +1,23 @@
 // Bảng agent có Glaux (docs/10 §9.2–9.3): Glaux 56px + dòng trạng thái aria-live + nhật ký từng bước.
 // Chưa có SSE: khi lượt chạy xong, nhật ký dựng từ tool_traces và phát lại theo thứ tự (mỗi bước giữ ≥ 600 ms
-// như agent-bridge.js); trong lúc chờ, dòng trạng thái chỉ nói đúng điều đang biết (agent đang chạy, bao lâu).
+// như agent-bridge.js); trong lúc chờ, dòng trạng thái chỉ nói agent đang chạy. Phát lại xong ⇒ thu gọn danh sách bước (bấm để mở lại).
 import { useEffect, useState } from "react"
 import type { AgentRun, ToolTrace } from "@/api/types"
 import Glaux from "./Glaux"
 import { EVENT_LINE, eventMode, resultEvent, traceEvent, type AgentEvent, type GlauxMode } from "./glauxAgent"
 
+// Tên bước bằng lời thường — KHÔNG hiện tên hàm tool cho người dùng (chủ dự án 03/12). Tool mới chưa có tên ⇒ "Bước phân tích".
 const TOOL_LABEL: Record<string, string> = {
-  check_rules: "Rule Engine kiểm tra",
+  load_case: "Đọc hồ sơ công nợ",
+  inspect_payments: "Kiểm tra giao dịch thanh toán",
+  inspect_agreements: "Kiểm tra thoả thuận và tranh chấp",
+  inspect_timeline: "Đọc phản hồi của khách và lịch sử hồ sơ",
+  inspect_receipts: "Đối chiếu biên lai khách gửi",
+  check_rules: "Kiểm tra theo quy tắc thu hồi",
   retrieve_policy: "Truy xuất chính sách",
   search_case_documents: "Tìm trong văn bản hồ sơ",
-  query_case_graph: "Truy vấn đồ thị hồ sơ",
-  graph_rag: "Truy xuất Graph RAG",
+  query_case_graph: "Tra cứu quan hệ trong hồ sơ",
+  graph_rag: "Tra cứu chính sách và văn bản liên quan",
   record_response_intent: "Ghi nhận ý định trong phản hồi của khách",
   create_case_proposal: "Tạo đề xuất",
   submit_for_approval: "Gửi đề xuất đi duyệt",
@@ -28,26 +34,28 @@ const MARK: Record<AgentEvent, { c: string; s: string }> = {
   insufficient_evidence: { c: "bg-slate-100 text-slate-600", s: "–" },
   system_error: { c: "bg-rose-50 text-rose-700", s: "✕" },
 }
+const RULE_STATUS: Record<string, string> = { PASS: "đạt", BLOCK: "bị chặn", REQUIRE_APPROVAL: "cần phê duyệt" }
 function stepText(t: ToolTrace, ev: AgentEvent): string {
-  const base = TOOL_LABEL[t.tool] ?? t.tool
-  if (!t.ok) return `${base}: lỗi${t.error ? ` (${t.error})` : ""}`
+  const base = TOOL_LABEL[t.tool] ?? "Bước phân tích"
+  if (!t.ok) return `${base}: chưa thực hiện được`
   const o = (t.output && typeof t.output === "object" ? t.output : {}) as Record<string, unknown>
-  if (t.tool === "check_rules" && typeof o.status === "string") return `${base}: ${o.status}`
+  if (t.tool === "check_rules" && typeof o.status === "string") return `${base}: ${RULE_STATUS[o.status] ?? o.status}`
   if (ev === "evidence_found") return `${base}: tìm thấy căn cứ`
   return base
 }
 
-interface Props { running: boolean; elapsed: number; run: AgentRun | null; error: string | null }
+interface Props { running: boolean; run: AgentRun | null; error: string | null }
 
-export default function AgentPanel({ running, elapsed, run, error }: Props) {
+export default function AgentPanel({ running, run, error }: Props) {
   const [shown, setShown] = useState(0)
+  const [open, setOpen] = useState(true)
   const traces = run?.tool_traces ?? []
   // phát lại các bước của lượt chạy vừa xong
   useEffect(() => {
-    setShown(0)
+    setShown(0); setOpen(true)
     if (!run) return
     let i = 0
-    const id = window.setInterval(() => { i += 1; setShown(i); if (i > run.tool_traces.length) window.clearInterval(id) }, 650)
+    const id = window.setInterval(() => { i += 1; setShown(i); if (i > run.tool_traces.length) { window.clearInterval(id); setOpen(false) } }, 650)
     return () => window.clearInterval(id)
   }, [run])
 
@@ -56,7 +64,7 @@ export default function AgentPanel({ running, elapsed, run, error }: Props) {
   let line = "Glaux sẵn sàng. Chọn một hồ sơ rồi bấm “Bắt đầu điều tra”."
   if (running) {
     mode = "working"
-    line = `Glaux đang điều tra… ${elapsed} giây`
+    line = "Glaux đang điều tra…"
   } else if (error) {
     line = EVENT_LINE.system_error
   } else if (run) {
@@ -80,8 +88,15 @@ export default function AgentPanel({ running, elapsed, run, error }: Props) {
           <p className="text-sm text-muted" aria-live="polite">{line}</p>
         </div>
       </div>
-      {run && traces.length > 0 && (
-        <ol className="mt-3 space-y-1.5 border-t border-line pt-3">
+      {run && traces.length > 0 && shown > traces.length && (
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+          className="mt-3 flex w-full items-center gap-1.5 border-t border-line pt-3 text-left text-xs font-medium text-muted hover:text-fg">
+          <span aria-hidden="true" className={`inline-block transition-transform ${open ? "rotate-90" : ""}`}>▸</span>
+          {open ? "Thu gọn các bước" : `Xem ${traces.length} bước agent đã chạy`}
+        </button>
+      )}
+      {run && traces.length > 0 && open && (
+        <ol className={`mt-3 space-y-1.5 ${shown > traces.length ? "" : "border-t border-line pt-3"}`}>
           {traces.slice(0, shown).map((t) => {
             const ev = traceEvent(t)
             return (

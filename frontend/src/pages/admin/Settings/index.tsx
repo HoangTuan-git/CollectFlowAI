@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import { api } from "@/api/client"
 import type { Role, UserOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Field, Table, Td, inputCls, useAction, useLoad, SkeletonTable, SkeletonText } from "@/components/ui"
-import { ROLE_LABEL, fmtDate, tenHienThi, vnd } from "@/components/format"
+import { MODE_LABEL, MODE_TIP, ROLE_LABEL, fmtDate, tenHienThi, vnd } from "@/components/format"
 import { cum } from "@/components/cum"
 
 function UserRow({ u, onDone }: { u: UserOut; onDone: () => void }) {
@@ -104,18 +104,18 @@ function SystemStatusCard() {
   const st = useLoad(() => api.get<SystemStatus>("/admin/status"), [])
   const d = st.data
   return (
-    <Card title="Trạng thái hệ thống (LLM, Knowledge Graph, chỉ mục)" actions={<Button variant="secondary" onClick={st.reload}>Làm mới</Button>}>
+    <Card title="Trạng thái hệ thống (AI, Knowledge Graph, chỉ mục)" actions={<Button variant="secondary" onClick={st.reload}>Làm mới</Button>}>
       {st.loading && !d && <div role="status" aria-busy="true" className="grid gap-4 md:grid-cols-3"><span className="sr-only">Đang tải trạng thái…</span><SkeletonText lines={4} /><SkeletonText lines={4} /><SkeletonText lines={4} /></div>}
       {st.error && <Alert>{st.error}</Alert>}
       {d && (
         <div className="grid gap-4 text-sm md:grid-cols-3">
           <div className="space-y-1">
-            <div className="font-semibold">Mô hình ngôn ngữ</div>
+            <div className="font-semibold">AI (mô hình ngôn ngữ)</div>
             <div>{d.llm.configured ? <Badge tone="green">Đã cấu hình khoá</Badge> : <Badge tone="amber">Chưa có khoá — chỉ chế độ Quy tắc</Badge>}</div>
             <div className="text-slate-600">Model: <span className="font-mono">{d.llm.model}</span> · {d.llm.rpm} lượt/phút</div>
             <div className="text-slate-600">Embedding: <span className="font-mono">{d.llm.embed_model}</span> ({d.llm.embed_dim} chiều) · {d.llm.embed_texts_per_min} chuỗi/phút</div>
             <div>Hôm nay: <b>{d.llm.used_today}</b>{d.llm.daily_cap > 0 ? ` / ${d.llm.daily_cap} lượt` : " lượt (không đặt trần)"}{d.llm.failed_today ? `, ${d.llm.failed_today} lượt lỗi` : ""}</div>
-            <div className="text-slate-600">Chế độ agent mặc định: {d.agent_mode_default === "llm" ? "LLM" : "Quy tắc"}</div>
+            <div className="text-slate-600">Chế độ agent mặc định: <span title={MODE_TIP[d.agent_mode_default === "llm" ? "llm" : "rules"]} className="cursor-help underline decoration-dotted">{MODE_LABEL[d.agent_mode_default === "llm" ? "llm" : "rules"]}</span></div>
           </div>
           <div className="space-y-1">
             <div className="font-semibold">Knowledge Graph (Neo4j)</div>

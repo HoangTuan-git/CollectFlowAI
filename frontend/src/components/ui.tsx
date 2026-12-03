@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react"
+import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react"
 import { ApiError } from "@/api/client"
 
 type Tone = "gray" | "green" | "red" | "amber" | "blue" | "violet"
@@ -49,23 +49,41 @@ export function Card({ title, actions, children, className = "" }: { title?: Rea
 }
 
 /**
- * Thông báo. `dismissKey` (chỉ cho LƯU Ý tĩnh, không cho lỗi): có nút × để tắt, trình duyệt nhớ theo khoá;
- * đã tắt thì thu lại thành nút nhỏ "ⓘ Lưu ý" để mở lại — lưu ý về tiền không bao giờ mất hẳn.
+ * Thông báo.
+ * - Có `dismissKey` (LƯU Ý tĩnh, không cho lỗi): thu gọn thành biểu tượng ⓘ theo tông màu; rê chuột hoặc focus bàn phím ⇒
+ *   tooltip hiện toàn văn (chủ dự án 03/12: hover thay vì bấm). Lưu ý về tiền không bao giờ mất hẳn — luôn còn biểu tượng.
+ *   `dismissKey` chỉ còn là mã định danh của lưu ý (không còn lưu trạng thái tắt).
+ * - Không có `dismissKey` (lỗi, thông báo theo tình huống): khung đầy đủ, có nút × ẩn tạm — không nhớ;
+ *   nội dung đổi (lỗi mới) ⇒ hiện lại. `closable={false}` cho thông báo phải luôn hiện.
  */
-export function Alert({ tone = "red", children, dismissKey }: { tone?: "red" | "amber" | "green" | "blue"; children: ReactNode; dismissKey?: string }) {
-  const k = dismissKey ? `glauxflow.dismissed.${dismissKey}` : null
-  const [hidden, setHidden] = useState(() => { try { return !!k && localStorage.getItem(k) === "1" } catch { return false } })
-  const set = (v: boolean) => { setHidden(v); if (k) try { if (v) localStorage.setItem(k, "1"); else localStorage.removeItem(k) } catch { /* bỏ qua */ } }
+export function Alert({ tone = "red", children, dismissKey, closable = true }: { tone?: "red" | "amber" | "green" | "blue"; children: ReactNode; dismissKey?: string; closable?: boolean }) {
+  const tipId = useId()
+  const [hidden, setHidden] = useState(false)
+  // thông báo không khoá: nội dung đổi (vd. lỗi mới) ⇒ hiện lại
+  const sig = typeof children === "string" || typeof children === "number" ? String(children) : null
+  const [lastSig, setLastSig] = useState(sig)
+  if (!dismissKey && sig !== lastSig) { setLastSig(sig); setHidden(false) }
   const c = { red: "bg-rose-50 text-rose-800 border-rose-200", amber: "bg-amber-50 text-amber-900 border-amber-200", green: "bg-emerald-50 text-emerald-800 border-emerald-200", blue: "bg-sky-50 text-sky-800 border-sky-200" }[tone]
-  if (k && hidden) return (
-    <button type="button" onClick={() => set(false)} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition hover:opacity-80 ${c}`} aria-label="Hiện lại lưu ý">
-      <span aria-hidden="true">ⓘ</span>Lưu ý
-    </button>
+  if (dismissKey) return (
+    <span className="group relative inline-flex align-middle">
+      <button type="button" aria-label="Lưu ý" aria-describedby={tipId}
+        className={`grid h-7 w-7 place-items-center rounded-full border transition hover:scale-110 focus-visible:scale-110 ${c}`}>
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" />
+        </svg>
+      </button>
+      <span id={tipId} role="tooltip"
+        className="pointer-events-none invisible absolute left-0 top-full z-40 mt-2 w-[min(28rem,calc(100vw-2rem))] max-md:fixed max-md:inset-x-4 max-md:top-16 max-md:mt-0 max-md:w-auto rounded-xl bg-canvas opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        {/* nền tông màu ở chế độ tối là bán trong suốt ⇒ lót bg-canvas đặc bên dưới để chữ không lẫn nội dung trang */}
+        <span className={`block rounded-xl border px-3.5 py-2.5 text-sm font-normal leading-relaxed ${c}`}>{children}</span>
+      </span>
+    </span>
   )
+  if (hidden) return null
   return (
-    <div role={k ? "note" : "alert"} className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-sm ${c}`}>
+    <div role="alert" className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-sm ${c}`}>
       <div className="min-w-0 flex-1">{children}</div>
-      {k && <button type="button" onClick={() => set(true)} aria-label="Tắt lưu ý này" title="Tắt lưu ý (bấm ⓘ Lưu ý để xem lại)"
+      {closable && <button type="button" onClick={() => setHidden(true)} aria-label="Đóng thông báo" title="Đóng"
         className="-mr-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-base leading-none opacity-70 transition hover:bg-black/10 hover:opacity-100">×</button>}
     </div>
   )
@@ -173,16 +191,23 @@ export function Field({ label, children }: { label: string; children: ReactNode 
  */
 export function Table({ head, children, pageSize = 20 }: { head: string[]; children: ReactNode; pageSize?: number }) {
   const rows = Children.toArray(children)
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
-  const [page, setPage] = useState(1)
-  useEffect(() => { if (page > pages) setPage(pages) }, [page, pages])
-  const cur = Math.min(page, pages)
-  const from = (cur - 1) * pageSize
-  const shown = rows.length > pageSize ? rows.slice(from, from + pageSize) : rows
+  const pg = usePaged(rows, pageSize)
+  const shown = pg.items
+  // điện thoại: CSS xếp mỗi dòng thành khối "nhãn | giá trị" (index.css .gf-table) ⇒ gắn nhãn cột vào từng ô
+  const body = useRef<HTMLTableSectionElement>(null)
+  useLayoutEffect(() => {
+    body.current?.querySelectorAll("tr").forEach((tr) => {
+      let col = 0
+      for (const td of Array.from(tr.children) as HTMLTableCellElement[]) {
+        td.dataset.label = td.colSpan > 1 ? "" : (head[col] ?? "")
+        col += td.colSpan || 1
+      }
+    })
+  })
   return (
     <div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-left text-sm">
+      <div className="table-scroll overflow-x-auto">
+        <table className="gf-table min-w-full text-left text-sm">
           <thead>
             <tr className="border-b border-line text-xs uppercase tracking-wide text-slate-500">
               {head.map((h, i) => (
@@ -190,15 +215,30 @@ export function Table({ head, children, pageSize = 20 }: { head: string[]; child
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">{shown}</tbody>
+          <tbody ref={body} className="divide-y divide-line">{shown}</tbody>
         </table>
       </div>
-      {rows.length > pageSize && <Pager page={cur} pages={pages} total={rows.length} from={from} size={shown.length} onPage={setPage} />}
+      <Pager {...pg} />
     </div>
   )
 }
 
-function Pager({ page, pages, total, from, size, onPage }: { page: number; pages: number; total: number; from: number; size: number; onPage: (p: number) => void }) {
+/**
+ * Phân trang phía client cho một danh sách bất kỳ. Dữ liệu đổi (lọc/tải lại) làm số trang giảm ⇒ tự lùi về trang cuối còn hợp lệ.
+ * Dùng kèm `<Pager {...pg} />` (tự ẩn khi chỉ có một trang).
+ */
+export function usePaged<T>(all: T[], pageSize = 20) {
+  const pages = Math.max(1, Math.ceil(all.length / pageSize))
+  const [page, setPage] = useState(1)
+  useEffect(() => { if (page > pages) setPage(pages) }, [page, pages])
+  const cur = Math.min(page, pages)
+  const from = (cur - 1) * pageSize
+  const items = all.length > pageSize ? all.slice(from, from + pageSize) : all
+  return { items, page: cur, pages, total: all.length, from, size: items.length, onPage: setPage }
+}
+
+export function Pager({ page, pages, total, from, size, onPage, unit = "dòng" }: { page: number; pages: number; total: number; from: number; size: number; onPage: (p: number) => void; unit?: string }) {
+  if (pages <= 1) return null
   // các nút số: 1 … (page-1) page (page+1) … pages
   const nums: (number | "…")[] = []
   for (let p = 1; p <= pages; p++) {
@@ -208,7 +248,7 @@ function Pager({ page, pages, total, from, size, onPage }: { page: number; pages
   const btn = "grid h-8 min-w-8 place-items-center rounded-lg px-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
   return (
     <nav className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 pt-3 text-xs text-muted" aria-label="Phân trang">
-      <span className="tabular-nums">Hiển thị {from + 1}–{from + size} / {total} dòng</span>
+      <span className="tabular-nums">Hiển thị {from + 1}–{from + size} / {total} {unit}</span>
       <div className="flex items-center gap-1">
         <button type="button" className={`${btn} hover:bg-slate-100 hover:text-fg`} disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Trang trước">‹</button>
         {nums.map((n, i) => n === "…"

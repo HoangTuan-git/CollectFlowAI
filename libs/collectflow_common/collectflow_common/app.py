@@ -45,7 +45,7 @@ def create_service_app(name: str, routers: Iterable[APIRouter], *, prefix: str =
         for b in reversed(bg):
             b.stop()
 
-    app = FastAPI(title=f"CollectFlow {name}", version=version, description=description, lifespan=lifespan)
+    app = FastAPI(title=f"GlauxFlow {name}", version=version, description=description, lifespan=lifespan)
     app.add_middleware(RequestContextMiddleware)
     install_handlers(app)
     for r in routers:

@@ -5,7 +5,7 @@
 
 ## Hướng đề tài và người dùng
 
-**Hướng đề tài:** Trợ lý AI (Trợ lý thanh toán) + Chống lừa đảo. Tên dự án giữ nguyên: CollectFlow AI.
+**Hướng đề tài:** Trợ lý AI (Trợ lý thanh toán) + Chống lừa đảo. Tên dự án: **GlauxFlow** (tên cũ CollectFlow AI, đổi ngày 03/12/2026; định danh nội bộ `collectflow*` giữ nguyên).
 
 | Tác nhân | Có tài khoản? | Làm gì |
 | :-- | :-- | :-- |
@@ -49,7 +49,7 @@ Admin · Finance Staff
 | Internal Web UI | `frontend/` (9 màn hình) |
 | Backend API, Approval & Audit | `backend/app/routes`, `services` |
 | Rule Engine | `backend/app/rules/engine.py` |
-| CollectFlow AI Agent | `backend/app/agent/` (chế độ `llm` = Gemini, `rules` = baseline) |
+| GlauxFlow AI Agent | `backend/app/agent/` (chế độ `llm` = Gemini, `rules` = baseline) |
 | LLM Provider Adapter | `backend/app/services/llm_gateway.py` + `app/agent/harness/llm.py` |
 | KG + RAG | KG-lite (quan hệ SQL) + tra chính sách bằng từ khoá theo hiệu lực (MVP); KG/RAG thật để P3 |
 | MoMo Adapter | `backend/app/services/payments.py` (Mock) |

@@ -42,7 +42,7 @@ export default function CasePicker({ cases, error, onPick, onClose }: { cases: C
             </span>
           </span>
         </div>
-        <div className="flex-1 overflow-y-auto p-2">
+        <div className="sb-pill flex-1 overflow-y-auto p-2">
           {error ? <p className="px-3 py-6 text-center text-sm text-rose-700">{error}</p>
             : !cases ? (
               <div role="status" aria-busy="true" className="space-y-1"><span className="sr-only">Đang tải hồ sơ…</span>

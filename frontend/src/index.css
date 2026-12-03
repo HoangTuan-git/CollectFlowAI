@@ -185,14 +185,15 @@ html.lenis, html.lenis body { height: auto; }
 /* Menu dọc nổi: thu gọn chỉ icon, rê chuột / Tab bàn phím thì mở đủ chữ và ĐẨY nội dung sang phải (chủ dự án 03/12:
    menu mở KHÔNG được che phần khác). Mở theo :focus-visible (bàn phím), KHÔNG theo :focus-within — bấm chuột vào mục
    menu làm link giữ focus ⇒ menu kẹt ở trạng thái mở sau khi rời chuột.
-   Lề trái main: 12 (cách mép) + rộng menu + 20 khe = 100 px khi thu, 288 px khi mở. */
+   Lề trái main: 12 (cách mép) + rộng menu + 20 khe = 100 px khi thu, 288 px khi mở.
+   Mốc 768px (03/12, chủ dự án): máy tính bảng / desktop / Smart Display giữ giao diện web; chỉ điện thoại dùng thanh trên + ngăn kéo. */
 .side-rail { width: 68px; transition: width 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.28s; }
 .side-rail:hover, .side-rail:has(:focus-visible) { width: 256px; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.55); }
 .side-rail .rail-label { opacity: 0; transition: opacity 0.18s; white-space: nowrap; }
 .side-rail:hover .rail-label, .side-rail:has(:focus-visible) .rail-label { opacity: 1; transition-delay: 0.08s; }
 .side-rail .side-mark, .side-rail .rail-line { transition: opacity 0.18s; }
 .side-rail:hover .side-mark, .side-rail:has(:focus-visible) .side-mark, .side-rail:hover .rail-line, .side-rail:has(:focus-visible) .rail-line { opacity: 0; }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .app-glass > main { transition: padding-left 0.28s cubic-bezier(0.2, 0.7, 0.2, 1); }
   .app-glass:has(> .side-rail:hover) > main, .app-glass:has(> .side-rail :focus-visible) > main { padding-left: 288px; }
 }
@@ -240,6 +241,9 @@ html::-webkit-scrollbar { display: none; width: 0; height: 0; }
 #page-sb { position: fixed; top: 4px; right: 0; bottom: 4px; width: 16px; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 #page-sb.on { opacity: 1; }
 #page-sb.none { display: none; }
+/* điện thoại: thanh cuộn nổi không đè lên menu — bắt đầu dưới thanh trên cùng (56px) và ẩn khi ngăn kéo menu mở (03/12) */
+html[data-drawer-open] #page-sb { display: none; }
+@media (max-width: 767.98px) { .app-glass ~ #page-sb, body:has(.app-glass) #page-sb { top: 60px; } }
 /* núm: nhìn mảnh 6→9 px nhưng vùng bấm rộng 16 px (::before) cho dễ trúng */
 #page-sb > div { position: absolute; top: 0; right: 3px; width: 6px; border-radius: 99px; background: var(--sb-thumb); transition: width 0.15s, background 0.15s, right 0.15s; touch-action: none; }
 #page-sb > div::before { content: ""; position: absolute; inset: -4px -3px -4px -7px; }
@@ -271,7 +275,7 @@ html.sb-dragging, html.sb-dragging * { cursor: default !important; user-select: 
 .side-rail nav > * + * { margin-top: 2px; }
 .side-rail nav > div { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .side-rail nav a { flex: 0 1 38px; min-height: 30px; padding-top: 0; padding-bottom: 0; }
-.side-rail .rail-sec { flex: 0 1 26px; min-height: 12px; height: auto; margin: 0 8px; }
+.side-rail .rail-sec { flex: 0 1 30px; min-height: 14px; height: auto; margin: 6px 8px 8px; }
 /* chỉ màn hình rất thấp mới gọn thêm logo + phần tài khoản */
 @media (max-height: 600px) {
   .side-rail .rail-brand { height: 50px; }
@@ -300,6 +304,16 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; width: 0; pa
   animation: gpIn 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: top; }
 .dark .glass-pop { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 60px -20px rgba(0, 0, 0, 0.7); background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06), transparent 40%); }
 .glass-pop.up { transform-origin: bottom; }
+/* danh sách dropdown dài + danh sách chọn tự làm (.sb-pill: chọn hồ sơ, lịch sử điều tra): thanh cuộn dạng viên bo tròn, LUÔN hiện, giống thanh nổi của trang (#page-sb) — chủ dự án 03/12.
+   Chrome ≥ 121 bỏ qua ::-webkit-scrollbar nếu có scrollbar-width/color ⇒ trả 2 thuộc tính chuẩn về auto cho Chrome/Safari;
+   Firefox (không có ::-webkit-scrollbar) dùng thanh chuẩn có màu. */
+.glass-pop:not(.glass-cal), .sb-pill { scrollbar-width: auto; scrollbar-color: auto; }
+.glass-pop:not(.glass-cal)::-webkit-scrollbar, .sb-pill::-webkit-scrollbar { width: 14px; background: transparent; }
+.glass-pop:not(.glass-cal)::-webkit-scrollbar-track, .sb-pill::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.glass-pop:not(.glass-cal)::-webkit-scrollbar-thumb, .sb-pill::-webkit-scrollbar-thumb { min-height: 36px; border-radius: 99px; border: 4px solid transparent; background: var(--sb-thumb-hi) padding-box; }
+.glass-pop:not(.glass-cal)::-webkit-scrollbar-thumb:hover, .sb-pill::-webkit-scrollbar-thumb:hover { border-width: 3px; }
+.glass-pop.is-scrolling::-webkit-scrollbar-thumb, .sb-pill.is-scrolling::-webkit-scrollbar-thumb { background-color: var(--sb-thumb-hi) !important; }
+@supports not selector(::-webkit-scrollbar) { .glass-pop:not(.glass-cal), .sb-pill { scrollbar-width: thin; scrollbar-color: var(--sb-thumb-hi) transparent; } }
 @keyframes gpIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .glass-opt { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px;
   background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
@@ -326,3 +340,25 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; width: 0; pa
 .app-glass nav[aria-label="Điều hướng chính"] a,
 .side-rail .rail-foot > button, .side-rail .rail-foot > div,
 .app-glass aside .border-t > .flex > button { border-radius: 6px !important; }
+
+/* ---------- Điện thoại (< 768px) — 03/12 ----------
+   Trang không bao giờ lắc ngang (clip không tạo vùng cuộn ⇒ sticky vẫn chạy).
+   Bảng (components/ui.tsx Table): mỗi dòng thành MỘT khối, mỗi ô một hàng "nhãn cột | giá trị" — như NexisHire; bảng cuộn ngang
+   thì cột phải bị che, người dùng không biết còn nội dung (chủ dự án 03/12). Ô không có nhãn (ô chọn, nút) chiếm cả hàng. */
+@media (max-width: 767.98px) {
+  .app-glass { overflow-x: clip; }
+  .gf-table thead { display: none; }
+  .gf-table, .gf-table tbody { display: block; width: 100%; }
+  .gf-table tr { display: block; padding: 10px 0; }
+  .gf-table td { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; padding: 4px 4px !important;
+    text-align: left !important; white-space: normal !important; }
+  .gf-table td::before { content: attr(data-label); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gf-muted); }
+  /* ô nhiều dòng (tên + mã phụ): mọi con nằm cột giá trị, nhãn chỉ ở hàng đầu cột trái */
+  .gf-table td > * { grid-column: 2; min-width: 0; }
+  .gf-table td > span { justify-self: start; } /* huy hiệu giữ bề rộng tự nhiên, không kéo giãn */
+  .gf-table td[data-label=""] { display: block; }
+  .gf-table td[data-label=""]::before { content: none; }
+}
+/* tay cầm ngăn kéo mép trái (AppLayout): nhúc nhích gợi ý cho tới lần mở đầu tiên */
+@keyframes drawerHint { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+.drawer-handle-hint { animation: drawerHint 1.2s ease-in-out infinite; }

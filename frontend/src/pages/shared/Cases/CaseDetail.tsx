@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
 import { api, fetchReceiptImage, receiptsApi } from "@/api/client"
-import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, GraphOut, Intent, ReceiptCheck, ReceiptVerdict } from "@/api/types"
+import type { ActionType, CaseDetail, CustomerResponse, DocumentDetail, DocumentOut, Intent, ReceiptCheck, ReceiptVerdict } from "@/api/types"
 import { useAuth } from "@/auth/AuthContext"
 import { useCanWrite } from "@/auth/roles"
 import { DocKindBadge, GraphView } from "@/components/graph"
 import { Alert, Badge, Button, Card, Empty, Field, Table, Td, inputCls, statusTone, useAction, useLoad, SkeletonDetail, Skeleton } from "@/components/ui"
 import { ProposalCard } from "@/components/domain"
+import CaseTimeline from "./CaseTimeline"
 import { LettersPanel } from "@/pages/shared/AgentWorkspace/letters"
 import { ACTION_LABEL, CASE_STATUS_LABEL, DOC_KIND_LABEL, FLAG_LABEL, INTENT_LABEL, INTENT_SOURCE_LABEL, PAYMENT_STATUS_LABEL, REQUEST_STATUS_LABEL, fmtDate, vnd, tenHienThi } from "@/components/format"
 
@@ -110,16 +111,9 @@ export default function CaseDetailPage() {
       </Card>
 
       <DocumentsCard caseId={d.case.id} />
-      <CaseGraphCard caseId={d.case.id} />
 
       <Card title="Dòng thời gian">
-        {d.timeline.length === 0 ? <Empty>Chưa có sự kiện.</Empty> : (
-          <ol className="space-y-1 text-sm">
-            {d.timeline.map((t, i) => (
-              <li key={i} className="flex gap-3"><span className="w-40 shrink-0 text-xs text-slate-400">{fmtDate(t.at)}</span><Badge>{t.kind}</Badge><span>{t.summary}</span></li>
-            ))}
-          </ol>
-        )}
+        <CaseTimeline d={d} />
       </Card>
     </div>
   )
@@ -366,17 +360,6 @@ function DocumentsCard({ caseId }: { caseId: string }) {
   )
 }
 
-function CaseGraphCard({ caseId }: { caseId: string }) {
-  const [show, setShow] = useState(false)
-  const g = useLoad(() => (show ? api.get<GraphOut>(`/cases/${caseId}/graph?depth=3`) : Promise.resolve(null)), [caseId, show])
-  return (
-    <Card title="Knowledge Graph của hồ sơ" actions={<Button variant="secondary" onClick={() => setShow(!show)}>{show ? "Ẩn" : "Xem đồ thị"}</Button>}>
-      {!show ? <p className="text-sm text-slate-500">Quan hệ khách hàng – hợp đồng – hóa đơn – giao dịch – tài liệu – chính sách, mỗi cạnh có nguồn phát sinh.</p>
-        : g.loading ? <Skeleton className="h-72 w-full rounded-xl" /> : g.error ? <Alert>{g.error}</Alert> : g.data ? <GraphView g={g.data} /> : null}
-    </Card>
-  )
-}
-
 // ---- K3: biên lai khách gửi. Mô hình chỉ ĐỌC ảnh; kết luận đối chiếu do code (case-service) — không đổi số dư.
 const VERDICT: Record<ReceiptVerdict, { label: string; tone: "green" | "red" | "amber" | "gray" }> = {
   KHOP: { label: "KHỚP", tone: "green" },
@@ -445,7 +428,7 @@ function ReceiptItem({ caseId, r, onDone }: { caseId: string; r: ReceiptCheck; o
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={v.tone}>{v.label}</Badge>
         <span className="font-medium">{r.filename}</span>
-        <span className="text-xs text-slate-500">{fmtDate(r.created_at)} · {(r.size / 1024).toFixed(0)} KB · {r.source === "manual" ? "nhập tay" : r.source === "llm" ? "mô hình đọc ảnh" : "chưa có dữ liệu"}</span>
+        <span className="text-xs text-slate-500">{fmtDate(r.created_at)} · {(r.size / 1024).toFixed(0)} KB · {r.source === "manual" ? "nhập tay" : r.source === "llm" ? "AI đọc ảnh" : "chưa có dữ liệu"}</span>
         <span className="ml-auto flex gap-3 text-xs">
           <button type="button" className="text-indigo-700 hover:underline" onClick={toggleImage}>{img ? "Ẩn ảnh" : "Xem ảnh"}</button>
           {canWrite && x && <button type="button" className="text-indigo-700 hover:underline" onClick={recheck} disabled={act.busy}>Đối chiếu lại</button>}
@@ -464,7 +447,7 @@ function ReceiptItem({ caseId, r, onDone }: { caseId: string; r: ReceiptCheck; o
         </dl>
       )}
       {x?.anomalies && x.anomalies.length > 0 && (
-        <div className="mt-2 text-xs text-rose-700">Dấu hiệu bất thường (mô hình báo): {x.anomalies.join("; ")}</div>
+        <div className="mt-2 text-xs text-rose-700">Dấu hiệu bất thường (AI phát hiện): {x.anomalies.join("; ")}</div>
       )}
       {mp && (
         <div className="mt-2 rounded bg-slate-50 p-2 text-xs">

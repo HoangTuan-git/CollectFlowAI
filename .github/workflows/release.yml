@@ -1,4 +1,4 @@
-# Release — build 12 image của CollectFlow AI và đẩy lên GitHub Container Registry (ghcr.io). KHÔNG cần secrets:
+# Release — build 12 image của GlauxFlow và đẩy lên GitHub Container Registry (ghcr.io). KHÔNG cần secrets:
 # đăng nhập GHCR bằng GITHUB_TOKEN tự cấp (permissions: packages: write). Máy chủ chỉ `docker compose pull` + `up -d`
 # (infrastructure/docker-compose.ghcr.yml) — không build trên VPS.
 #

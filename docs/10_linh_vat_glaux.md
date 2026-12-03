@@ -5,7 +5,7 @@
 
 ## 0. Trạng thái tích hợp (02/12/2026, phiên UI)
 
-**Quyết định của chủ dự án:** tên hiển thị trên frontend là **GlauxFlow** (docs và backend giữ tên CollectFlow AI) ·
+**Quyết định của chủ dự án:** tên hiển thị trên frontend là **GlauxFlow** (docs và backend giữ tên CollectFlow AI) — **thay bởi quyết định 03/12/2026: toàn hệ thống (frontend, chuỗi backend người dùng thấy như thư giải trình và tên doanh nghiệp, docs) đổi thành GlauxFlow; chỉ định danh nội bộ `collectflow*` giữ nguyên** ·
 trang nghiệp vụ có cả sáng và tối, có nút chuyển (mặc định theo hệ điều hành); trang chủ giới thiệu luôn tối ·
 Glaux chỉ làm phía frontend lần này · thêm Lenis cho cuộn mượt.
 

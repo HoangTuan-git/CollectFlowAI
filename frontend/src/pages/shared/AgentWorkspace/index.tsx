@@ -9,8 +9,9 @@ import { LettersPanel } from "./letters"
 import { HistoryButton, HistoryDrawer, clearHistory, loadHistory, pushHistory, type HistItem } from "./history"
 import { useAuth } from "@/auth/AuthContext"
 import AgentPanel from "@/components/AgentPanel"
-import { AgentResultView, ModeBadge, ProposalCard, TraceList } from "@/components/domain"
-import { CitationsPanel, GraphView, graphFromTraces } from "@/components/graph"
+import LetterComposer from "./LetterComposer"
+import { AgentResultView, ModeBadge, ProposalCard } from "@/components/domain"
+import { CitationsPanel } from "@/components/graph"
 import { fmtDate, tenHienThi } from "@/components/format"
 
 const AGENT_TIMEOUT_MS = 100_000 // backend cho phép tối đa 90 s
@@ -18,7 +19,7 @@ const AGENT_TIMEOUT_MS = 100_000 // backend cho phép tối đa 90 s
 const MODES = [
   { v: "rules" as const, label: "Quy tắc", title: "Kiểm nhanh theo quy tắc",
     points: ["Đối chiếu hồ sơ với các quy tắc thu hồi đã cài sẵn", "Có kết quả ngay; hỏi lại vẫn ra đúng kết quả đó", "Không dùng AI, không tốn lượt"] },
-  { v: "llm" as const, label: "LLM", title: "Để AI đọc và phân tích",
+  { v: "llm" as const, label: "AI", title: "Để AI đọc và phân tích",
     points: ["AI đọc hợp đồng, phụ lục, phản hồi của khách và chính sách để trả lời câu hỏi của bạn", "Chậm hơn: có thể mất tới 90 giây", "Mỗi lần hỏi tốn một lượt gọi AI"] },
 ]
 // gợi ý câu hỏi (bấm để điền vào thanh hỏi)
@@ -33,11 +34,15 @@ export default function AgentWorkspace() {
   const [question, setQuestion] = useState("")
   const [mode, setMode] = useState<"rules" | "llm">("rules")
   const [running, setRunning] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  // lỗi máy chủ (5xx) / mất kết nối: thẻ Glaux đã báo "Glaux gặp lỗi hệ thống, hãy thử lại" ⇒ KHÔNG hiện thêm khung "Lỗi 500" (chủ dự án 03/12)
+  const [quietErr, setQuietErr] = useState(false)
+  const fail = (e: unknown, text?: string) => {
+    setQuietErr(!(e instanceof ApiError) || e.status >= 500)
+    setError(text ?? errText(e))
+  }
   const [run, setRun] = useState<AgentRun | null>(null)
   const [proposal, setProposal] = useState<Proposal | null>(null)
-  const timer = useRef<number | null>(null)
   const ask = useRef<HTMLTextAreaElement>(null)
   const [picker, setPicker] = useState(false)
   const { user } = useAuth()
@@ -48,7 +53,6 @@ export default function AgentWorkspace() {
   const [histOpen, setHistOpen] = useState(false)
   const keepRun = useRef(false) // mở lượt cũ từ lịch sử ⇒ đổi ?case= nhưng KHÔNG xoá kết quả vừa nạp
 
-  useEffect(() => () => { if (timer.current) window.clearInterval(timer.current) }, [])
   // Đổi hồ sơ thì xoá kết quả cũ để không nhầm với hồ sơ khác.
   useEffect(() => { if (keepRun.current) { keepRun.current = false; return } setRun(null); setProposal(null); setError(null) }, [caseId])
 
@@ -68,14 +72,12 @@ export default function AgentWorkspace() {
       setParams({ case: full.run.case_id })
       setRun(full); setQuestion(""); setMode(full.run.mode === "llm" ? "llm" : "rules")
       await loadProposal(full.run.result?.proposal_id)
-    } catch (e) { setRun(null); setError(errText(e)) }
+    } catch (e) { setRun(null); fail(e) }
   }
 
   async function start() {
     if (!caseId) return
-    setRunning(true); setError(null); setRun(null); setProposal(null); setElapsed(0)
-    const t0 = Date.now()
-    timer.current = window.setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 500)
+    setRunning(true); setError(null); setRun(null); setProposal(null)
     try {
       const out = await api.post<InvestigateOut>(`/cases/${caseId}/investigate`, { question: question.trim() || undefined, mode }, AGENT_TIMEOUT_MS)
       const full = await api.get<AgentRun>(`/agent-runs/${out.run_id}`)
@@ -86,11 +88,10 @@ export default function AgentWorkspace() {
       await loadProposal(full.run.result?.proposal_id ?? out.result?.proposal_id)
       if (mode === "llm") quota.reload()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 429) { setError(`${errText(e)} Đã chuyển sang chế độ Quy tắc.`); setMode("rules"); quota.reload() }
-      else if (e instanceof ApiError && e.status === 501) setError("Backend chưa hỗ trợ chạy AI Agent (HTTP 501: chức năng điều tra chưa được cài đặt). Bạn vẫn xem được hồ sơ và Rule Engine ở trang Hồ sơ công nợ.")
-      else setError(errText(e))
+      if (e instanceof ApiError && e.status === 429) { fail(e, `${errText(e)} Đã chuyển sang chế độ Quy tắc.`); setMode("rules"); quota.reload() }
+      else if (e instanceof ApiError && e.status === 501) { setQuietErr(false); setError("Backend chưa hỗ trợ chạy AI Agent (HTTP 501: chức năng điều tra chưa được cài đặt). Bạn vẫn xem được hồ sơ và Rule Engine ở trang Hồ sơ công nợ.") }
+      else fail(e)
     } finally {
-      if (timer.current) window.clearInterval(timer.current)
       setRunning(false)
     }
   }
@@ -179,9 +180,8 @@ export default function AgentWorkspace() {
       {cases.error && <Alert>{cases.error}</Alert>}
       {picker && <CasePicker cases={cases.data} error={cases.error} onPick={pick} onClose={() => setPicker(false)} />}
 
-      {(running || run || error) && <AgentPanel running={running} elapsed={elapsed} run={run} error={error} />}
-      {running && <p className="text-xs text-muted">Tối đa 90 giây. Glaux đổi biểu cảm để báo agent vẫn đang chạy; các bước cụ thể hiện khi lượt chạy xong.</p>}
-      {error && <Alert>{error}</Alert>}
+      {(running || run || error) && <AgentPanel running={running} run={run} error={error} />}
+      {error && !quietErr && <Alert>{error}</Alert>}
 
       {run && (
         <>
@@ -189,22 +189,14 @@ export default function AgentWorkspace() {
             <div className="mb-2 text-xs text-slate-500">Lượt chạy {run.run.id.slice(0, 8)} - bắt đầu {fmtDate(run.run.started_at)}{run.run.question ? ` - câu hỏi: "${run.run.question}"` : ""}</div>
             {res ? <AgentResultView r={res} /> : <Alert tone="amber">Lượt chạy không có kết quả (trạng thái {run.run.status}).</Alert>}
           </Card>
-          <Card title="Thư giải trình gửi khách (bản nháp — chủ hồ sơ/Kế toán trưởng duyệt trước khi gửi)">
-            {/* K12/P4: thư đã lưu (có luồng duyệt) ⇒ danh sách thư của hồ sơ; lượt chạy cũ chưa có bảng thư ⇒ khung cũ */}
+          <Card title="Thư giải trình gửi khách (chủ hồ sơ/Kế toán trưởng duyệt trước khi gửi)">
+            {/* K12/P4: thư đã lưu (luồng duyệt) ⇒ danh sách thư của hồ sơ, thư đã duyệt có nút gửi email; lượt chạy cũ chưa có bảng thư ⇒ khung soạn + gửi cũ */}
             {(res?.thu_giai_trinh as (ThuGiaiTrinh & { letter_id?: string }) | undefined)?.letter_id
               ? <LettersPanel caseRef={run.run.case_id} reloadKey={run.run.id} />
-              : <ThuGiaiTrinhPanel key={run.run.id} thu={res?.thu_giai_trinh as ThuGiaiTrinh | undefined} />}
+              : <LetterComposer key={run.run.id} thu={res?.thu_giai_trinh as ThuGiaiTrinh | undefined} caseId={run.run.case_id} runId={run.run.id} />}
           </Card>
-          <Card title="Căn cứ đã truy xuất (chính sách và văn bản hồ sơ, kèm đường đi trên đồ thị)">
+          <Card title="Căn cứ đã tra cứu (chính sách và văn bản của hồ sơ)">
             <CitationsPanel traces={run.tool_traces} />
-          </Card>
-          {graphFromTraces(run.tool_traces) && (
-            <Card title="Knowledge Graph của hồ sơ (agent đã truy vấn)">
-              <GraphView g={graphFromTraces(run.tool_traces)!} />
-            </Card>
-          )}
-          <Card title={`Tool trace (${run.tool_traces.length} bước)`}>
-            <TraceList traces={run.tool_traces} />
           </Card>
           <Card title="Đề xuất đã tạo">
             {proposal ? (
@@ -220,39 +212,3 @@ export default function AgentWorkspace() {
 }
 
 /** Bản nháp thư gửi khách: chỉ Sao chép — KHÔNG có nút gửi (human-in-the-loop). Mọi số trong thư lấy từ dữ liệu tool. */
-function ThuGiaiTrinhPanel({ thu }: { thu?: ThuGiaiTrinh }) {
-  const [copied, setCopied] = useState<"ok" | "err" | null>(null)
-  if (!thu) return <p className="text-sm text-slate-500">Lượt chạy này không có thư giải trình.</p>
-  if (!thu.san_sang) return <Alert tone="amber">{thu.ghi_chu.join(" ") || "Chưa đủ bằng chứng để soạn thư."}</Alert>
-  const text = `${thu.tieu_de}\n\n${thu.noi_dung}`
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied("ok")
-    } catch {
-      setCopied("err")
-    }
-  }
-  return (
-    <div className="space-y-3">
-      <div className="text-sm font-medium text-slate-800">{thu.tieu_de}</div>
-      <pre className="whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 p-3 font-sans text-sm text-slate-800">{thu.noi_dung}</pre>
-      <div className="flex items-center gap-3">
-        <Button variant="secondary" onClick={copy}>Sao chép</Button>
-        {copied === "ok" && <span className="text-xs text-emerald-700">Đã sao chép. Hãy đọc lại trước khi tự gửi cho khách.</span>}
-        {copied === "err" && <span className="text-xs text-rose-700">Trình duyệt không cho sao chép; hãy chọn và sao chép thủ công.</span>}
-      </div>
-      <ul className="list-disc pl-5 text-xs text-slate-500">
-        {thu.ghi_chu.map((g, i) => <li key={i}>{g}</li>)}
-      </ul>
-      {thu.can_cu.length > 0 && (
-        <details className="text-xs text-slate-600">
-          <summary className="cursor-pointer">Căn cứ số liệu trong thư ({thu.can_cu.length})</summary>
-          <ul className="mt-1 space-y-0.5">
-            {thu.can_cu.map((c, i) => <li key={i}><span className="font-medium">{c.gia_tri}</span> — <code>{c.nguon}</code></li>)}
-          </ul>
-        </details>
-      )}
-    </div>
-  )
-}

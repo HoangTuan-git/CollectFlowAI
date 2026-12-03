@@ -1,12 +1,13 @@
 // K12/P4 — thư giải trình có luồng duyệt (H04 §4, docs/07 §9.3). Dùng ở Agent Workspace và trang chi tiết hồ sơ.
 // Chủ hồ sơ / Kế toán trưởng (K15; quản trị hệ thống chỉ xem): sửa bản nháp (máy chủ KIỂM LẠI mọi số tiền/ngày/mã — lệch ⇒ báo rõ số nào), Duyệt, Từ chối, Sao chép.
-// Không có nút "Gửi": hệ thống KHÔNG tự gửi thư. Thư lưu trên máy chủ không bao giờ có mã xác minh rõ (chỉ câu giữ chỗ).
+// Hệ thống KHÔNG tự gửi thư: chỉ thư APPROVED mới có nút "Gửi email cho khách" (case-service /cases/{id}/emails, 03/12). Thư lưu trên máy chủ không bao giờ có mã xác minh rõ (chỉ câu giữ chỗ).
 import { useState } from "react"
 import { lettersApi } from "@/api/client"
 import type { ExplanationLetter } from "@/api/types"
 import { Alert, Badge, Button, Empty, SkeletonText, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
 import { fmtDate } from "@/components/format"
 import { useCanWrite } from "@/auth/roles"
+import { EmailSend } from "./LetterComposer"
 
 const STATUS_LABEL: Record<string, string> = { DRAFT: "Bản nháp", APPROVED: "Đã duyệt", REJECTED: "Đã từ chối" }
 const SOURCE_LABEL: Record<string, string> = { template: "Bản mẫu (code điền)", llm: "AI diễn đạt (đã kiểm số)", edited: "Nhân viên đã sửa" }
@@ -111,6 +112,9 @@ function LetterItem({ x, onChanged }: { x: ExplanationLetter; onChanged: () => v
           {copied && <span className="text-xs text-muted">{copied}</span>}
         </div>
       )}
+      {canWrite && !editing && x.status === "APPROVED" && (   /* K15: admin không gửi thư cho khách */
+        <EmailSend caseId={x.case_id} letterId={x.id} runId={x.run_id} subject={x.title || "Thư giải trình"} body={x.content} />
+      )}
       {x.evidence.length > 0 && (
         <details className="text-xs text-muted">
           <summary className="cursor-pointer">Căn cứ số liệu ({x.evidence.length})</summary>
@@ -134,7 +138,7 @@ export function LettersPanel({ caseRef, reloadKey }: { caseRef: string; reloadKe
   const rejected = rows.filter((x) => x.status === "REJECTED")
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">Hệ thống KHÔNG tự gửi thư. Mã xác minh không nằm trong thư lưu trên máy chủ — ghép mã bằng nút "Chép thư kèm mã" ở trang Thanh toán ngay sau khi phát hành yêu cầu.</p>
+      <p className="text-xs text-muted">Hệ thống KHÔNG tự gửi thư: chỉ thư đã duyệt mới có nút gửi email. Mã xác minh không nằm trong thư lưu trên máy chủ — ghép mã bằng nút "Chép thư kèm mã" ở trang Thanh toán ngay sau khi phát hành yêu cầu.</p>
       {active.map((x) => <LetterItem key={x.id + x.status + (x.updated_at ?? "")} x={x} onChanged={list.reload} />)}
       {rejected.length > 0 && (
         <details className="text-sm">

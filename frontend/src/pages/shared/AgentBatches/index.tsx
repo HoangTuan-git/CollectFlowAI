@@ -47,7 +47,7 @@ export default function AgentBatches() {
                   <Td className="min-w-[200px]"><Progress done={b.finished_count} total={b.total} /></Td>
                   <Td className="whitespace-nowrap text-xs text-slate-600">
                     {b.done_count} xong · {b.failed_count} lỗi/từ chối · {b.skipped_count} bỏ qua
-                    {b.mode === "llm" && <div>Lượt mô hình: {b.calls_used}/{b.max_calls ?? "-"}</div>}
+                    {b.mode === "llm" && <div>Lượt AI: {b.calls_used}/{b.max_calls ?? "-"}</div>}
                   </Td>
                   {(user?.role === "admin" || user?.role === "manager") && <Td className="font-mono text-xs">{b.user_id.slice(0, 8)}</Td>}
                   <Td><Link className="text-sm font-semibold text-indigo-700 hover:underline" to={`/agent/batches/${b.id}`}>Xem</Link></Td>

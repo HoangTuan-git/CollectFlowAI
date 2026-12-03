@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     as_of_date: date | None = None
     # Cổng xác minh công khai: đường dẫn trang `/xac-minh/{mã}` cho khách (dev: Vite; prod: https://${DOMAIN})
     public_base_url: str = "http://localhost:5173"
-    business_name: str = "CollectFlow Demo (doanh nghiệp giả lập)"
+    business_name: str = "GlauxFlow Demo (doanh nghiệp giả lập)"
     # Đặc tả bản nộp P1: khoá HMAC băm mã xác minh (DB chỉ lưu hash). Trống ⇒ khoá dev mặc định + cảnh báo (codes.py).
     verify_secret: str = ""
     verify_rate_limit: int = 10             # số lần tra mã tối đa mỗi IP trong một cửa sổ (đặc tả: 10 lần/phút)

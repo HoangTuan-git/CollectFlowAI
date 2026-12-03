@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import type { AgentResult, Proposal, ToolTrace } from "@/api/types"
-import { ACTION_LABEL, PROPOSAL_STATUS_LABEL, fmtDate, vnd } from "./format"
+import { ACTION_LABEL, MODE_LABEL, MODE_TIP, PROPOSAL_STATUS_LABEL, fmtDate, vnd } from "./format"
 import { Badge, statusTone } from "./ui"
 import { GlauxStill } from "./Glaux"
 
@@ -37,29 +37,6 @@ export function ProposalCard({ p, caseCode, children }: { p: Proposal; caseCode?
   )
 }
 
-export function TraceList({ traces }: { traces: ToolTrace[] }) {
-  if (!traces.length) return <p className="text-sm text-slate-500">Không có bước tool nào.</p>
-  return (
-    <ol className="space-y-2">
-      {traces.map((t) => (
-        <li key={t.id} className="rounded-md border border-slate-200 p-2 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-xs">{t.step}</span>
-            <span className="font-mono font-medium">{t.tool}</span>
-            <Badge tone={t.ok ? "green" : "red"}>{t.ok ? "OK" : "Lỗi"}</Badge>
-            <span className="text-xs text-slate-400">{t.ms} ms</span>
-          </div>
-          {t.error && <div className="mt-1 text-rose-700">{t.error}</div>}
-          <details className="mt-1">
-            <summary className="cursor-pointer text-xs text-slate-500">Tham số và đầu ra</summary>
-            <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs">{JSON.stringify({ args: t.args, output: t.output }, null, 2)}</pre>
-          </details>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 const EVIDENCE_GROUP: Record<string, string> = {
   payment: "Giao dịch", payment_request: "Yêu cầu thanh toán", agreement: "Thỏa thuận", dispute: "Tranh chấp",
   response: "Phản hồi khách (không đáng tin)", evidence: "Chứng cứ", policy: "Chính sách", document: "Văn bản hồ sơ (không đáng tin)",
@@ -77,7 +54,7 @@ export function AgentResultView({ r }: { r: AgentResult }) {
     <div className="space-y-3 text-sm">
       {r.stopped_reason && ["timeout", "max_steps", "error", "blocked"].includes(r.stopped_reason) && !r.proposal_id && (
         <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900">
-          Lượt chạy dừng giữa chừng ({r.stopped_reason === "timeout" ? "hết thời gian — thường do giới hạn số lượt gọi mô hình mỗi phút" : r.stopped_reason}). Chưa có đề xuất; hãy chạy lại sau khoảng một phút.
+          Lượt chạy dừng giữa chừng ({({ timeout: "hết thời gian — thường do giới hạn số lượt gọi AI mỗi phút", max_steps: "agent đã dùng hết số bước cho phép", error: "gặp lỗi hệ thống", blocked: "bị chặn bởi kiểm tra an toàn" } as Record<string, string>)[r.stopped_reason] ?? "lý do khác"}). Chưa có đề xuất; hãy chạy lại sau khoảng một phút.
         </div>
       )}
       {dev && (
@@ -145,5 +122,6 @@ function List({ items }: { items?: string[] }) {
 }
 
 export function ModeBadge({ mode }: { mode: string }) {
-  return mode === "llm" ? <Badge tone="violet">Agent AI đã thực thi</Badge> : <Badge tone="gray">Chế độ quy tắc (không dùng LLM)</Badge>
+  const k = mode === "llm" ? "llm" : "rules"
+  return <span title={MODE_TIP[k]} className="inline-flex cursor-help"><Badge tone={k === "llm" ? "violet" : "gray"}>{k === "llm" ? "✦ " : ""}Chế độ {MODE_LABEL[k]}</Badge></span>
 }

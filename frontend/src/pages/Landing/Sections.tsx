@@ -336,6 +336,10 @@ export function Footer() {
               <Logo tone="auto" height={30} />
             </Link>
             <p>Thu hồi công nợ B2B có căn cứ. Trợ lý AI đề xuất, con người duyệt, tiền chỉ đổi khi đã xác nhận.</p>
+            <a className="foot-mail" href="mailto:glauxflow@gmail.com">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3.5 7l8.5 6 8.5-6" /></svg>
+              glauxflow@gmail.com
+            </a>
           </div>
           <div>
             <h4>Sản phẩm</h4>

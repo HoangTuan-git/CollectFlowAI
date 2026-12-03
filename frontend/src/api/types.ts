@@ -83,7 +83,13 @@ export interface AuditLog { id: string; actor_id: string | null; action: string;
 export interface Dashboard {
   overdue_balance_total: number; open_cases: number; cases_by_status: Record<string, number>; pending_proposals: number; cases_by_recommended: Record<string, number>
 }
-// K2 — thư giải trình số dư gửi khách (bản nháp do code điền từ dữ liệu tool; nhân viên duyệt rồi tự gửi, hệ thống KHÔNG gửi)
+// K2 — thư giải trình số dư gửi khách (bản nháp do code điền từ dữ liệu tool). Nhân viên đọc + duyệt rồi case-service gửi
+// qua email (POST /cases/{id}/emails, 03/12); agent không bao giờ tự gửi.
+export interface OutgoingLetter {
+  id: string; case_id: string; to: string; cc: string | null; delivered_to: string | null; subject: string; body: string; status: "QUEUED" | "SENDING" | "SENT" | "FAILED"
+  approved_by: string; approved_at: string; attempts: number; last_error: string | null; sent_at: string | null; agent_run_id: string | null
+  idempotency_key?: string | null
+}
 export interface ThuGiaiTrinh {
   san_sang: boolean; loai: string | null; tieu_de: string; noi_dung: string
   can_cu: { gia_tri: string; nguon: string }[]; ghi_chu: string[]; tu_dong_gui: false
