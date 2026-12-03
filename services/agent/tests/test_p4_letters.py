@@ -75,7 +75,7 @@ def _template_of(messages) -> str:
 
 
 def nicer(t: str) -> str:
-    return (t.replace("CollectFlow xin gửi Quý khách thông tin về hoá đơn", "CollectFlow trân trọng gửi tới Quý khách thông tin "
+    return (t.replace("GlauxFlow xin gửi Quý khách thông tin về hoá đơn", "GlauxFlow trân trọng gửi tới Quý khách thông tin "
                                                                            "về hoá đơn")
             .replace("Nếu cần trao đổi thêm, Quý khách vui lòng phản hồi thư này.",
                      "Mọi thắc mắc, Quý khách vui lòng phản hồi thư này để được hỗ trợ."))

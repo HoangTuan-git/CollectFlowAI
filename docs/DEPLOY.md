@@ -1,4 +1,4 @@
-# DEPLOY — đưa CollectFlow AI lên mạng cho giám khảo (P4; D15 M6: kiến trúc microservices)
+# DEPLOY — đưa GlauxFlow lên mạng cho giám khảo (P4; D15 M6: kiến trúc microservices)
 
 > Mục tiêu PDF §12: **giám khảo truy cập không phụ thuộc máy nhóm** — Docker, HTTPS, tài khoản kiểm thử, dữ liệu reset.
 > Toàn bộ dữ liệu là **GIẢ LẬP**. Danh sách kiểm (M15) đã chạy lại trên kiến trúc mới — kết quả ở mục 6.

@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom"
 import { api, batchesApi } from "@/api/client"
 import type { ActionType, AgentRun, BatchItem } from "@/api/types"
 import { Alert, Button, Card, Empty, Spinner, Table, Td, errText, useAction, useLoad } from "@/components/ui"
-import { AgentResultView, ModeBadge, TraceList } from "@/components/domain"
+import { AgentResultView, ModeBadge } from "@/components/domain"
 import { ACTION_LABEL, vnd } from "@/components/format"
 import { ACTIVE, BatchBadge, ItemBadge, Progress, STOP_REASON_LABEL, fmtUtc } from "./shared"
 
@@ -16,10 +16,6 @@ function RunInline({ runId }: { runId: string }) {
   return (
     <div className="space-y-3">
       {run.run.result ? <AgentResultView r={run.run.result} /> : <Empty>Lượt chạy chưa có kết quả.</Empty>}
-      <details>
-        <summary className="cursor-pointer text-xs font-semibold text-slate-500">Vết tool ({run.tool_traces.length} bước)</summary>
-        <div className="mt-2"><TraceList traces={run.tool_traces} /></div>
-      </details>
     </div>
   )
 }
@@ -83,7 +79,7 @@ export default function AgentBatchDetail() {
               <ModeBadge mode={b.mode} />
               <span className="text-slate-500">Tạo lúc {fmtUtc(b.created_at)}</span>
               {b.finished_at && <span className="text-slate-500">· Kết thúc {fmtUtc(b.finished_at)}</span>}
-              {b.mode === "llm" && <span className="text-slate-500">· Lượt gọi mô hình: <b className="text-fg">{b.calls_used}</b>/{b.max_calls}</span>}
+              {b.mode === "llm" && <span className="text-slate-500">· Lượt AI đã dùng: <b className="text-fg">{b.calls_used}</b>/{b.max_calls}</span>}
             </div>
             <div className="mt-4"><Progress done={b.finished_count} total={b.total} /></div>
             <div className="mt-2 text-xs text-slate-500">

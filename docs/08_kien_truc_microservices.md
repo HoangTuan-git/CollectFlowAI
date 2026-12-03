@@ -1,4 +1,4 @@
-# 08 — Thiết kế chuyển CollectFlow AI sang microservices (D15, phương án C)
+# 08 — Thiết kế chuyển GlauxFlow (tên cũ CollectFlow AI) sang microservices (D15, phương án C)
 
 > **Trạng thái: ĐÃ DUYỆT** (01/12/2026, S02; chủ dự án duyệt cả Q15a–g theo đề xuất). Kế hoạch chi tiết từng đợt: `docs/09_ke_hoach_chuyen_doi.md`.
 > Đến khi duyệt và hoàn tất chuyển đổi, monolith hiện tại (D1′) vẫn là hệ thống chạy thật; mọi số đo M1–M25 thuộc monolith.

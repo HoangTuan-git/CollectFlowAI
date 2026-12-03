@@ -294,6 +294,9 @@ html:not(.dark) .lp .wordmark .lt.on { filter: drop-shadow(0 0 10px rgba(58, 88,
 .foot-cols li, .foot-cols li button, .foot-cols li a { font: inherit; font-size: 14px; color: var(--mute); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; transition: color 0.25s; }
 .foot-cols li button:hover, .foot-cols li a:hover { color: var(--paper); }
 .foot-cols .about p { margin: 12px 0 0; max-width: 300px; font-size: 14px; line-height: 1.6; color: var(--mute); }
+/* email hệ thống: một dòng nhỏ dưới đoạn giới thiệu, cùng cỡ chữ cột liên kết */
+.foot-cols .about .foot-mail { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; color: var(--mute); transition: color 0.25s; }
+.foot-cols .about .foot-mail:hover { color: var(--paper); }
 .wordmark { position: relative; margin: 72px 0 18px; text-align: center; font-weight: 700; letter-spacing: -0.06em; line-height: 0.9; white-space: nowrap; user-select: none;
   font-size: clamp(56px, 15.5vw, 232px); }
 .wordmark .lt { display: inline-block; color: transparent; background: linear-gradient(180deg, rgba(var(--fg-rgb), 0.13) 10%, rgba(var(--fg-rgb), 0.02) 90%); -webkit-background-clip: text; background-clip: text;

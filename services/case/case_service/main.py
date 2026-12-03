@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from collectflow_common.app import create_service_app
 from collectflow_common.outbox import OutboxRelay
 from collectflow_common.projq import ProjectionWorker
-from case_service import graph
+from case_service import graph, letters
 from case_service.config import settings
 from case_service.db import SessionLocal
 from case_service.internal import router as internal
@@ -14,6 +14,8 @@ from case_service.routes import router, tools
 background = []
 if settings.graph_sync:
     background.append(ProjectionWorker(SessionLocal, Pending, Outbox, PRODUCER, graph.project))
+if settings.smtp_host:
+    background.append(letters.LetterSender(SessionLocal))   # gửi thư đã được NGƯỜI duyệt (không gửi trong request)
 if settings.redis_url:
     from collectflow_common.broker import RedisStreamsBroker
 
