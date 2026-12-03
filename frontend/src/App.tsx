@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { lazy, Suspense, type ReactNode } from "react"
 import { useAuth } from "@/auth/AuthContext"
+import type { Role } from "@/api/types"
 import AppLayout from "@/layouts/AppLayout"
 import Login from "@/pages/Login"
 import Dashboard from "@/pages/shared/Dashboard"
@@ -30,10 +31,13 @@ function Shell() {
   if (pathname === "/") return <Suspense fallback={<div style={{ minHeight: "100vh", background: "#111316" }} />}><Landing /></Suspense>
   return <Navigate to="/login" replace />
 }
-function RequireAdmin({ children }: { children: ReactNode }) {
+// K15: chặn đường dẫn theo vai trò (chỉ để tiện dùng — backend vẫn kiểm quyền ở tầng nghiệp vụ).
+function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { user } = useAuth()
-  return user?.role === "admin" ? <>{children}</> : <Navigate to="/" replace />
+  return user?.role && roles.includes(user.role) ? <>{children}</> : <Navigate to="/" replace />
 }
+const FIN: Role[] = ["finance_staff", "manager"]     // nghiệp vụ tài chính (admin = quản trị hệ thống: không)
+const HIGH: Role[] = ["admin", "manager"]
 
 export default function App() {
   return (
@@ -49,17 +53,17 @@ export default function App() {
         <Route index element={<Dashboard />} />
         <Route path="cases" element={<CaseList />} />
         <Route path="cases/:id" element={<CaseDetailPage />} />
-        <Route path="agent" element={<AgentWorkspace />} />
+        <Route path="agent" element={<RequireRole roles={FIN}><AgentWorkspace /></RequireRole>} />
         {/* K11 — điều tra hàng loạt: danh sách lô + tiến độ từng lô */}
-        <Route path="agent/batches" element={<AgentBatches />} />
-        <Route path="agent/batches/:id" element={<AgentBatchDetail />} />
-        <Route path="approvals" element={<Approvals />} />
-        <Route path="payments" element={<Payments />} />
-        <Route path="admin/policies" element={<RequireAdmin><Policies /></RequireAdmin>} />
-        <Route path="admin/data-sources" element={<RequireAdmin><DataSources /></RequireAdmin>} />
-        <Route path="admin/audit" element={<RequireAdmin><AuditLog /></RequireAdmin>} />
-        <Route path="admin/assignments" element={<RequireAdmin><Assignments /></RequireAdmin>} />
-        <Route path="admin/settings" element={<RequireAdmin><Settings /></RequireAdmin>} />
+        <Route path="agent/batches" element={<RequireRole roles={FIN}><AgentBatches /></RequireRole>} />
+        <Route path="agent/batches/:id" element={<RequireRole roles={FIN}><AgentBatchDetail /></RequireRole>} />
+        <Route path="approvals" element={<RequireRole roles={FIN}><Approvals /></RequireRole>} />
+        <Route path="payments" element={<RequireRole roles={FIN}><Payments /></RequireRole>} />
+        <Route path="admin/policies" element={<RequireRole roles={HIGH}><Policies /></RequireRole>} />
+        <Route path="admin/data-sources" element={<RequireRole roles={HIGH}><DataSources /></RequireRole>} />
+        <Route path="admin/audit" element={<RequireRole roles={HIGH}><AuditLog /></RequireRole>} />
+        <Route path="admin/assignments" element={<RequireRole roles={HIGH}><Assignments /></RequireRole>} />
+        <Route path="admin/settings" element={<RequireRole roles={["admin"]}><Settings /></RequireRole>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

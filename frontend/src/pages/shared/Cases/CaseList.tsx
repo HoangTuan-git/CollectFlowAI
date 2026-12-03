@@ -7,6 +7,7 @@ import { ACTION_LABEL, CASE_STATUS_LABEL, fmtDate, tenHienThi, vnd } from "@/com
 import Glaux, { GlauxStill } from "@/components/Glaux"
 import { caseFace, caseFaceTip } from "@/components/glauxAgent"
 import BatchLauncher from "@/pages/shared/AgentBatches/BatchLauncher"
+import { useCanWrite } from "@/auth/roles"
 
 export default function CaseList() {
   const [status, setStatus] = useState("")
@@ -16,6 +17,7 @@ export default function CaseList() {
   // K11 — chọn nhiều hồ sơ để điều tra hàng loạt (giữ lựa chọn khi đổi bộ lọc)
   const [sel, setSel] = useState<string[]>([])
   const [batchOpen, setBatchOpen] = useState(false)
+  const canWrite = useCanWrite()        // K15: quản trị hệ thống không điều tra (chỉ xem)
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const shownIds = (data ?? []).map((c) => c.id)
   const allShown = shownIds.length > 0 && shownIds.every((id) => sel.includes(id))
@@ -27,12 +29,12 @@ export default function CaseList() {
         <h1 className="text-xl font-bold">Hồ sơ công nợ</h1>
         <div className="flex items-center gap-2">
           {sel.length > 0 && <button className="text-xs text-slate-500 hover:underline" onClick={() => setSel([])}>Bỏ chọn ({sel.length})</button>}
-          <button className="rounded-lg bg-surface px-3.5 py-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-line hover:bg-slate-50" onClick={() => setBatchOpen((v) => !v)}>
+          {canWrite && <button className="rounded-lg bg-surface px-3.5 py-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-line hover:bg-slate-50" onClick={() => setBatchOpen((v) => !v)}>
             Điều tra hàng loạt{sel.length > 0 ? ` (${sel.length})` : ""}
-          </button>
+          </button>}
         </div>
       </div>
-      {batchOpen && <BatchLauncher key={sel.length} selected={sel} onClose={() => setBatchOpen(false)} />}
+      {canWrite && batchOpen && <BatchLauncher key={sel.length} selected={sel} onClose={() => setBatchOpen(false)} />}
       <Card>
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setQApplied(q.trim()) }}>
           <input className={`${inputCls} max-w-xs`} placeholder="Tìm theo mã hồ sơ, khách hàng, số hoá đơn" value={q} onChange={(e) => setQ(e.target.value)} />

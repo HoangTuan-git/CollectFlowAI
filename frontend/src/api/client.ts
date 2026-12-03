@@ -4,7 +4,7 @@ const KEY = "collectflow.session"
 
 export interface Session {
   token: string
-  user: { id: string; full_name: string; role: "admin" | "finance_staff"; approval_limit: number }
+  user: { id: string; full_name: string; role: "admin" | "manager" | "finance_staff"; approval_limit: number }
 }
 
 export function loadSession(): Session | null {

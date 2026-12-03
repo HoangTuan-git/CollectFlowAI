@@ -110,7 +110,7 @@ def list_customers(db: Session) -> list[dict]:
 
 def set_assignee(db: Session, user: Principal, customer_id: str, staff_id: str | None) -> dict:
     """Đổi người phụ trách mặc định (thay cho việc nạp lại CSV). Người nhận phải còn hoạt động, vai trò nghiệp vụ.
-    KHÔNG tự chuyển hồ sơ đang mở — giao diện gọi riêng case-service (POST /admin/cases/reassign) nếu admin chọn."""
+    KHÔNG tự chuyển hồ sơ đang mở — giao diện gọi riêng case-service (POST /admin/cases/reassign) nếu Kế toán trưởng chọn."""
     c = db.get(Customer, customer_id)
     if c is None:
         raise NotFound("Không tìm thấy khách hàng.")
@@ -121,8 +121,8 @@ def set_assignee(db: Session, user: Principal, customer_id: str, staff_id: str |
             raise Invalid("Không tìm thấy nhân viên.") from None
         if not u.get("active", True):
             raise Invalid("Nhân viên này đang bị khoá.")
-        if u.get("role") not in ("finance_staff", "admin"):
-            raise Invalid("Chỉ giao cho nhân viên tài chính hoặc quản trị viên.")
+        if u.get("role") not in ("finance_staff", "manager"):       # quản trị hệ thống không phụ trách hồ sơ (K15)
+            raise Invalid("Chỉ giao cho nhân viên tài chính hoặc Kế toán trưởng.")
     before = c.assigned_staff_id
     c.assigned_staff_id = staff_id or None
     mark(db, Pending, "customers", [c.id])          # chiếu lại nút khách lên đồ thị (cùng giao dịch)

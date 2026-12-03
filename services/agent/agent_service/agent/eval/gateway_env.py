@@ -1,5 +1,5 @@
 """Môi trường eval trên CỤM (D15 M5, B9): mọi bước đi qua api-gateway bằng tài khoản demo — đăng nhập, setup (nhập CSV
-thoả thuận như admin, ghi phản hồi như staff, tải + duyệt tài liệu), điều tra (`POST /cases/{id}/investigate` — ĐÚNG
+thoả thuận như admin — tích hợp dữ liệu, ghi phản hồi như staff, tải + duyệt tài liệu như Kế toán trưởng — K15), điều tra (`POST /cases/{id}/investigate` — ĐÚNG
 route người dùng gọi), đọc ý định đã ghi. Reset dữ liệu demo giữa các ca: `POST /api/internal/admin/reset-demo` của từng
 service sở hữu dữ liệu (chỉ bật khi DEMO_RESET_ENABLED=on), theo thứ tự phụ thuộc."""
 from __future__ import annotations
@@ -21,7 +21,10 @@ class GatewayEnv:
         self._password = password
         self.staff = self._login("staff@demo.local", password)
         self.admin = self._login("admin@demo.local", password)
-        self._users = {"staff@demo.local": self.staff, "admin@demo.local": self.admin}
+        # K15: duyệt tài liệu là NGHIỆP VỤ ⇒ Kế toán trưởng (quản trị hệ thống chỉ còn nhập CSV/tích hợp dữ liệu)
+        self.manager = self._login("manager@demo.local", password)
+        self._users = {"staff@demo.local": self.staff, "admin@demo.local": self.admin,
+                       "manager@demo.local": self.manager}
         # K9 (bộ gialap): mã hồ sơ → header của NGƯỜI PHỤ TRÁCH (điều tra đúng tài khoản chủ hồ sơ, như route thật).
         # Trống (bộ demo/tudo/vanban) ⇒ mọi ca chạy bằng staff như trước.
         self.case_owner: dict[str, dict] = {}
@@ -64,7 +67,8 @@ class GatewayEnv:
                     "text": step["text"], "channel": step.get("channel", "email"),
                     "claims_paid": bool(step.get("claims_paid", False))}))
             elif step["kind"] == "document":
-                who = self.admin if step.get("by", "admin") == "admin" else self.staff
+                # "by": "admin" trong bộ ca = phía CẤP TRÊN tải văn bản ⇒ Kế toán trưởng (K15); còn lại ⇒ staff
+                who = self.manager if step.get("by", "admin") == "admin" else self.staff
                 form = {"kind": step["doc_kind"], "title": step["title"], "code": step["code"]}
                 if step.get("case"):
                     form["case"] = step["case"]
@@ -73,7 +77,7 @@ class GatewayEnv:
                 d = self._ok(self.c.post("/documents", headers=who, data=form,
                                          files={"file": (step["code"] + ".md", step["text"].encode("utf-8"))}))
                 if d["status"] == "draft":
-                    self._ok(self.c.post(f"/documents/{d['id']}/approve", headers=self.admin))
+                    self._ok(self.c.post(f"/documents/{d['id']}/approve", headers=self.manager))
             else:
                 raise ValueError(f"setup không hỗ trợ: {step['kind']}")
 

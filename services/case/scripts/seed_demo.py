@@ -17,7 +17,7 @@ from case_service import graph, rag_events, remote  # noqa: E402
 from case_service.models import (PRODUCER, CustomerResponse, DebtCase, Evidence, Outbox, Pending,  # noqa: E402
                                  ReceiptCheck, User)
 
-USERS = ["admin@demo.local", "staff@demo.local", "staff2@demo.local"]
+USERS = ["admin@demo.local", "manager@demo.local", "staff@demo.local", "staff2@demo.local"]   # K15: + Kế toán trưởng
 CASES = [
     ("CF-1001", "INV-1001", "NEW"), ("CF-1002", "INV-1002", "EXTENDED"), ("CF-1003", "INV-1003", "DISPUTED"),
     ("CF-1004", "INV-1004", "NEW"), ("CF-1005", "INV-1005", "NEW"), ("CF-1006", "INV-1006", "NEW"),

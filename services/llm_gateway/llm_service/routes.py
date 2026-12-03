@@ -182,7 +182,7 @@ def need_user(admin: bool = False):
         if p.is_service:
             raise Forbidden("API này dành cho người dùng.")
         if admin and p.role != "admin":
-            raise Forbidden("Chỉ quản trị viên được quản lý hạn mức AI.")
+            raise Forbidden("Chỉ quản trị hệ thống được quản lý hạn mức AI.")
         return p
     return dep
 

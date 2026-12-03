@@ -1,4 +1,4 @@
-"""Seed 3 tài khoản demo cho identity-service (id tất định `det_id("user", email)`; giữ id cũ nếu email đã có).
+"""Seed 4 tài khoản demo cho identity-service (id tất định `det_id("user", email)`; giữ id cũ nếu email đã có).
 Mật khẩu lấy từ DEMO_PASSWORD (không in ra). Chạy: python scripts/seed_demo.py"""
 import os
 import sys
@@ -11,7 +11,8 @@ from identity_service import service  # noqa: E402
 from identity_service.db import SessionLocal  # noqa: E402
 
 DEMO_USERS = [
-    ("admin@demo.local", "Quản trị viên (demo)", "admin", 0),
+    ("admin@demo.local", "Quản trị hệ thống (demo)", "admin", 0),          # IT: KHÔNG quyền tài chính (K15)
+    ("manager@demo.local", "Kế toán trưởng (demo)", "manager", 100_000_000),
     ("staff@demo.local", "Nhân viên tài chính (demo)", "finance_staff", 5_000_000),
     ("staff2@demo.local", "Nhân viên tài chính 2 (demo)", "finance_staff", 5_000_000),
 ]

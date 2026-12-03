@@ -237,10 +237,11 @@ def to_dict(x: ExplanationLetter) -> dict:
 
 
 def _scope_case(user: Principal, case_ref: str) -> dict:
-    """Phạm vi hồ sơ do case-service quyết (staff không phải chủ ⇒ 404 + audit ở case). Chặn thêm ở đây: chỉ chủ hồ sơ / admin."""
+    """Phạm vi hồ sơ do case-service quyết (staff không phải chủ ⇒ 404 + audit ở case). Chặn thêm ở đây: chỉ chủ hồ sơ /
+    Kế toán trưởng / quản trị hệ thống (admin CHỈ XEM — sửa/duyệt/từ chối đi qua `_require_finance`, K15)."""
     case = api.case().load_case(case_ref)
     owner = (case.get("owner") or {}).get("id")
-    if user.role != "admin" and owner and owner != user.id:
+    if user.role not in ("admin", "manager") and owner and owner != user.id:
         raise NotFound("Không tìm thấy hồ sơ.")
     return case
 
@@ -250,6 +251,11 @@ def list_for_case(db: Session, user: Principal, case_ref: str) -> list[dict]:
     rows = db.scalars(select(ExplanationLetter).where(ExplanationLetter.case_id == case["case_id"])
                       .order_by(ExplanationLetter.created_at.desc()))
     return [to_dict(x) for x in rows]
+
+
+def _require_finance(db: Session, user: Principal, what: str, letter_id: str) -> None:
+    from agent_service.runs import require_finance        # trễ: runs import letters
+    require_finance(db, user, what, "explanation_letter", letter_id)
 
 
 def _load(db: Session, user: Principal, letter_id: str, *, lock: bool = False) -> ExplanationLetter:
@@ -269,6 +275,7 @@ def _need_draft(x: ExplanationLetter) -> None:
 
 
 def update(db: Session, user: Principal, letter_id: str, content: str) -> dict:
+    _require_finance(db, user, "sửa thư giải trình", letter_id)
     x = _load(db, user, letter_id, lock=True)
     _need_draft(x)
     text = (content or "").replace("\r\n", "\n").strip()
@@ -283,6 +290,7 @@ def update(db: Session, user: Principal, letter_id: str, content: str) -> dict:
 
 
 def approve(db: Session, user: Principal, letter_id: str, note: str | None = None) -> dict:
+    _require_finance(db, user, "duyệt thư giải trình", letter_id)
     x = _load(db, user, letter_id, lock=True)
     _need_draft(x)
     issues = check_content(x.content, x.facts or {})      # kiểm lại lúc duyệt (phòng dữ liệu bị sửa ngoài luồng)
@@ -297,6 +305,7 @@ def approve(db: Session, user: Principal, letter_id: str, note: str | None = Non
 
 
 def reject(db: Session, user: Principal, letter_id: str, note: str | None) -> dict:
+    _require_finance(db, user, "từ chối thư giải trình", letter_id)
     x = _load(db, user, letter_id, lock=True)
     _need_draft(x)
     n = (note or "").strip()

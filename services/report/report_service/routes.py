@@ -47,8 +47,8 @@ def _user(cred: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Princ
 @router.get("/audit-logs", response_model=list[AuditOut])
 def list_logs(entity: str | None = None, action: str | None = None, limit: int = 200, user: Principal = Depends(_user),
               db: Session = Depends(get_db)):
-    if user.role != "admin":
-        detail = "Chỉ quản trị viên được xem nhật ký kiểm toán."
+    if user.role not in ("admin", "manager"):       # K15: quản trị hệ thống + Kế toán trưởng
+        detail = "Chỉ quản trị hệ thống hoặc Kế toán trưởng được xem nhật ký kiểm toán."
         db.add(AuditLog(id=new_id(), producer="audit-report", actor_id=user.id, action="forbidden", entity="audit_logs",
                         after={"detail": detail}))
         db.commit()

@@ -100,7 +100,8 @@ class DocumentDetail(DocumentOut):
 
 router = APIRouter()
 user_dep = auth.user()
-admin_dep = auth.require_role("admin")
+editor_dep = auth.require_role("admin", "manager")      # xem/soạn nháp chính sách (K15)
+manager_dep = auth.require_role("manager")              # DUYỆT/thu hồi tài liệu + phiên bản chính sách (K15)
 
 
 # ---------- tài liệu
@@ -134,39 +135,39 @@ def get_document(document_id: str, user: Principal = Depends(user_dep), db: Sess
 
 
 @router.post("/documents/{document_id}/approve", response_model=DocumentOut, tags=["documents"])
-def approve_document(document_id: str, user: Principal = Depends(admin_dep), db: Session = Depends(get_db)):
+def approve_document(document_id: str, user: Principal = Depends(manager_dep), db: Session = Depends(get_db)):
     return documents.approve(db, user, document_id)
 
 
 @router.post("/documents/{document_id}/revoke", response_model=DocumentOut, tags=["documents"])
-def revoke_document(document_id: str, user: Principal = Depends(admin_dep), db: Session = Depends(get_db)):
+def revoke_document(document_id: str, user: Principal = Depends(manager_dep), db: Session = Depends(get_db)):
     return documents.revoke(db, user, document_id)
 
 
 # ---------- chính sách
 @router.get("/admin/policies", response_model=list[PolicyDocOut], tags=["policies"])
-def list_policies(user: Principal = Depends(admin_dep), db: Session = Depends(get_db)):
+def list_policies(user: Principal = Depends(editor_dep), db: Session = Depends(get_db)):
     return policies.list_documents(db, user)
 
 
 @router.post("/admin/policies", response_model=PolicyDocOut, status_code=201, tags=["policies"])
-def create_policy(body: PolicyDocCreate, user: Principal = Depends(admin_dep), db: Session = Depends(get_db)):
+def create_policy(body: PolicyDocCreate, user: Principal = Depends(editor_dep), db: Session = Depends(get_db)):
     return policies.create_document(db, user, body.code, body.title)
 
 
 @router.post("/admin/policies/{policy_id}/versions", response_model=PolicyVersionOut, status_code=201, tags=["policies"])
-def add_version(policy_id: str, body: PolicyVersionCreate, user: Principal = Depends(admin_dep),
+def add_version(policy_id: str, body: PolicyVersionCreate, user: Principal = Depends(editor_dep),
                 db: Session = Depends(get_db)):
     return policies.add_version(db, user, policy_id, body.version, body.effective_from, body.effective_to, body.content)
 
 
 @router.post("/admin/policy-versions/{version_id}/approve", response_model=PolicyVersionOut, tags=["policies"])
-def approve_version(version_id: str, user: Principal = Depends(admin_dep), db: Session = Depends(get_db)):
+def approve_version(version_id: str, user: Principal = Depends(manager_dep), db: Session = Depends(get_db)):
     return policies.approve_version(db, user, version_id)
 
 
 @router.post("/admin/policy-versions/{version_id}/revoke", response_model=PolicyVersionOut, tags=["policies"])
-def revoke_version(version_id: str, user: Principal = Depends(admin_dep), db: Session = Depends(get_db)):
+def revoke_version(version_id: str, user: Principal = Depends(manager_dep), db: Session = Depends(get_db)):
     return policies.revoke_version(db, user, version_id)
 
 
@@ -188,14 +189,14 @@ async def upload_as(file: UploadFile = File(...), as_user_id: str = Form(...), a
                     kind: str = Form(...), title: str = Form(...), code: str | None = Form(None),
                     case: str | None = Form(None), contract: str | None = Form(None), approve: bool = Form(False),
                     _p: Principal = Depends(auth.require_scope("document:write")), db: Session = Depends(get_db)):
-    """CHỈ eval/seed: tải tài liệu THAY một người dùng (mọi luật upload vẫn áp như người đó tự tải); `approve` ⇒ admin
-    hệ thống duyệt luôn nếu còn nháp."""
+    """CHỈ eval/seed: tải tài liệu THAY một người dùng (mọi luật upload vẫn áp như người đó tự tải); `approve` ⇒ duyệt
+    luôn nếu còn nháp, NHÂN DANH Kế toán trưởng (K15: người tải là manager ⇒ chính người đó; còn lại ⇒ "system")."""
     who = Principal(id=as_user_id, role=as_role)
     data = await file.read(documents.MAX_UPLOAD_BYTES + 1)
     d = documents.upload(db, who, filename=file.filename or "", data=data, kind=kind, title=title, code=code,
                          case_ref=case, contract_code=contract)
     if approve and d.status == "draft":
-        d = documents.approve(db, Principal(id=as_user_id if as_role == "admin" else "system", role="admin"), d.id)
+        d = documents.approve(db, Principal(id=as_user_id if as_role == "manager" else "system", role="manager"), d.id)
     return d
 
 

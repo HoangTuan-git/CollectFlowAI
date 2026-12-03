@@ -22,21 +22,35 @@ def _norm(s: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) > 2]
 
 
-def require_admin(db: Session, user: Principal, entity: str, what: str) -> None:
-    if user.role != "admin":
-        detail = f"Chỉ quản trị viên được thực hiện: {what}."
+EDITOR_ROLES = ("admin", "manager")      # soạn/tải bản NHÁP chính sách & văn bản (quản trị hệ thống + Kế toán trưởng)
+APPROVER_ROLES = ("manager",)            # DUYỆT/thu hồi = nghiệp vụ: chỉ Kế toán trưởng (K15 — tách biệt nhiệm vụ)
+_ROLE_NAMES = {"admin": "quản trị hệ thống", "manager": "Kế toán trưởng"}
+
+
+def require_roles(db: Session, user: Principal, entity: str, what: str, roles: tuple[str, ...]) -> None:
+    if user.role not in roles:
+        who = " hoặc ".join(_ROLE_NAMES.get(r, r) for r in roles)
+        detail = f"Chỉ {who} được thực hiện: {what}."
         events.audit(db, user.id, "forbidden", entity, None, after={"detail": detail})
         db.commit()
         raise Forbidden(detail)
 
 
+def require_editor(db: Session, user: Principal, entity: str, what: str) -> None:
+    require_roles(db, user, entity, what, EDITOR_ROLES)
+
+
+def require_approver(db: Session, user: Principal, entity: str, what: str) -> None:
+    require_roles(db, user, entity, what, APPROVER_ROLES)
+
+
 def list_documents(db: Session, user: Principal) -> list[PolicyDocument]:
-    require_admin(db, user, "policy", "xem danh sách chính sách")
+    require_editor(db, user, "policy", "xem danh sách chính sách")
     return list(db.scalars(select(PolicyDocument).order_by(PolicyDocument.code)))
 
 
 def create_document(db: Session, user: Principal, code: str, title: str) -> PolicyDocument:
-    require_admin(db, user, "policy", "tạo chính sách")
+    require_editor(db, user, "policy", "tạo chính sách")
     if db.scalar(select(PolicyDocument.id).where(PolicyDocument.code == code)):
         raise Conflict("Mã chính sách đã tồn tại.")
     d = PolicyDocument(code=code, title=title)
@@ -50,7 +64,7 @@ def create_document(db: Session, user: Principal, code: str, title: str) -> Poli
 
 def add_version(db: Session, user: Principal, document_id: str, version: str, effective_from: date,
                 effective_to: date | None, content: str) -> PolicyVersion:
-    require_admin(db, user, "policy", "thêm phiên bản chính sách")
+    require_editor(db, user, "policy", "thêm phiên bản chính sách")
     if db.get(PolicyDocument, document_id) is None:
         raise NotFound("Không tìm thấy chính sách.")
     if effective_to is not None and effective_to <= effective_from:
@@ -66,7 +80,7 @@ def add_version(db: Session, user: Principal, document_id: str, version: str, ef
 
 
 def _set_status(db: Session, user: Principal, version_id: str, new: str, allowed_from: tuple[str, ...]) -> PolicyVersion:
-    require_admin(db, user, "policy_version", "duyệt/thu hồi phiên bản chính sách")
+    require_approver(db, user, "policy_version", "duyệt/thu hồi phiên bản chính sách")
     v = db.get(PolicyVersion, version_id)
     if v is None:
         raise NotFound("Không tìm thấy phiên bản chính sách.")

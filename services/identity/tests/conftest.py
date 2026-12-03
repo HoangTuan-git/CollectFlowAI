@@ -21,7 +21,8 @@ def db():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as s:
-        for email, name, role, limit in (("admin@demo.local", "Quản trị", "admin", 100_000_000),
+        for email, name, role, limit in (("admin@demo.local", "Quản trị", "admin", 0),
+                                         ("manager@demo.local", "Kế toán trưởng", "manager", 100_000_000),
                                          ("staff@demo.local", "Nhân viên 1", "finance_staff", 5_000_000),
                                          ("staff2@demo.local", "Nhân viên 2", "finance_staff", 5_000_000)):
             from collectflow_common.ids import det_id

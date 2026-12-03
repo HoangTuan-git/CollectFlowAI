@@ -1,4 +1,4 @@
-// Phân công hồ sơ (chỉ admin; 03/12): khối lượng việc theo nhân viên · chuyển người phụ trách hồ sơ (một/nhiều) ·
+// Phân công hồ sơ (03/12; K15: thao tác phân công = Kế toán trưởng, hạn mức AI = quản trị hệ thống; vai trò kia chỉ xem): khối lượng việc theo nhân viên · chuyển người phụ trách hồ sơ (một/nhiều) ·
 // người phụ trách MẶC ĐỊNH của khách hàng (thay cho nạp lại CSV). Quyền thật kiểm ở backend:
 // POST /api/admin/cases/reassign (case-service) · GET /api/admin/customers, PATCH /api/admin/customers/{id}/assignee
 // (customer-service). Chuyển hồ sơ ⇒ người cũ hết thấy, người mới thấy (case.scope_changed ⇒ ledger, customer, đồ thị).
@@ -8,6 +8,7 @@ import type { CaseSummary, UserOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Empty, Field, SkeletonTable, Table, Td, inputCls, statusTone, useAction, useLoad } from "@/components/ui"
 import { CASE_STATUS_LABEL, ROLE_LABEL, tenHienThi, vnd } from "@/components/format"
 import AiQuota from "./AiQuota"
+import { isManager, isSysAdmin, useRole } from "@/auth/roles"
 
 interface CustomerRow { id: string; code: string; name: string; contact_ref: string | null; assigned_staff_id: string | null }
 const CLOSED = new Set(["RESOLVED", "CLOSED"])
@@ -23,7 +24,7 @@ function Workload({ users, cases }: { users: UserOut[]; cases: CaseSummary[] }) 
       late30: mine.filter((c) => c.overdue_days > 30).length,
       pending: mine.filter((c) => c.status === "PROPOSED").length,
     }
-  }).filter((r) => r.u.role === "finance_staff" || r.open > 0)
+  }).filter((r) => r.u.role !== "admin" || r.open > 0)
   const maxOpen = Math.max(1, ...rows.map((r) => r.open))
   const lockedHolding = rows.filter((r) => !r.u.active && r.open > 0)
   return (
@@ -172,7 +173,9 @@ export default function Assignments() {
   const customers = useLoad(() => api.get<CustomerRow[]>("/admin/customers"), [])
   const [flash, setFlash] = useState<string | null>(null)
   const reload = () => { cases.reload(); customers.reload() }
-  const staff = useMemo(() => (users.data ?? []).filter((u) => u.role === "finance_staff" || u.role === "admin"), [users.data])
+  // K15: chỉ giao hồ sơ cho nhân viên tài chính / Kế toán trưởng (quản trị hệ thống không phụ trách hồ sơ)
+  const staff = useMemo(() => (users.data ?? []).filter((u) => u.role === "finance_staff" || u.role === "manager"), [users.data])
+  const role = useRole()
   const loading = (users.loading && !users.data) || (cases.loading && !cases.data)
   return (
     <div className="space-y-4">
@@ -185,9 +188,9 @@ export default function Assignments() {
       {users.data && cases.data && (
         <>
           <Workload users={staff} cases={cases.data} />
-          <Reassign users={staff} cases={cases.data} onDone={reload} />
-          <AiQuota users={staff.filter((u) => u.active)} />
-          <Card title="Người phụ trách mặc định của khách hàng">
+          {isManager(role) && <Reassign users={staff} cases={cases.data} onDone={reload} />}
+          {isSysAdmin(role) && <AiQuota users={staff.filter((u) => u.active)} />}
+          {isManager(role) && <Card title="Người phụ trách mặc định của khách hàng">
             <p className="mb-3 text-sm text-slate-500">Hồ sơ MỚI mở cho khách sẽ giao cho người này (thay cho việc nạp lại CSV khách hàng).</p>
             {flash && <div className="mb-2"><Alert tone="green">{flash}</Alert></div>}
             {customers.error && <Alert>{customers.error}</Alert>}
@@ -199,7 +202,7 @@ export default function Assignments() {
                 ))}
               </Table>
             ))}
-          </Card>
+          </Card>}
         </>
       )}
     </div>

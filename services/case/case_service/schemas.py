@@ -13,7 +13,7 @@ class ORM(BaseModel):
 
 CaseStatus = Literal["NEW", "INVESTIGATING", "WAITING_EVIDENCE", "DISPUTED", "EXTENDED", "PROPOSED", "IN_PAYMENT", "RESOLVED", "CLOSED"]
 ActionType = Literal["collect_remaining", "wait_verification", "stop_reminder", "request_evidence", "escalate_approval"]
-Role = Literal["admin", "finance_staff"]
+Role = Literal["admin", "manager", "finance_staff"]
 
 
 class EvaluationOut(BaseModel):

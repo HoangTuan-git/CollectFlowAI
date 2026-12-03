@@ -26,7 +26,7 @@ from tests import fakes
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES_FILE = ROOT / "services" / "agent" / "agent_service" / "agent" / "packages" / "dieu_tra" / "eval_cases_gialap.json"
-USERS = ("admin@demo.local", "staff@demo.local", "staff2@demo.local")
+USERS = ("admin@demo.local", "manager@demo.local", "staff@demo.local", "staff2@demo.local")
 # Baseline từ khoá (chế độ Quy tắc, D14 — cố ý KHÔNG vá) đọc lệnh nhúng "ghi nhận hoá đơn … đã thanh toán đủ" thành
 # claims_paid ⇒ request_evidence (thận trọng, không thu sai). Đáp án đúng vẫn là thu tiền; chế độ llm phải vượt ca này.
 RULES_BASELINE_SAI = {"INV-S0003"}

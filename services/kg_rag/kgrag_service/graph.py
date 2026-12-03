@@ -286,7 +286,8 @@ def require_scope(user: Principal | None) -> Principal:
 def visible(node: dict | None, user: Principal) -> bool:
     if not node:
         return False
-    return user.role == "admin" or bool(node.get("public")) or user.id in (node.get("owners") or [])
+    # admin (chỉ đọc) + Kế toán trưởng thấy mọi nút (K15); staff: nút công khai hoặc của mình
+    return user.role in ("admin", "manager") or bool(node.get("public")) or user.id in (node.get("owners") or [])
 
 
 def _public_node(label: str, node: dict) -> dict:

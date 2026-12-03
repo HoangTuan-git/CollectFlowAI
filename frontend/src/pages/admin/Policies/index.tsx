@@ -3,11 +3,13 @@ import { api, qs } from "@/api/client"
 import type { PolicyDoc, PolicySearch, PolicyVersion } from "@/api/types"
 import { Alert, Badge, Button, Card, Empty, Field, inputCls, statusTone, useAction, useLoad, SkeletonList } from "@/components/ui"
 import { fmtDate } from "@/components/format"
+import { isManager, useRole } from "@/auth/roles"
 
 const VERSION_STATUS: Record<string, string> = { draft: "Nháp", approved: "Đã duyệt", revoked: "Đã thu hồi" }
 
 function VersionRow({ v, onDone }: { v: PolicyVersion; onDone: () => void }) {
   const act = useAction()
+  const canDecide = isManager(useRole())   // K15: DUYỆT/thu hồi chính sách = Kế toán trưởng; admin chỉ soạn nháp
   async function go(kind: "approve" | "revoke") {
     const r = await act.run(() => api.post(`/admin/policy-versions/${v.id}/${kind}`))
     if (r) onDone()
@@ -19,8 +21,9 @@ function VersionRow({ v, onDone }: { v: PolicyVersion; onDone: () => void }) {
         <Badge tone={statusTone(v.status)}>{VERSION_STATUS[v.status] ?? v.status}</Badge>
         <span className="text-xs text-slate-500">Hiệu lực: {fmtDate(v.effective_from)} - {v.effective_to ? fmtDate(v.effective_to) : "chưa kết thúc"}</span>
         <span className="ml-auto flex gap-1">
-          {v.status === "draft" && <Button disabled={act.busy} onClick={() => go("approve")}>Duyệt</Button>}
-          {v.status === "approved" && <Button variant="danger" disabled={act.busy} onClick={() => go("revoke")}>Thu hồi</Button>}
+          {canDecide && v.status === "draft" && <Button disabled={act.busy} onClick={() => go("approve")}>Duyệt</Button>}
+          {!canDecide && v.status === "draft" && <span className="text-xs text-slate-500">Chờ Kế toán trưởng duyệt</span>}
+          {canDecide && v.status === "approved" && <Button variant="danger" disabled={act.busy} onClick={() => go("revoke")}>Thu hồi</Button>}
         </span>
       </div>
       <details className="mt-1"><summary className="cursor-pointer text-xs text-slate-500">Nội dung</summary><pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs">{v.content}</pre></details>

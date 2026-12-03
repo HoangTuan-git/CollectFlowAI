@@ -79,14 +79,16 @@ def test_graph_export_requires_scope(client, admin_h):
     assert {p["label"] for p in ex["projections"]} == {"Customer"}
 
 
-# ---------- phân công (03/12): người phụ trách mặc định của khách, chỉ admin
-def test_admin_lists_and_sets_customer_assignee(client, admin_h, staff_h, db):
+# ---------- phân công (03/12; K15): người phụ trách mặc định của khách — CHỈ Kế toán trưởng (admin chỉ xem)
+def test_manager_lists_and_sets_customer_assignee(client, admin_h, manager_h, staff_h, db):
     _imp(client, admin_h, "customers", "code,name,contact_ref,assigned_staff_email\nKH-P1,Khách P1,a@example.invalid,\n")
     cus = db.scalar(select(Customer).where(Customer.code == "KH-P1"))
     lst = client.get("/api/admin/customers", headers=admin_h)
     assert lst.status_code == 200 and any(c["code"] == "KH-P1" and c["assigned_staff_id"] is None for c in lst.json())
     assert client.get("/api/admin/customers", headers=staff_h).status_code == 403
-    r = client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": STAFF})
+    assert client.get("/api/admin/customers", headers=manager_h).status_code == 200
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": STAFF}).status_code == 403
+    r = client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=manager_h, json={"staff_id": STAFF})
     assert r.status_code == 200 and r.json()["assigned_staff_id"] == STAFF
     db.expire_all()
     assert db.get(Customer, cus.id).assigned_staff_id == STAFF
@@ -94,7 +96,16 @@ def test_admin_lists_and_sets_customer_assignee(client, admin_h, staff_h, db):
     audits = [o.envelope["data"] for o in db.scalars(select(Outbox).where(Outbox.type == "audit.recorded"))]
     assert any(a["action"] == "set_assignee" and a["after"]["assigned_staff_id"] == STAFF for a in audits)
     # người nhận bị khoá / không tồn tại / staff tự đổi ⇒ chặn
-    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": "u-khoa"}).status_code == 422
-    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=admin_h, json={"staff_id": "u-ma"}).status_code == 422
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=manager_h, json={"staff_id": "u-khoa"}).status_code == 422
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=manager_h, json={"staff_id": "u-ma"}).status_code == 422
     assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=staff_h, json={"staff_id": STAFF}).status_code == 403
-    assert client.patch("/api/admin/customers/khong-co/assignee", headers=admin_h, json={"staff_id": STAFF}).status_code == 404
+    assert client.patch("/api/admin/customers/khong-co/assignee", headers=manager_h, json={"staff_id": STAFF}).status_code == 404
+
+    # quản trị hệ thống không được nhận phụ trách hồ sơ (K15)
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=manager_h, json={"staff_id": "u-admin"}).status_code == 422
+    assert client.patch(f"/api/admin/customers/{cus.id}/assignee", headers=manager_h, json={"staff_id": "u-manager"}).status_code == 200
+
+
+def test_k15_manager_can_import_staff_cannot(client, manager_h, staff_h):
+    assert _imp(client, manager_h, "customers", CUS).status_code == 200
+    assert _imp(client, staff_h, "customers", CUS).status_code == 403

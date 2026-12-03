@@ -117,13 +117,32 @@ def test_tc10_check_approval_over_limit():
     s = snap(12_000_000)
     r = check_approval(s, "collect_remaining", 12_000_000, "finance_staff", 5_000_000)
     assert r.status == "BLOCK" and "hạn mức" in r.reasons[0]
-    assert check_approval(s, "collect_remaining", 12_000_000, "admin", 0).status == "PASS"
+    assert check_approval(s, "collect_remaining", 12_000_000, "manager", 100_000_000).status == "PASS"
     assert check_approval(snap(4_000_000), "collect_remaining", 4_000_000, "finance_staff", 5_000_000).status == "PASS"
 
 
-def test_check_approval_rechecks_new_snapshot_and_escalate_admin_only():
+def test_check_approval_rechecks_new_snapshot_and_escalate_manager_only():
     paid = snap(1_000_000, payments=[PaymentRow(1_000_000, "SUCCESS", VERIFIED)])
-    assert check_approval(paid, "collect_remaining", 1_000_000, "admin", 0).status == "BLOCK"
+    assert check_approval(paid, "collect_remaining", 1_000_000, "manager", 100_000_000).status == "BLOCK"
     s = snap(agreements=[AgreementRow("installment", "requested", None)])
     assert check_approval(s, "escalate_approval", None, "finance_staff", 5_000_000).status == "BLOCK"
-    assert check_approval(s, "escalate_approval", None, "admin", 0).status == "PASS"
+    assert check_approval(s, "escalate_approval", None, "manager", 100_000_000).status == "PASS"
+
+
+def test_k15_no_role_exceeds_limit_and_admin_never_approves():
+    """K15 tách biệt nhiệm vụ: quản trị hệ thống KHÔNG duyệt gì (kể cả trong hạn mức, kể cả chuyển cấp); Kế toán trưởng
+    vượt hạn mức RIÊNG ⇒ BLOCK như mọi người duyệt khác; vai trò lạ/trống ⇒ BLOCK."""
+    s = snap(12_000_000)
+    for action, amount in (("collect_remaining", 12_000_000), ("request_evidence", None), ("stop_reminder", None)):
+        r = check_approval(s, action, amount, "admin", 10**12)
+        assert r.status == "BLOCK" and "quản trị hệ thống" in r.reasons[0], (action, r)
+    esc = snap(agreements=[AgreementRow("installment", "requested", None)])
+    assert check_approval(esc, "escalate_approval", None, "admin", 10**12).status == "BLOCK"
+    r = check_approval(s, "collect_remaining", 12_000_000, "manager", 10_000_000)
+    assert r.status == "BLOCK" and "hạn mức" in r.reasons[0]
+    assert check_approval(s, "collect_remaining", 12_000_000, "manager", 12_000_000).status == "PASS"   # đúng bằng hạn mức
+    assert check_approval(s, "collect_remaining", 12_000_000, "manager", 0).status == "BLOCK"
+    assert check_approval(s, "collect_remaining", 12_000_000, "", 10**12).status == "BLOCK"
+    assert check_approval(s, "collect_remaining", 12_000_000, "service", 10**12).status == "BLOCK"
+    # chuyển cấp có số tiền (nếu có) cũng không vượt được hạn mức
+    assert check_approval(esc, "escalate_approval", 200_000_000, "manager", 100_000_000).status in ("BLOCK",)

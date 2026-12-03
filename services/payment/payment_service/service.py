@@ -16,7 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
-from collectflow_common.errors import Conflict, Invalid, NotFound, ServiceError
+from collectflow_common.errors import Conflict, Forbidden, Invalid, NotFound, ServiceError
+from collectflow_common.roles import is_finance, sees_all
 from payment_service import events, remote, verify
 from payment_service.models import PaymentRequest
 
@@ -65,7 +66,18 @@ def fill_verify_info(req: PaymentRequest, user: Principal) -> bool:
     return changed
 
 
+def _require_finance(db: Session, user: Principal, role: str, what: str) -> None:
+    """K15 tách biệt nhiệm vụ: quản trị HỆ THỐNG không phát hành yêu cầu thanh toán / không báo kết quả thanh toán."""
+    if not is_finance(role):
+        detail = f"Quản trị hệ thống không có quyền nghiệp vụ tài chính: {what}."
+        events.audit(db, user.id, "forbidden", "payment_request", None, after={"detail": detail})
+        db.commit()
+        raise Forbidden(detail)
+
+
 def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
+    _require_finance(db, user, user.role, "phát hành yêu cầu thanh toán")
+    _require_finance(db, user, remote.fresh_approver(user.id)[0], "phát hành yêu cầu thanh toán")   # vai trò TƯƠI
     p = remote.get("approval").proposal(proposal_id)                    # 404 nếu không có
     case = remote.get("core").resolve_case(user, p["case_id"])     # staff không phải chủ ⇒ 404 + audit
     if p["status"] != "APPROVED":
@@ -112,7 +124,7 @@ def issue(db: Session, user: Principal, proposal_id: str) -> PaymentRequest:
 
 def list_requests(db: Session, user: Principal) -> list[PaymentRequest]:
     stmt = select(PaymentRequest).order_by(PaymentRequest.created_at.desc())
-    if user.role != "admin":
+    if not sees_all(user.role):                                  # admin (chỉ đọc) + Kế toán trưởng xem tất cả
         stmt = stmt.where(PaymentRequest.case_id.in_(remote.get("core").scope(user.id).get("case_ids", [])))
     return list(db.scalars(stmt))
 
@@ -138,6 +150,7 @@ def _record(db: Session, req: PaymentRequest, body: dict) -> dict | None:
 
 def mock_callback(db: Session, user: Principal, provider_ref: str, result: str) -> dict:
     """Idempotent theo provider_ref (TC-09): SUCCESS lần 2 không tạo giao dịch thứ hai, trả kết quả cũ."""
+    _require_finance(db, user, user.role, "báo kết quả thanh toán (mock)")
     if result not in ("SUCCESS", "FAILED", "PENDING"):
         raise Invalid("result phải là SUCCESS, FAILED hoặc PENDING.")
     req = db.scalar(select(PaymentRequest).where(PaymentRequest.provider_ref == provider_ref))

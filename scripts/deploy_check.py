@@ -66,10 +66,10 @@ def main() -> int:
 
     # ---- tài khoản + phạm vi
     tok = {}
-    for who in ("admin", "staff", "staff2"):
+    for who in ("admin", "manager", "staff", "staff2"):          # K15: + Kế toán trưởng (manager)
         st, body, _ = req("POST", "/auth/login", {"email": f"{who}@demo.local", "password": pw})
         tok[who] = body.get("access_token") if st == 200 else None
-    chk("đăng nhập admin/staff/staff2", all(tok.values()))
+    chk("đăng nhập admin/manager/staff/staff2", all(tok.values()))
     if not all(tok.values()):
         return 1
     _, c1, _ = req("GET", "/cases", tok=tok["staff"])
@@ -121,8 +121,10 @@ def main() -> int:
     pid = res.get("proposal_id")
     st, p, _ = req("GET", f"/proposals/{pid}", tok=tok["staff"]) if pid else (0, {}, {})
     if pid and isinstance(p, dict) and p.get("status") == "PENDING_APPROVAL":
-        st, p, _ = req("POST", f"/proposals/{pid}/approve", {"note": "[TEST] deploy_check"}, tok=tok["admin"])
-    chk("duyệt đề xuất thu (admin)", isinstance(p, dict) and p.get("status") == "APPROVED", st)
+        st_admin, _, _ = req("POST", f"/proposals/{pid}/approve", {"note": "[TEST] deploy_check"}, tok=tok["admin"])
+        chk("quản trị hệ thống KHÔNG duyệt được (K15)", st_admin == 403, st_admin)
+        st, p, _ = req("POST", f"/proposals/{pid}/approve", {"note": "[TEST] deploy_check"}, tok=tok["manager"])
+    chk("duyệt đề xuất thu (Kế toán trưởng)", isinstance(p, dict) and p.get("status") == "APPROVED", st)
     st, pr, _ = req("POST", "/payment-requests", {"proposal_id": pid}, tok=tok["staff"])
     code = pr.get("verify_code") if st == 201 and isinstance(pr, dict) else None
     chk("phát hành yêu cầu thanh toán (mã chỉ trả 1 lần)", bool(code), st)

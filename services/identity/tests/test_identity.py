@@ -102,3 +102,30 @@ def test_admin_resets_password_min_length(client, db):
     rows = [r.envelope["data"] for r in db.scalars(select(Outbox).where(Outbox.type == "audit.recorded"))]
     upd = [d for d in rows if d["action"] == "update" and d["entity_id"] == sid]
     assert upd and upd[-1]["after"]["password_changed"] is True and "MatKhauMoi" not in str(rows)
+
+
+def test_k15_roles_manager_exists_and_only_admin_manages_users(client, db):
+    """K15 tách biệt nhiệm vụ: 3 vai trò; CHỈ quản trị hệ thống quản lý người dùng — Kế toán trưởng (quyền tài chính
+    cao nhất) không tự tạo tài khoản/đổi hạn mức được; admin tạo được tài khoản vai trò `manager`."""
+    r = client.post("/api/auth/login", json={"email": "manager@demo.local", "password": PW}).json()
+    assert r["user"]["role"] == "manager" and r["user"]["approval_limit"] == 100_000_000
+    hm = {"Authorization": f"Bearer {r['access_token']}"}
+    assert client.get("/api/admin/users", headers=hm).status_code == 200        # XEM danh bạ (phân công) — được
+    assert client.post("/api/admin/users", headers=hm, json={"email": "[TEST]-y@demo.local", "password": "12345678",
+                                                             "full_name": "[TEST] Y", "role": "manager"}).status_code == 403
+    mid = det_id("user", "manager@demo.local")
+    assert client.patch(f"/api/admin/users/{mid}", headers=hm, json={"approval_limit": 10**12}).status_code == 403
+    ha = login(client, "admin@demo.local")
+    u = client.post("/api/admin/users", headers=ha, json={"email": "[TEST]-m@demo.local", "password": "12345678",
+                                                          "full_name": "[TEST] M", "role": "manager",
+                                                          "approval_limit": 50_000_000})
+    assert u.status_code == 201 and u.json()["role"] == "manager"
+    assert client.post("/api/admin/users", headers=ha, json={"email": "[TEST]-x@demo.local", "password": "12345678",
+                                                             "full_name": "[TEST] X", "role": "ke_toan"}).status_code == 422
+
+
+def test_k15_demo_seed_has_three_roles_admin_limit_zero():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "scripts" / "seed_demo.py").read_text(encoding="utf-8")
+    assert '("manager@demo.local", "Kế toán trưởng (demo)", "manager", 100_000_000)' in src
+    assert '("admin@demo.local", "Quản trị hệ thống (demo)", "admin", 0)' in src

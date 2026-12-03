@@ -14,7 +14,8 @@ PRIV, PUB = auth.generate_keypair()
 KID = "test"
 
 USERS = {
-    "admin@demo.local": {"full_name": "Quản trị viên (demo)", "role": "admin", "approval_limit": 0},
+    "admin@demo.local": {"full_name": "Quản trị hệ thống (demo)", "role": "admin", "approval_limit": 0},
+    "manager@demo.local": {"full_name": "Kế toán trưởng (demo)", "role": "manager", "approval_limit": 100_000_000},
     "staff@demo.local": {"full_name": "Nhân viên tài chính (demo)", "role": "finance_staff", "approval_limit": 5_000_000},
     "staff2@demo.local": {"full_name": "Nhân viên tài chính 2 (demo)", "role": "finance_staff", "approval_limit": 5_000_000},
 }

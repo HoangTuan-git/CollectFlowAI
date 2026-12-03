@@ -20,6 +20,11 @@ Hai nguồn mâu thuẫn ⇒ chọn nguồn cao hơn **và ghi mâu thuẫn vào
 4. **Phát hành payment request** chỉ khi Approval = `APPROVED`, người duyệt trong hạn mức, và không có request
    `ISSUED/PENDING` cho cùng nghĩa vụ. Callback/IPN lặp không được cộng tiền lần hai (khoá idempotency).
 5. Mọi phê duyệt lưu: người duyệt, thời điểm, chính sách áp dụng (id + phiên bản), trạng thái trước/sau, căn cứ.
+6. **Tách biệt nhiệm vụ (K15).** 3 vai trò (`collectflow_common/roles.py`): `finance_staff`, `manager` (Kế toán trưởng),
+   `admin` (Quản trị HỆ THỐNG). **Quản trị hệ thống không có bất kỳ quyền nghiệp vụ tài chính nào** (điều tra, đề xuất, duyệt,
+   phát hành, ghi phản hồi/chứng cứ, duyệt thư/chính sách/tài liệu) — chỉ người dùng, cấu hình, tích hợp dữ liệu và XEM.
+   **Không vai trò nào vượt hạn mức duyệt** (Rule Engine BLOCK với mọi vai trò); chuyển cấp chỉ `manager`. Kiểm bằng code ở
+   tầng nghiệp vụ, vai trò lúc duyệt/phát hành lấy TƯƠI từ identity. Ma trận: `docs/07_hop_dong_mvp.md` §11.
 
 ## Ranh giới service (microservices, D15 — docs/08)
 

@@ -33,3 +33,9 @@ def staff2(api):
 @pytest.fixture(scope="session")
 def admin(api):
     return _login(api, "admin@demo.local")
+
+
+@pytest.fixture(scope="session")
+def manager(api):
+    """K15: Kế toán trưởng — mọi thao tác NGHIỆP VỤ cấp cao (duyệt vượt hạn mức nhân viên, duyệt văn bản)."""
+    return _login(api, "manager@demo.local")

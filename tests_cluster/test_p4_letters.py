@@ -10,7 +10,7 @@ VERIFY_LIKE = re.compile(r"\bCF-[A-Z0-9]{5}-[A-Z0-9]{5}\b")
 CHO = "mã xác minh sẽ có trong yêu cầu thanh toán gửi tới Quý khách"
 
 
-def test_p4_letter_draft_approve_issue_portal(api, staff, staff2, admin):
+def test_p4_letter_draft_approve_issue_portal(api, staff, staff2, admin, manager):
     r = api.post("/cases/CF-1001/investigate", headers=staff, json={"mode": "rules"})
     assert r.status_code == 200, r.text
     res = r.json()["result"]
@@ -31,7 +31,8 @@ def test_p4_letter_draft_approve_issue_portal(api, staff, staff2, admin):
 
     pid = res["proposal_id"]
     assert pid, res
-    ap = api.post(f"/proposals/{pid}/approve", headers=admin)                              # 5,5 tr > hạn mức staff
+    assert api.post(f"/proposals/{pid}/approve", headers=admin).status_code == 403          # K15: admin không duyệt
+    ap = api.post(f"/proposals/{pid}/approve", headers=manager)                            # 5,5 tr > hạn mức staff
     assert ap.status_code == 200, ap.text
     req = api.post("/payment-requests", headers=staff, json={"proposal_id": pid})
     assert req.status_code == 201, req.text

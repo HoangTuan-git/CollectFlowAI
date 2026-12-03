@@ -189,7 +189,7 @@ export default function AgentWorkspace() {
             <div className="mb-2 text-xs text-slate-500">Lượt chạy {run.run.id.slice(0, 8)} - bắt đầu {fmtDate(run.run.started_at)}{run.run.question ? ` - câu hỏi: "${run.run.question}"` : ""}</div>
             {res ? <AgentResultView r={res} /> : <Alert tone="amber">Lượt chạy không có kết quả (trạng thái {run.run.status}).</Alert>}
           </Card>
-          <Card title="Thư giải trình gửi khách (bản nháp — chủ hồ sơ/quản trị viên duyệt trước khi gửi)">
+          <Card title="Thư giải trình gửi khách (bản nháp — chủ hồ sơ/Kế toán trưởng duyệt trước khi gửi)">
             {/* K12/P4: thư đã lưu (có luồng duyệt) ⇒ danh sách thư của hồ sơ; lượt chạy cũ chưa có bảng thư ⇒ khung cũ */}
             {(res?.thu_giai_trinh as (ThuGiaiTrinh & { letter_id?: string }) | undefined)?.letter_id
               ? <LettersPanel caseRef={run.run.case_id} reloadKey={run.run.id} />

@@ -38,3 +38,9 @@ def test_listens_to_every_service_that_owns_data():
     from report_service.consumer import PRODUCERS
     want = {"case", "ledger", "customer", "identity", "document", "approval", "payment", "agent", "kg-rag", "llm-gateway"}
     assert want <= set(PRODUCERS) and "monolith" not in PRODUCERS
+
+
+def test_k15_manager_reads_audit_logs(client, db):
+    """K15: nhật ký kiểm toán — quản trị hệ thống + Kế toán trưởng; nhân viên tài chính không."""
+    assert client.get("/api/audit-logs", headers=_h("m", "manager")).status_code == 200
+    assert client.get("/api/audit-logs", headers=_h("a", "admin")).status_code == 200

@@ -13,7 +13,7 @@ Thứ tự (mỗi bước chạy lại được — không nhân đôi):
  3. người phụ trách ghi phản hồi khách (bỏ qua nếu hồ sơ đã có phản hồi cùng nội dung) + gắn ý định (nguồn staff).
  4. admin nhập `payments_sau_mo_ho_so.csv` (khách trả đủ SAU khi mở hồ sơ) + thoả thuận (chỉ dòng hồ sơ chưa có).
  5. người phụ trách chuyển trạng thái hồ sơ (NEW → INVESTIGATING → DISPUTED/EXTENDED/WAITING_EVIDENCE) nếu còn NEW.
- 6. tài liệu: phụ lục do admin tải + duyệt; email/biên bản/ủy nhiệm chi do người phụ trách tải (tự duyệt) — trùng mã (409)
+ 6. tài liệu: phụ lục do Kế toán trưởng tải + duyệt (K15; admin không duyệt); email/biên bản/ủy nhiệm chi do người phụ trách tải (tự duyệt) — trùng mã (409)
     ⇒ duyệt nếu còn nháp, không tải lại.
  7. đối chiếu khuyến nghị Rule Engine của từng hồ sơ HS- với `scenarios.json` (in số lệch).
  8. (chỉ khi chạy độc lập) chờ đồ thị đứng yên + đối soát như reset_demo.py; LỆCH ⇒ dựng lại từ ảnh chụp.
@@ -36,7 +36,7 @@ from typing import Any, Callable
 
 DATA_CANDIDATES = (Path(__file__).resolve().parents[1] / "data_sim", Path("/srv/data_sim"))
 SIM_INVOICE_PREFIX = "INV-S"
-USERS = ("admin@demo.local", "staff@demo.local", "staff2@demo.local")
+USERS = ("admin@demo.local", "manager@demo.local", "staff@demo.local", "staff2@demo.local")   # K15: + Kế toán trưởng
 IDEMPOTENT_ERRORS = ("đã tồn tại", "Không ghi đè giao dịch SUCCESS đã xác minh")
 STATUS_PATH = {"NEW": [], "INVESTIGATING": ["INVESTIGATING"], "DISPUTED": ["INVESTIGATING", "DISPUTED"],
                "EXTENDED": ["INVESTIGATING", "EXTENDED"], "WAITING_EVIDENCE": ["INVESTIGATING", "WAITING_EVIDENCE"]}
@@ -60,7 +60,8 @@ class Loader:
     def __init__(self, http: Any, headers: dict[str, dict], data: Path, log: Callable[[str], None] = print,
                  allow_other: bool = False):
         self.h, self.hdr, self.dir, self.log, self.allow_other = http, headers, data, log, allow_other
-        self.admin = headers["admin@demo.local"]
+        self.admin = headers["admin@demo.local"]          # tích hợp dữ liệu: nhập CSV, mở hồ sơ quá hạn
+        self.manager = headers["manager@demo.local"]      # K15: nghiệp vụ (tải/duyệt văn bản, hồ sơ chưa có người phụ trách)
         self.scen = json.loads((data / "scenarios.json").read_text(encoding="utf-8"))["hoa_don"]
         self.stats: dict[str, Any] = {}
         self._detail: dict[str, dict] = {}
@@ -73,7 +74,7 @@ class Loader:
         return r.json() if r.content else None
 
     def _owner(self, inv: str) -> dict:
-        return self.hdr.get(self.scen[inv]["phu_trach"] or "", self.admin)
+        return self.hdr.get(self.scen[inv]["phu_trach"] or "", self.manager)
 
     def _import(self, entity: str, content: bytes, fname: str) -> dict:
         res = self._ok(self.h.post(f"/admin/imports/{entity}", headers=self.admin,
@@ -184,10 +185,10 @@ class Loader:
             form = {"kind": d["kind"], "title": d["title"], "code": d["code"]}
             if d.get("invoice_no"):
                 form["case"] = cases[d["invoice_no"]]["code"]
-                who = self.admin if d["by"] == "admin" else self._owner(d["invoice_no"])
+                who = self.manager if d["by"] == "admin" else self._owner(d["invoice_no"])
             else:
                 form["contract"] = d["contract_code"]
-                who = self.admin
+                who = self.manager
             body = (self.dir / d["file"]).read_bytes()
             r = self.h.post("/documents", headers=who, data=form,
                             files={"file": (d["code"] + ".md", body, "text/markdown")})
@@ -198,7 +199,7 @@ class Loader:
                 doc = self._ok(r)
                 new += 1
             if doc["status"] == "draft":
-                self._ok(self.h.post(f"/documents/{doc['id']}/approve", headers=self.admin))
+                self._ok(self.h.post(f"/documents/{doc['id']}/approve", headers=self.manager))
                 approved += 1
         self.stats["tai_lieu"] = {"tao_moi": new, "da_co": same, "duyet": approved}
 

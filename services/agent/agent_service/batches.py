@@ -117,6 +117,7 @@ def _my_new_cases(user: Principal) -> list[str]:
 
 def create_batch(db: Session, user: Principal, *, case_ids: list[str] | None = None, chon: str | None = None,
                  mode: str = "rules", max_calls: int | None = None) -> dict:
+    runs.require_finance(db, user, "điều tra hàng loạt", "agent_batch")   # K15: admin không tạo lô
     if mode not in ("rules", "llm"):
         raise Invalid("Chế độ phải là 'rules' hoặc 'llm'.")
     if bool(case_ids) == bool(chon):
@@ -204,7 +205,7 @@ def create_batch(db: Session, user: Principal, *, case_ids: list[str] | None = N
 
 def _get_visible(db: Session, user: Principal, batch_id: str) -> AgentBatch:
     b = db.get(AgentBatch, batch_id)
-    if b is None or (user.role != "admin" and b.user_id != user.id):
+    if b is None or (user.role not in ("admin", "manager") and b.user_id != user.id):   # admin: chỉ xem
         raise NotFound("Không tìm thấy lô điều tra.")
     return b
 
@@ -216,13 +217,15 @@ def get_batch(db: Session, user: Principal, batch_id: str) -> dict:
 
 def list_batches(db: Session, user: Principal, limit: int = 50) -> list[dict]:
     stmt = select(AgentBatch).order_by(AgentBatch.created_at.desc()).limit(max(1, min(limit, 200)))
-    if user.role != "admin":
+    if user.role not in ("admin", "manager"):           # admin (chỉ xem) + Kế toán trưởng thấy mọi lô
         stmt = stmt.where(AgentBatch.user_id == user.id)
     return [batch_dict(b) for b in db.scalars(stmt)]
 
 
 def cancel_batch(db: Session, user: Principal, batch_id: str) -> dict:
     b = _get_visible(db, user, batch_id)
+    if b.user_id != user.id:                          # K15: huỷ lô người khác chỉ Kế toán trưởng (admin không)
+        runs.require_finance(db, user, "huỷ lô điều tra", "agent_batch", b.id)
     before = b.status
     n = db.execute(update(AgentBatch).where(AgentBatch.id == b.id, AgentBatch.status.in_(ACTIVE))
                    .values(status="cancelled", finished_at=utcnow(), user_token=None,

@@ -123,7 +123,7 @@ def test_public_verify_rate_limited_per_ip(api, admin):
     assert ok, "audit public_verify từ payment-service chưa tới audit_logs"
 
 
-def test_public_verify_then_mock_pay_then_verify_succeeded(api, staff, admin):
+def test_public_verify_then_mock_pay_then_verify_succeeded(api, staff, admin, manager):
     """Khách quét mã ⇒ xác minh (ISSUED) ⇒ thanh toán MoMo MOCK công khai ⇒ xác minh lại thấy SUCCEEDED; số dư hoá đơn trên
     ledger giảm ĐÚNG số tiền request; nhấn lần hai ⇒ 409, số dư không giảm thêm. Không gửi JWT ở các bước công khai."""
     # CHỈ hồ sơ mà M3 đã được phép đổi tiền: test_m4 coi CF-1001..1005/1007/1008/1012 là "chưa đụng" (bảng §6) — trả tiền
@@ -135,7 +135,7 @@ def test_public_verify_then_mock_pay_then_verify_succeeded(api, staff, admin):
     assert cand, "seed cụm test không còn hồ sơ collect_remaining nào để thử"
     case = cand[0]
     amount = case["balance"]
-    pid, r = _approved(api, staff, admin, case["code"], amount, approver=admin)
+    pid, r = _approved(api, staff, admin, case["code"], amount, approver=manager)   # K15: KTT duyệt, không phải admin
     assert r.status_code == 200, r.text
     req = api.post("/payment-requests", headers=staff, json={"proposal_id": pid})
     assert req.status_code == 201, req.text

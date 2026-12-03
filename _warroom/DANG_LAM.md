@@ -82,6 +82,8 @@ Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3
 
 **K13 — HUỶ 03/12 theo chủ dự án (không làm đăng nhập demo tự do) (chưa ghi file nào vào working tree; làm lại từ đầu khi chủ dự án bảo tiếp) (đăng nhập demo một chạm + khoá tài khoản demo, chủ dự án duyệt; KHÔNG Docker/commit):** services/identity/**, frontend/src/pages/Login.tsx (+ cuối api/*), infrastructure/docker-compose.yml + docker-compose.prod.yml (CHỈ thêm env DEMO_LOGIN), infrastructure/.env.prod.example, docs/DEPLOY.md §4, tests_cluster (file mới).
 
+**K15 — XONG, ĐÃ NHẢ 03/12 (test_all xanh: agent 169→171, approval 16→19, case 99→101, customer 8→9, document 20→22, identity 8→10, ledger 30→32, llm_gateway 47→48, payment 50→52, report 3→4; eval Quy tắc trong tiến trình giữ 18/18, tudo 4/10, vanban 4/8, gialap 99/100; npm run build qua; 0 Docker/DB/Gemini; CHƯA commit; cụm cần seed lại identity+case để có manager@demo.local, tests_cluster/test_k15_roles.py CHƯA chạy; ma trận ở docs/07 §11) (tách vai trò: admin = quản trị HỆ THỐNG, thêm `manager` = Kế toán trưởng/Giám đốc, chủ dự án duyệt; KHÔNG Docker/Gemini/commit):** toàn repo phần kiểm vai trò (services/*/…, ledger engine.check_approval, identity ROLES + seed), frontend (menu/nút theo vai trò), scripts/deploy_check.py, scripts/sim_load.py, agent eval gateway_env, tests + tests_cluster, AGENTS.md, docs/01, docs/07.
+
 ## ‹Phiên / thành viên khác›
 
 **Giữ file:** —

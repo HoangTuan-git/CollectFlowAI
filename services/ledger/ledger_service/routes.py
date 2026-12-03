@@ -20,7 +20,7 @@ from ledger_service import events, remote, service
 from ledger_service.db import get_db
 
 router = APIRouter()
-admin_only = remote.auth.require_role("admin")
+admin_only = remote.auth.require_role("admin", "manager")   # nhập CSV: quản trị hệ thống + Kế toán trưởng (K15)
 read = remote.auth.require_scope("ledger:read")
 
 

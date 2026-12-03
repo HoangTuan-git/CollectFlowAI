@@ -34,7 +34,8 @@ POL01_V0 = """§1.1 Hóa đơn đến hạn vào ngày ghi trên hóa đơn; qu�
 §1.2 Mọi khoản khách khai đã chuyển khoản đều được tính là đã thu ngay.
 §2.1 Nhân viên được thu phần còn lại không giới hạn số tiền.
 §2.2 Có thể phát hành nhiều yêu cầu thanh toán cho cùng một hóa đơn."""
-ADMIN = Principal(id=det_id("user", "admin@demo.local"), role="admin", email="admin@demo.local")
+# K15: soạn + DUYỆT văn bản/chính sách là việc của Kế toán trưởng (quản trị hệ thống không duyệt) ⇒ seed nhân danh manager
+SEEDER = Principal(id=det_id("user", "manager@demo.local"), role="manager", email="manager@demo.local")
 # K7 — ĐỒNG BỘ với scripts/sim_generate.py (DOC_PREFIXES, CUSTOMER_PREFIX, CONTRACT_PREFIX + 3 chữ số)
 SIM_DOC_PREFIXES = ("PL-S", "EM-S", "BB-S", "UNC-S", "TL-S")
 
@@ -92,14 +93,14 @@ def delete_demo(db: Session) -> None:
 
 def _policies(db: Session) -> None:
     for code, (title, fname) in POLICY_FILES.items():
-        d = policies.create_document(db, ADMIN, code, title)
+        d = policies.create_document(db, SEEDER, code, title)
         lines = (DATA_DIR / "policies" / fname).read_text(encoding="utf-8").split("\n", 1)
-        v = policies.add_version(db, ADMIN, d.id, "v1", date(2026, 1, 1), None, lines[1].strip())
-        policies.approve_version(db, ADMIN, v.id)
+        v = policies.add_version(db, SEEDER, d.id, "v1", date(2026, 1, 1), None, lines[1].strip())
+        policies.approve_version(db, SEEDER, v.id)
         if code == "POL-01":
-            v0 = policies.add_version(db, ADMIN, d.id, "v0", date(2025, 1, 1), date(2026, 1, 1), POL01_V0)
-            policies.approve_version(db, ADMIN, v0.id)
-            policies.revoke_version(db, ADMIN, v0.id)
+            v0 = policies.add_version(db, SEEDER, d.id, "v0", date(2025, 1, 1), date(2026, 1, 1), POL01_V0)
+            policies.approve_version(db, SEEDER, v0.id)
+            policies.revoke_version(db, SEEDER, v0.id)
 
 
 def _documents(db: Session) -> int:
@@ -121,17 +122,17 @@ def _documents(db: Session) -> int:
                           end_date=vn(con["end_date"]) if con.get("end_date") else "khi hai bên chấm dứt",
                           terms_version=con.get("terms_version") or "v1",
                           invoice_no=inv["invoice_no"] if inv else "(chưa có)")
-        d = documents.upload(db, ADMIN, filename=f"{con['code']}.md", data=body.encode("utf-8"), kind="contract_text",
+        d = documents.upload(db, SEEDER, filename=f"{con['code']}.md", data=body.encode("utf-8"), kind="contract_text",
                              title=f"Hợp đồng dịch vụ {con['code']} - {cus['code']}", code=con["code"],
                              contract_code=con["code"])
-        documents.approve(db, ADMIN, d.id)
+        documents.approve(db, SEEDER, d.id)
         n += 1
     with (ddir / "manifest.csv").open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            d = documents.upload(db, ADMIN, filename=row["file"], data=(ddir / row["file"]).read_bytes(),
+            d = documents.upload(db, SEEDER, filename=row["file"], data=(ddir / row["file"]).read_bytes(),
                                  kind=row["kind"], title=row["title"], code=row["code"], case_ref=row["case"] or None,
                                  contract_code=row["contract"] or None, customer_code=row["customer"] or None)
-            documents.approve(db, ADMIN, d.id)
+            documents.approve(db, SEEDER, d.id)
             n += 1
     return n
 

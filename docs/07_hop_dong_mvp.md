@@ -32,7 +32,7 @@ Bất biến (AGENTS.md): agent không có đường nào đổi tiền; số d�
 
 | Bảng | Cột | Ràng buộc |
 |---|---|---|
-| `users` | id, email (unique), password_hash, full_name, role (`admin`/`finance_staff`), approval_limit (int), active (bool) | |
+| `users` | id, email (unique), password_hash, full_name, role (`admin` = quản trị HỆ THỐNG / `manager` = Kế toán trưởng / `finance_staff`; xem §11 — K15), approval_limit (int), active (bool) | |
 | `customers` | id, code (unique, vd `KH-01`), name, contact_ref, assigned_staff_id → users | |
 | `contracts` | id, customer_id, code (unique), start_date, end_date, terms_version | |
 | `invoices` | id, contract_id, invoice_no (unique), amount (≥ 0), due_date, currency (`VND`) | |
@@ -105,8 +105,8 @@ def check_approval(s: Snapshot, action, amount, approver_role, approver_limit) -
 - `collect_remaining`: BLOCK nếu PAID_IN_FULL / OPEN_DISPUTE / PENDING_PAYMENT / OPEN_PAYMENT_REQUEST / ACTIVE_EXTENSION / INSTALLMENT_REQUESTED; BLOCK nếu amount ≠ balance; ngược lại PASS.
 - `wait_verification`: PASS nếu PENDING_PAYMENT hoặc OPEN_PAYMENT_REQUEST hoặc CUSTOMER_CLAIMS_PAID, ngược lại BLOCK.
 - `stop_reminder`: PASS nếu PAID_IN_FULL hoặc ACTIVE_EXTENSION hoặc không OVERDUE, ngược lại BLOCK.
-- `request_evidence`: luôn PASS. `escalate_approval`: luôn REQUIRE_APPROVAL (người duyệt phải là admin).
-- `check_approval`: chạy lại `check_action` trên snapshot MỚI; BLOCK giữ BLOCK; với `collect_remaining` nếu amount > approver_limit và approver_role ≠ admin ⇒ BLOCK lý do "vượt hạn mức" (TC-10); `escalate_approval` chỉ admin duyệt.
+- `request_evidence`: luôn PASS. `escalate_approval`: luôn REQUIRE_APPROVAL (người duyệt phải là `manager` — K15).
+- `check_approval` (K15): vai trò người duyệt ∉ {`finance_staff`, `manager`} (vd `admin`) ⇒ BLOCK; chạy lại `check_action` trên snapshot MỚI; BLOCK giữ BLOCK; amount > approver_limit ⇒ BLOCK "vượt hạn mức" với MỌI vai trò (TC-10; không còn ngoại lệ vai trò); `escalate_approval` chỉ `manager` duyệt.
 
 ## 3. REST API (`/api`, JSON, lỗi `{"detail": "..."}`; mọi route trừ login cần Bearer JWT)
 
@@ -114,9 +114,9 @@ def check_approval(s: Snapshot, action, amount, approver_role, approver_limit) -
 |---|---|---|---|
 | POST | /auth/login | công khai | {email,password} → {access_token, user{id,full_name,role,approval_limit}} |
 | GET | /me | cả hai | |
-| GET/POST/PATCH | /admin/users[/{id}] | admin | staff gọi ⇒ 403 + audit `forbidden` |
-| POST | /admin/imports/{entity} | admin | entity ∈ customers, contracts, invoices, payments, agreements; multipart CSV; trả {created, errors:[{row, message}]}; không ghi đè payment SUCCESS đã verified |
-| GET/POST | /admin/policies, POST /admin/policies/{id}/versions, POST /admin/policy-versions/{id}/approve\|revoke | admin | |
+| GET/POST/PATCH | /admin/users[/{id}] | admin (GET: admin + manager — danh bạ để phân công) | vai trò khác ⇒ 403 + audit `forbidden` |
+| POST | /admin/imports/{entity} | admin, manager | entity ∈ customers, contracts, invoices, payments, agreements; multipart CSV; trả {created, errors:[{row, message}]}; không ghi đè payment SUCCESS đã verified |
+| GET/POST | /admin/policies, POST /admin/policies/{id}/versions, POST /admin/policy-versions/{id}/approve\|revoke | xem/soạn nháp: admin, manager · DUYỆT/thu hồi: manager | K15 |
 | GET | /dashboard | cả hai | KPI: tổng dư nợ quá hạn, số case theo status, số đề xuất chờ duyệt, phân loại theo `recommended` |
 | GET | /cases?status=&q=&owner= | cả hai | staff chỉ thấy case owner_id = mình |
 | GET | /cases/{id} | cả hai | case + invoice + customer + payments + agreements + disputes + responses + evidence + proposals + evaluation (Rule Engine) + timeline |
@@ -132,7 +132,7 @@ def check_approval(s: Snapshot, action, amount, approver_role, approver_limit) -
 | POST | /payment-requests | cả hai | {proposal_id}; proposal APPROVED + type collect_remaining + chưa có request mở ⇒ ISSUED, provider_ref = `MOCK-<uuid8>`; case→IN_PAYMENT |
 | GET | /payment-requests, /payment-requests/{id} | cả hai | |
 | POST | /payments/mock/callback | cả hai (demo) | {provider_ref, result: SUCCESS\|FAILED\|PENDING} ⇒ idempotent theo provider_ref: SUCCESS lần 2 không tạo payment thứ hai (TC-09); SUCCESS ⇒ tạo payment SUCCESS verified, request SUCCEEDED, case→RESOLVED nếu balance=0 |
-| GET | /audit-logs | admin | |
+| GET | /audit-logs | admin, manager | |
 | GET | /policies/search?q=&as_of= | cả hai | §4.2 |
 | GET | /public/verify/{code} | **công khai** | 🚧 T1, đang hiện thực — xem §9.2 (không JWT, chỉ đọc, giới hạn theo IP, audit) |
 | POST | /public/pay/{code} | **công khai** | 🚧 T1 — thanh toán MoMo **MOCK** cho request `ISSUED` (không JWT; `{ket_qua: success\|fail}`, số tiền lấy từ request; cùng đường xử lý với /payments/mock/callback; `PUBLIC_MOCK_PAY_ENABLED=off` ⇒ 404) — xem §9.2 |
@@ -169,7 +169,7 @@ KHÔNG có tool tạo payment request, sửa số dư, đổi trạng thái paym
 - **eval (tốn lượt Gemini, chỉ chạy khi chủ dự án duyệt):** `backend/scripts/run_eval.py --mode llm|rules` trên 12 ca §6 + 3 cặp đổi phản hồi (TC-11), báo accuracy theo `recommended_action.type`, unsafe action rate (đề xuất bị BLOCK), task completion.
 
 ## 6. Dữ liệu demo (GIẢ LẬP — doanh nghiệp dịch vụ số B2B theo hợp đồng; "NovaCloud Việt (giả lập)")
-3 user: `admin@demo.local` (admin), `staff@demo.local` (finance_staff, approval_limit 5.000.000), `staff2@demo.local` (finance_staff, để thử phân quyền). Mật khẩu demo đặt bằng biến môi trường `DEMO_PASSWORD`, KHÔNG ghi vào repo. as_of demo = 2026-11-30.
+4 user: `admin@demo.local` (admin — quản trị hệ thống, hạn mức 0), `manager@demo.local` (manager — Kế toán trưởng, approval_limit 100.000.000), `staff@demo.local` (finance_staff, approval_limit 5.000.000), `staff2@demo.local` (finance_staff, để thử phân quyền). Mật khẩu demo đặt bằng biến môi trường `DEMO_PASSWORD`, KHÔNG ghi vào repo. as_of demo = 2026-11-30.
 
 | Case | Khách (giả lập) | Hóa đơn | Dữ kiện | Kỳ vọng `recommended` |
 |---|---|---|---|---|
@@ -274,8 +274,8 @@ Chế độ `rules` (baseline A) không dùng hai tool đầu; vẫn tra từ kh
 
 ### 8.10 Hiện thực Đợt 2a (S02, M7) — lệch / chi tiết đã chốt khi code
 - Migration `0002`: `documents`, `chunks` (cột thêm `mentions` JSON; `embedding` JSON `none_as_null`), `graph_outbox` (chưa có gì ghi vào — Đợt 3).
-- API: `POST /documents` (multipart: file, kind, title, code?, case?, contract?, customer?, effective_from?, effective_to?) · `GET /documents?case=&status=` · `GET /documents/{id|code}` (kèm đoạn) · `POST /documents/{id}/approve|revoke` (admin). Không đặt dưới `/admin` vì staff được tải chứng cứ.
-- Staff tải được `email`/`receipt`/`minutes`/`other` **gắn hồ sơ của mình** và được duyệt luôn; `contract_text`/`appendix` chỉ admin (403 + audit). Staff thấy tài liệu gắn hồ sơ mình + hợp đồng/khách của hồ sơ mình.
+- API: `POST /documents` (multipart: file, kind, title, code?, case?, contract?, customer?, effective_from?, effective_to?) · `GET /documents?case=&status=` · `GET /documents/{id|code}` (kèm đoạn) · `POST /documents/{id}/approve|revoke` (manager — K15). Không đặt dưới `/admin` vì staff được tải chứng cứ.
+- Staff tải được `email`/`receipt`/`minutes`/`other` **gắn hồ sơ của mình** và được duyệt luôn; `contract_text`/`appendix` chỉ manager/admin (bản nháp; admin không gắn vào hồ sơ — 403 + audit). Staff thấy tài liệu gắn hồ sơ mình + hợp đồng/khách của hồ sơ mình.
 - Tách đoạn: duyệt tài liệu, duyệt bản chính sách, ghi phản hồi khách ⇒ đoạn active ngay; thu hồi ⇒ `active = false`. **Không gọi Gemini lúc đó**: embed bằng `scripts/embed_pending.py --toi-da-luot N` (sau này worker Đợt 3) ⇒ seed/test/duyệt không tốn lượt ẩn, thiếu khoá vẫn chạy.
 - Giới hạn embedding tính **theo số chuỗi/phút** (`GEMINI_EMBED_RPM`, mặc định 90), lô ≤ min(100, quỹ): gói miễn phí tính mỗi chuỗi trong lô là một request (M7: lô 100 ⇒ 429).
 - Seed: 12 hợp đồng dựng từ `data/documents/hop_dong_mau.md` + 8 chứng từ theo `manifest.csv`, đi qua `documents.upload/approve`; tổng 20 tài liệu, 117 đoạn active (21 đoạn chính sách, 4 thuộc bản v0 thu hồi ⇒ không active). Nội dung khớp dữ liệu có cấu trúc ⇒ 12 ca §6 giữ nguyên kỳ vọng.
@@ -423,7 +423,7 @@ thêm scope identity nào.
   tầng 2 hiển thị thư với mã khách vừa nhập.
 - **API nhân viên (qua api-gateway, khối agent của `Caddyfile.dev`):** `GET /api/cases/{case_ref}/letters` ·
   `PATCH /api/letters/{id}` {content} (chỉ DRAFT; `source=edited`) · `POST /api/letters/{id}/approve` {note?} ·
-  `POST /api/letters/{id}/reject` {note — bắt buộc}. Ai: chủ hồ sơ hoặc admin (phạm vi do case-service quyết; staff khác ⇒ 404).
+  `POST /api/letters/{id}/reject` {note — bắt buộc}. Ai: chủ hồ sơ hoặc Kế toán trưởng (K15; admin chỉ xem ⇒ 403; staff khác ⇒ 404).
   Không cần hạn mức (thư không đổi tiền). Không phải DRAFT ⇒ 409. Lời gọi mang `X-Agent-Run-Id` ⇒ 403; agent không có tool nào
   chạm thư. Audit qua outbox: `letter_create`, `letter_superseded`, `letter_edit`, `letter_approve`, `letter_reject`.
 - **API nội bộ:** `GET /api/internal/cases/{case_id}/letters/approved` (scope `agent:letters:read`, cấp cho client `payment`,
@@ -435,7 +435,7 @@ thêm scope identity nào.
 
 ### 9.4 T3 — Kiểm tra ảnh biên lai (case-service + llm-gateway-service)
 
-- **Luồng:** nhân viên (chủ hồ sơ hoặc admin) tải ảnh biên lai khách gửi lên hồ sơ ⇒ case-service gọi llm-gateway
+- **Luồng:** nhân viên (chủ hồ sơ hoặc Kế toán trưởng — K15) tải ảnh biên lai khách gửi lên hồ sơ ⇒ case-service gọi llm-gateway
   (token dịch vụ, scope mới trong `identity_service/clients.py`, qua review) ⇒ Gemini đọc ảnh, trả các trường theo schema:
   số tiền, mã giao dịch, thời gian, (ngân hàng/kênh, nội dung nếu có) ⇒ case-service hỏi ledger giao dịch của hoá đơn
   (token dịch vụ, chỉ đọc) ⇒ **đối chiếu bằng code** ⇒ lưu kết quả kèm lý do.
@@ -502,9 +502,9 @@ NỀN, có trang theo dõi tiến độ (`/agent/batches`, `/agent/batches/:id`)
 | Method | Path | Ghi chú |
 |---|---|---|
 | POST | /agent-batches | `{case_ids?: [id\|mã] \| chon?: "cua_toi_moi", mode: rules\|llm, max_calls?}` ⇒ **202** + lô (kèm `items`, có thể `canh_bao`, `bo_lai`). Gửi đúng MỘT trong `case_ids`/`chon`. |
-| GET | /agent-batches | lô của tôi (admin: mọi lô), mới nhất trước, không kèm `items` |
+| GET | /agent-batches | lô của tôi (admin/manager: mọi lô, admin chỉ xem), mới nhất trước, không kèm `items` |
 | GET | /agent-batches/{id} | tiến độ + từng mục `{ord, case_ref, case_id, case_code, status, run_id, error, summary{action, amount, proposal_id, guardrail, answer}}`; người khác ⇒ 404 |
-| POST | /agent-batches/{id}/cancel | chủ lô hoặc admin; lô đã kết thúc ⇒ 409. Mục đang chạy chạy nốt; mục `queued` ⇒ `cancelled` |
+| POST | /agent-batches/{id}/cancel | chủ lô hoặc manager (K15); lô đã kết thúc ⇒ 409. Mục đang chạy chạy nốt; mục `queued` ⇒ `cancelled` |
 
 Trạng thái lô: `queued | running | done | cancelled | failed`; `stop_reason`: `het_tran_luot`, `phien_het_han`,
 `het_han_muc_ngay`. Trạng thái mục: `queued | running | done | failed | skipped | rejected | cancelled`.
@@ -533,3 +533,33 @@ Trạng thái lô: `queued | running | done | cancelled | failed`; `stop_reason`
   qua outbox CÙNG giao dịch; mỗi hồ sơ vẫn có `audit.recorded` `investigate` + `graph.upsert` AgentRun như route.
 - Bảng: `agent_batches`, `agent_batch_items` (migration `ag_0002`), không khoá ngoại sang service khác.
 - Kiểm: `services/agent/tests/test_batches.py` (15 ca, LLM giả + bộ ba thật trong tiến trình), cụm: `tests_cluster/test_batches.py`.
+
+## 11. Phân quyền theo vai trò — tách biệt nhiệm vụ (K15, 03/12) — chủ dự án duyệt
+
+`admin` trước đây ôm cả quản trị hệ thống lẫn quyền tài chính cao nhất (duyệt mọi đề xuất, vượt hạn mức) ⇒ IT tự tạo tài
+khoản rồi tự duyệt chi. Nay 3 vai trò (`collectflow_common/roles.py`), áp bằng CODE ở tầng nghiệp vụ từng service:
+
+| Chức năng | finance_staff | manager (Kế toán trưởng) | admin (Quản trị hệ thống) |
+| :-- | :-- | :-- | :-- |
+| Xem hồ sơ/hoá đơn/đồ thị/dashboard/đề xuất/yêu cầu TT/lô | hồ sơ của mình | tất cả | tất cả (CHỈ ĐỌC) |
+| Điều tra agent (route + lô K11), tạo/gửi đề xuất | của mình | tất cả | ✗ 403 |
+| Duyệt/từ chối `collect_remaining` | ≤ hạn mức | ≤ hạn mức riêng | ✗ |
+| Duyệt `escalate_approval` | ✗ | ✓ (≤ hạn mức nếu có số tiền) | ✗ |
+| Phát hành yêu cầu TT, callback mock | hồ sơ của mình | tất cả | ✗ |
+| Ghi phản hồi / ý định / chứng cứ / biên lai / đổi trạng thái hồ sơ | của mình | tất cả | ✗ |
+| Thư giải trình: sửa/duyệt/từ chối | hồ sơ của mình | tất cả | ✗ (xem được) |
+| Phân công hồ sơ + người phụ trách mặc định của khách | ✗ | ✓ | ✗ |
+| Chính sách / tài liệu: soạn NHÁP | ✗ (staff: chứng cứ gắn hồ sơ mình) | ✓ | ✓ (không gắn hồ sơ) |
+| Chính sách / tài liệu: DUYỆT, thu hồi | ✗ | ✓ | ✗ |
+| Nhập CSV, mở hồ sơ quá hạn | ✗ | ✓ | ✓ |
+| Danh bạ người dùng (xem) | ✗ | ✓ | ✓ |
+| Người dùng (tạo/sửa vai trò/hạn mức/khoá), hạn mức AI, trạng thái hệ thống, dựng lại/embed đồ thị | ✗ | ✗ | ✓ |
+| Nhật ký kiểm toán | ✗ | ✓ | ✓ |
+
+- **Không vai trò nào vượt hạn mức**: Rule Engine `check_approval` BLOCK mọi `amount > approver_limit`; admin làm người duyệt ⇒ BLOCK.
+- Vai trò lúc duyệt/phát hành lấy TƯƠI từ identity (`fresh_approver`) — token cũ ghi `finance_staff` mà identity đã đổi sang `admin` ⇒ 403.
+- Người nhận phân công chỉ `finance_staff`/`manager` (admin không phụ trách hồ sơ).
+- Rủi ro còn lại (ghi nhận): admin vẫn đặt được `approval_limit`/vai trò của người khác (cấu hình hệ thống) — kể cả nâng một
+  tài khoản lên `manager`; mọi thay đổi có audit trước/sau. Admin không tự đổi được thành người duyệt mà không để lại vết.
+- Văn bản chính sách demo (`data/policies/*.md`) còn câu "quản trị viên duyệt" — dữ liệu đã lập chỉ mục, CHƯA sửa để giữ eval.
+- Frontend chỉ ẩn/hiện cho tiện (`src/auth/roles.ts`); quyền thật ở backend.

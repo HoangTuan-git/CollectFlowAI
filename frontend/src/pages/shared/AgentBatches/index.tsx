@@ -35,7 +35,7 @@ export default function AgentBatches() {
           {data.length === 0 ? (
             <Empty>Chưa có lô nào. Chọn nhiều hồ sơ ở trang Hồ sơ công nợ rồi bấm "Điều tra hàng loạt".</Empty>
           ) : (
-            <Table head={["Tạo lúc", "Chế độ", "Trạng thái", "Tiến độ", "Kết quả", ...(user?.role === "admin" ? ["Người tạo"] : []), ""]}>
+            <Table head={["Tạo lúc", "Chế độ", "Trạng thái", "Tiến độ", "Kết quả", ...((user?.role === "admin" || user?.role === "manager") ? ["Người tạo"] : []), ""]}>
               {data.map((b) => (
                 <tr key={b.id} className="hover:bg-slate-50">
                   <Td className="whitespace-nowrap">{fmtUtc(b.created_at)}</Td>
@@ -49,7 +49,7 @@ export default function AgentBatches() {
                     {b.done_count} xong · {b.failed_count} lỗi/từ chối · {b.skipped_count} bỏ qua
                     {b.mode === "llm" && <div>Lượt mô hình: {b.calls_used}/{b.max_calls ?? "-"}</div>}
                   </Td>
-                  {user?.role === "admin" && <Td className="font-mono text-xs">{b.user_id.slice(0, 8)}</Td>}
+                  {(user?.role === "admin" || user?.role === "manager") && <Td className="font-mono text-xs">{b.user_id.slice(0, 8)}</Td>}
                   <Td><Link className="text-sm font-semibold text-indigo-700 hover:underline" to={`/agent/batches/${b.id}`}>Xem</Link></Td>
                 </tr>
               ))}

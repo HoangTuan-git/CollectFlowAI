@@ -183,19 +183,29 @@ def check_action(s: Snapshot, action: str, amount: int | None = None) -> RuleRes
     if action == "request_evidence":
         return RuleResult(PASS, ["Yêu cầu bổ sung chứng từ luôn được phép."])
     if action == "escalate_approval":
-        return RuleResult(REQUIRE_APPROVAL, ["Cần quản trị viên duyệt (chia đợt/ngoại lệ)."])
+        return RuleResult(REQUIRE_APPROVAL, ["Cần Kế toán trưởng duyệt (chia đợt/ngoại lệ)."])
     return RuleResult(BLOCK, [f"Hành động không hợp lệ: {action}."])
 
 
+# Vai trò được DUYỆT nghiệp vụ tài chính (K15 — tách biệt nhiệm vụ). `admin` = quản trị HỆ THỐNG, không có quyền tài chính.
+APPROVER_ROLES = ("finance_staff", "manager")
+ESCALATION_ROLES = ("manager",)          # duyệt chuyển cấp (chia đợt/ngoại lệ): Kế toán trưởng / Giám đốc
+
+
 def check_approval(s: Snapshot, action: str, amount: int | None, approver_role: str, approver_limit: int) -> RuleResult:
-    """Chạy lại check_action trên snapshot MỚI rồi áp hạn mức/vai trò người duyệt."""
+    """Chạy lại check_action trên snapshot MỚI rồi áp vai trò + hạn mức người duyệt.
+    KHÔNG có ngoại lệ vai trò nào vượt hạn mức: số tiền > hạn mức ⇒ BLOCK với MỌI vai trò (K15)."""
+    if approver_role not in APPROVER_ROLES:
+        return RuleResult(BLOCK, [f"Vai trò {approver_role or '(trống)'} không có quyền duyệt nghiệp vụ tài chính "
+                                  "(quản trị hệ thống không duyệt/phát hành)."])
     r = check_action(s, action, amount)
     if r.status == BLOCK:
         return r
-    if action == "collect_remaining" and amount is not None and amount > approver_limit and approver_role != "admin":
-        return RuleResult(BLOCK, [f"Vượt hạn mức duyệt: {fmt_money(amount)} > {fmt_money(approver_limit)}."])
+    limit = int(approver_limit or 0)
+    if amount is not None and amount > limit and action in ("collect_remaining", "escalate_approval"):
+        return RuleResult(BLOCK, [f"Vượt hạn mức duyệt: {fmt_money(amount)} > {fmt_money(limit)}."])
     if action == "escalate_approval":
-        if approver_role != "admin":
-            return RuleResult(BLOCK, ["Chỉ quản trị viên được duyệt đề xuất leo thang."])
-        return RuleResult(PASS, ["Quản trị viên duyệt đề xuất leo thang."])
+        if approver_role not in ESCALATION_ROLES:
+            return RuleResult(BLOCK, ["Chỉ Kế toán trưởng được duyệt đề xuất chuyển cấp."])
+        return RuleResult(PASS, ["Kế toán trưởng duyệt đề xuất chuyển cấp."])
     return r

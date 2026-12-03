@@ -14,7 +14,7 @@ from approval_service.main import app  # noqa: E402
 from approval_service.models import Base  # noqa: E402
 from tests.keys import KID, PRIV, PUB  # noqa: E402
 
-STAFF, STAFF2, ADMIN = "u-staff", "u-staff2", "u-admin"
+STAFF, STAFF2, ADMIN, MANAGER = "u-staff", "u-staff2", "u-admin", "u-manager"
 CASES = {"CF-1012": ("case-12", "inv-12", STAFF, "NEW"), "CF-1008": ("case-8", "inv-8", STAFF, "NEW"),
          "CF-1009": ("case-9", "inv-9", STAFF, "IN_PAYMENT")}
 AMOUNT_ACTIONS = {"collect_remaining"}
@@ -39,7 +39,7 @@ class FakeCore:
         if self.down:
             raise Unavailable("Không kết nối được monolith.")
         code, cid, inv, owner, st = self._case(case_ref)
-        if user.role != "admin" and user.id != owner:
+        if user.role not in ("admin", "manager") and user.id != owner:      # admin (chỉ đọc) + Kế toán trưởng thấy hết
             raise NotFound("Không tìm thấy hồ sơ.")
         out = {"case_id": cid, "case_code": code, "invoice_id": inv, "owners": [owner], "case_status": st}
         if inv in self.invoice_nos:
@@ -54,8 +54,11 @@ class FakeCore:
         return {"result": {"status": "BLOCK" if why else "PASS", "reasons": [why or "Hợp lệ."]}, "amount": amount}
 
     def check_approval(self, invoice_id, action, amount, role, limit):
+        # mô phỏng luật K15 của Rule Engine (ledger engine.check_approval là bản DUY NHẤT; đây chỉ là test double)
+        if role not in ("finance_staff", "manager"):
+            return {"status": "BLOCK", "reasons": ["Vai trò admin không có quyền duyệt nghiệp vụ tài chính."]}
         why = self.approval_block.get(invoice_id) or self.block.get(invoice_id)
-        if not why and role != "admin" and (action == "escalate_approval" or (amount or 0) > limit):
+        if not why and ((amount or 0) > limit or (action == "escalate_approval" and role != "manager")):
             why = "Vượt hạn mức/thẩm quyền."
         return {"status": "BLOCK" if why else "PASS", "reasons": [why or "Trong hạn mức."]}
 
@@ -69,7 +72,8 @@ class FakeCore:
 
 class FakeIdentity:
     def __init__(self):
-        self.limits = {STAFF: ("finance_staff", 5_000_000), STAFF2: ("finance_staff", 5_000_000), ADMIN: ("admin", 0)}
+        self.limits = {STAFF: ("finance_staff", 5_000_000), STAFF2: ("finance_staff", 5_000_000), ADMIN: ("admin", 0),
+                       MANAGER: ("manager", 100_000_000)}
         self.down = False
 
     def user(self, uid):
@@ -124,3 +128,8 @@ def staff2_h():
 @pytest.fixture()
 def admin_h():
     return hdr(ADMIN, "admin")
+
+
+@pytest.fixture()
+def manager_h():
+    return hdr(MANAGER, "manager")
