@@ -183,7 +183,7 @@ def check_action(s: Snapshot, action: str, amount: int | None = None) -> RuleRes
     if action == "request_evidence":
         return RuleResult(PASS, ["Yêu cầu bổ sung chứng từ luôn được phép."])
     if action == "escalate_approval":
-        return RuleResult(REQUIRE_APPROVAL, ["Cần Kế toán trưởng duyệt (chia đợt/ngoại lệ)."])
+        return RuleResult(REQUIRE_APPROVAL, ["Cần Quản trị duyệt (chia đợt/ngoại lệ)."])
     return RuleResult(BLOCK, [f"Hành động không hợp lệ: {action}."])
 
 
@@ -206,6 +206,6 @@ def check_approval(s: Snapshot, action: str, amount: int | None, approver_role: 
         return RuleResult(BLOCK, [f"Vượt hạn mức duyệt: {fmt_money(amount)} > {fmt_money(limit)}."])
     if action == "escalate_approval":
         if approver_role not in ESCALATION_ROLES:
-            return RuleResult(BLOCK, ["Chỉ Kế toán trưởng được duyệt đề xuất chuyển cấp."])
-        return RuleResult(PASS, ["Kế toán trưởng duyệt đề xuất chuyển cấp."])
+            return RuleResult(BLOCK, ["Chỉ Quản trị được duyệt đề xuất chuyển cấp."])
+        return RuleResult(PASS, ["Quản trị duyệt đề xuất chuyển cấp."])
     return r

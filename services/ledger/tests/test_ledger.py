@@ -8,11 +8,12 @@ from ledger_service.models import PRODUCER, Invoice, Outbox, Pending
 from tests.conftest import hdr, svc
 
 ADMIN = hdr("u-admin", "admin")
+MANAGER = hdr("u-manager", "manager")   # K22: nhập CSV chỉ Quản trị
 INV = "invoice_no,contract_code,amount,due_date\n[TEST]-1,HD-01,5000000,2026-11-01\n[TEST]-2,XX-9,1,2026-11-01\n"
 PAY = "invoice_no,provider,provider_ref,amount,status,verified_at\n[TEST]-1,bank,TB-1,2000000,SUCCESS,2026-11-02T10:00:00\n"
 
 
-def _imp(client, entity, text, h=ADMIN):
+def _imp(client, entity, text, h=MANAGER):
     return client.post(f"/api/admin/imports/{entity}", headers=h, files={"file": ("x.csv", text.encode())})
 
 
@@ -27,6 +28,7 @@ def test_import_invoice_resolves_contract_at_customer(client, db):
     assert _inv(db).contract_id == "con-HD-01"
     assert _imp(client, "customers", "code,name\n").status_code == 422          # khách/hợp đồng ở customer-service
     assert _imp(client, "invoices", INV, hdr("u-staff", "finance_staff")).status_code == 403
+    assert _imp(client, "payments", PAY, ADMIN).status_code == 403              # K22: quản trị hệ thống không nhập TIỀN
 
 
 def test_evaluate_and_snapshot_inputs_are_synchronous(client, db, fakes):

@@ -1,5 +1,5 @@
 // K12/P4 — thư giải trình có luồng duyệt (H04 §4, docs/07 §9.3). Dùng ở Agent Workspace và trang chi tiết hồ sơ.
-// Chủ hồ sơ / Kế toán trưởng (K15; quản trị hệ thống chỉ xem): sửa bản nháp (máy chủ KIỂM LẠI mọi số tiền/ngày/mã — lệch ⇒ báo rõ số nào), Duyệt, Từ chối, Sao chép.
+// Chủ hồ sơ / Quản trị (K15/K22; quản trị hệ thống không xem): sửa bản nháp (máy chủ KIỂM LẠI mọi số tiền/ngày/mã — lệch ⇒ báo rõ số nào), Duyệt, Từ chối, Sao chép.
 // Hệ thống KHÔNG tự gửi thư: chỉ thư APPROVED mới có nút "Gửi email cho khách" (case-service /cases/{id}/emails, 03/12). Thư lưu trên máy chủ không bao giờ có mã xác minh rõ (chỉ câu giữ chỗ).
 import { useState } from "react"
 import { lettersApi } from "@/api/client"
@@ -81,7 +81,7 @@ function LetterItem({ x, onChanged }: { x: ExplanationLetter; onChanged: () => v
       </div>
       {x.source_note && <p className="text-xs text-muted">Dùng bản mẫu vì: {x.source_note}</p>}
       {x.decision_note && <p className="text-xs text-muted">Ghi chú quyết định: {x.decision_note}</p>}
-      {isDraft && <Alert tone="amber">Bản nháp — chưa được duyệt. Chỉ gửi cho khách sau khi chủ hồ sơ hoặc Kế toán trưởng duyệt.</Alert>}
+      {isDraft && <Alert tone="amber">Bản nháp — chưa được duyệt. Chỉ gửi cho khách sau khi chủ hồ sơ hoặc Quản trị duyệt.</Alert>}
 
       {editing ? (
         <div className="space-y-2">

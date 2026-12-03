@@ -70,7 +70,7 @@ def test_staff_calls_admin_403_and_audit(client, db, staff_h):
 
 
 # ---------- phạm vi case
-def test_staff_sees_own_cases_and_staff2_nothing(client, staff_h, staff2_h, admin_h, db):
+def test_staff_sees_own_cases_and_staff2_nothing(client, staff_h, staff2_h, admin_h, manager_h, db):
     assert len(client.get("/api/cases", headers=staff_h).json()) == 12
     assert client.get("/api/cases", headers=staff2_h).json() == []
     cid = case_id(client, staff_h, "CF-1001")
@@ -78,8 +78,9 @@ def test_staff_sees_own_cases_and_staff2_nothing(client, staff_h, staff2_h, admi
     assert client.get("/api/cases/CF-1001", headers=staff2_h).status_code == 404
     assert audit_actions(db, "forbidden_case_access") == 2
     assert client.get(f"/api/cases/{cid}", headers=staff_h).status_code == 200
-    assert len(client.get("/api/cases?q=Minh Phát", headers=admin_h).json()) == 1
-    assert len(client.get("/api/cases?status=DISPUTED", headers=admin_h).json()) == 1
+    assert len(client.get("/api/cases?q=Minh Phát", headers=manager_h).json()) == 1
+    assert len(client.get("/api/cases?status=DISPUTED", headers=manager_h).json()) == 1
+    assert client.get("/api/cases", headers=admin_h).json() == []                         # K22: admin không xem hồ sơ
 
 
 def test_staff2_cannot_use_others_proposal_or_status(client, staff_h, staff2_h):
@@ -225,35 +226,35 @@ def test_claims_paid_flag_changes_recommendation(client, staff_h):
     assert client.post("/api/cases/CF-1006/evidence", headers=staff_h, json={"ref_type": "note", "note": "xin sao kê"}).status_code == 201
 
 
-def test_tc11_extension_after_response_flips_to_stop_reminder(client, staff_h, admin_h):
+def test_tc11_extension_after_response_flips_to_stop_reminder(client, staff_h, admin_h, manager_h):
     assert client.get("/api/cases/CF-1011", headers=staff_h).json()["evaluation"]["recommended"] == "collect_remaining"
     csv = "invoice_no,type,new_due_date,status,note\nINV-1011,extension,2026-12-20,approved,gia hạn\n".encode()
-    assert client.post("/api/admin/imports/agreements", headers=admin_h, files={"file": ("a.csv", csv)}).json()["created"] == 1
+    assert client.post("/api/admin/imports/agreements", headers=manager_h, files={"file": ("a.csv", csv)}).json()["created"] == 1
     assert client.get("/api/cases/CF-1011", headers=staff_h).json()["evaluation"]["recommended"] == "stop_reminder"
 
 
 # ---------- CSV
-def test_csv_import_bad_rows_report_line_numbers(client, admin_h):
+def test_csv_import_bad_rows_report_line_numbers(client, admin_h, manager_h):
     csv = ("code,customer_code,start_date,end_date,terms_version\n"
            "HD-90,KH-01,2026-01-01,2026-12-31,v1\n"
            "HD-91,KH-99,2026-01-01,2026-12-31,v1\n"
            "HD-92,KH-01,khong-phai-ngay,,v1\n"
            ",KH-01,2026-01-01,,v1\n"
            "HD-01,KH-01,2026-01-01,,v1\n").encode()
-    r = client.post("/api/admin/imports/contracts", headers=admin_h, files={"file": ("c.csv", csv)})
+    r = client.post("/api/admin/imports/contracts", headers=manager_h, files={"file": ("c.csv", csv)})
     assert r.status_code == 200
     out = r.json()
     assert out["created"] == 1
     assert [e["row"] for e in out["errors"]] == [3, 4, 5, 6]
     assert "KH-99" in out["errors"][0]["message"]
-    assert client.post("/api/admin/imports/khong_co", headers=admin_h, files={"file": ("c.csv", csv)}).status_code == 422
-    missing = client.post("/api/admin/imports/customers", headers=admin_h, files={"file": ("c.csv", b"code\nKH-77\n")}).json()
+    assert client.post("/api/admin/imports/khong_co", headers=manager_h, files={"file": ("c.csv", csv)}).status_code == 422
+    missing = client.post("/api/admin/imports/customers", headers=manager_h, files={"file": ("c.csv", b"code\nKH-77\n")}).json()
     assert missing["created"] == 0 and missing["errors"][0]["row"] == 1
 
 
-def test_csv_import_does_not_overwrite_verified_success_payment(client, db, admin_h):
+def test_csv_import_does_not_overwrite_verified_success_payment(client, db, admin_h, manager_h):
     csv = b"invoice_no,provider,provider_ref,amount,status,verified_at\nINV-1001,bank,BANK-DEMO-1001,1,FAILED,\n"
-    out = client.post("/api/admin/imports/payments", headers=admin_h, files={"file": ("p.csv", csv)}).json()
+    out = client.post("/api/admin/imports/payments", headers=manager_h, files={"file": ("p.csv", csv)}).json()
     assert out["created"] == 0 and "không ghi đè" in out["errors"][0]["message"].lower()
     CORE.led_db.expire_all()
     p = CORE.led_db.scalar(select(Payment).where(Payment.provider_ref == "BANK-DEMO-1001"))
@@ -265,7 +266,7 @@ def test_csv_import_does_not_overwrite_verified_success_payment(client, db, admi
 
 
 # ---------- khác
-def test_dashboard_and_audit_logs(client, staff_h, admin_h):
+def test_dashboard_and_audit_logs(client, staff_h, admin_h, manager_h):
     d = client.get("/api/dashboard", headers=staff_h).json()
     assert d["overdue_balance_total"] > 0 and d["open_cases"] == 12 and sum(d["cases_by_recommended"].values()) == 12
     assert client.get("/api/dashboard", headers=login("staff2@demo.local")).json()["open_cases"] == 0
@@ -298,7 +299,7 @@ def test_cors_allows_frontend_origin(client):
     assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
 
 
-def test_admin_status_has_no_secrets(client, admin_h, staff_h, monkeypatch):
+def test_admin_status_has_no_secrets(client, admin_h, manager_h, staff_h, monkeypatch):
     from case_service import remote
     from case_service.config import settings
 
@@ -379,11 +380,13 @@ def test_manager_reassigns_cases_scope_moves(client, db, admin_h, manager_h, sta
 
 
 # ---------- K15: ma trận quyền hồ sơ (admin = quản trị HỆ THỐNG chỉ đọc; manager = Kế toán trưởng thấy + làm mọi hồ sơ)
-def test_k15_admin_reads_all_cases_but_cannot_write(client, db, admin_h):
+def test_k22_admin_sees_no_business_data_and_cannot_write(client, db, admin_h, manager_h):
     from case_service.models import CustomerResponse, Evidence
-    assert len(client.get("/api/cases", headers=admin_h).json()) == 12                      # xem tất cả (hỗ trợ)
-    assert client.get("/api/cases/CF-1006", headers=admin_h).status_code == 200
-    assert client.get("/api/dashboard", headers=admin_h).status_code == 200
+    assert client.get("/api/cases", headers=admin_h).json() == []                           # K22: quyền tối thiểu
+    assert client.get("/api/cases/CF-1006", headers=admin_h).status_code == 404             # như người ngoài hồ sơ
+    assert audit_actions(db, "forbidden_case_access") >= 1
+    d = client.get("/api/dashboard", headers=admin_h).json()
+    assert d["open_cases"] == 0 and d["overdue_balance_total"] == 0
     n_resp = db.scalar(select(func.count()).select_from(CustomerResponse))
     n_ev = db.scalar(select(func.count()).select_from(Evidence))
     writes = [

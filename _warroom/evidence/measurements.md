@@ -6,6 +6,11 @@
 
 ---
 
+## M42 — K22 bỏ trùng admin/manager: nguồn dữ liệu + chính sách + phân công CHỈ manager (hiển thị "Quản trị"); nhật ký chia đôi ở report-service (`audit_scope`, trường `category`); admin quyền tối thiểu (không xem dữ liệu nghiệp vụ) (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
+
+Phát hiện: admin NHẬP được CSV giao dịch/hoá đơn (đưa tiền vào số dư) — trái luật 6. Chủ dự án chốt 3 câu: nguồn dữ liệu chỉ manager + đổi tên hiển thị "Kế toán trưởng" ⇒ "Quản trị"; nhật ký chia 2 + Quản trị giám sát thay đổi người dùng; admin quyền tối thiểu.
+Sửa: `roles.py` SEE_ALL/DATA = (manager,); customer/ledger import, open-overdue, chính sách, tài liệu ⇒ manager; admin đọc nghiệp vụ ⇒ rỗng/404 (như người không phụ trách hồ sơ); hạn mức AI chuyển sang trang Người dùng & hệ thống; trang chủ admin = /admin/settings; seed ledger + sim_load nhập bằng manager; tên demo "Quản trị (demo)". Test: 601 → 603 đơn vị đạt (report +1, …); tests_cluster sửa theo (chưa chạy cụm trắng). docs/07 §11 + AGENTS.md luật 6 cập nhật.
+
 ## M41 — Lỗi "Glaux gặp lỗi hệ thống" trên web: Gemini 503 "high demand" (quá tải phía Google, theo MODEL) ⇒ K21 model dự phòng; VPS đổi `GEMINI_MODEL=gemini-3.5-flash-lite` (2026-12-03, S02) (0 lượt Gemini) 🟢 `HT`
 
 Nhật ký `llm_task_logs` 14:07–14:09 UTC: 4 lượt `gemini-3.1-flash-lite` (prod lấy model từ `.env` dev — không phải 2.5-flash như ước đoán ban đầu); khoá 1 hỏng ⇒ khoá 2 cứu 1 lượt (K19 chạy đúng) rồi cả hai khoá 503 ⇒ đổi khoá không cứu được quá tải theo model.

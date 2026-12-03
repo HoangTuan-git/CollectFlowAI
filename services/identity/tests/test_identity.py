@@ -127,5 +127,5 @@ def test_k15_roles_manager_exists_and_only_admin_manages_users(client, db):
 def test_k15_demo_seed_has_three_roles_admin_limit_zero():
     from pathlib import Path
     src = (Path(__file__).resolve().parents[1] / "scripts" / "seed_demo.py").read_text(encoding="utf-8")
-    assert '("manager@demo.local", "Kế toán trưởng (demo)", "manager", 100_000_000)' in src
+    assert '("manager@demo.local", "Quản trị (demo)", "manager", 100_000_000)' in src
     assert '("admin@demo.local", "Quản trị hệ thống (demo)", "admin", 0)' in src

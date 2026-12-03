@@ -14,7 +14,7 @@ from customer_service import events, remote, service
 from customer_service.db import get_db
 
 router = APIRouter()
-admin_only = remote.auth.require_role("admin", "manager")   # nhập CSV/xem khách: quản trị hệ thống + Kế toán trưởng (K15)
+admin_only = remote.auth.require_role("manager")   # nhập CSV/xem khách/người phụ trách: chỉ Quản trị (K22 — dữ liệu nghiệp vụ)
 manager_only = remote.auth.require_role("manager")          # phân công người phụ trách = nghiệp vụ (K15)
 
 

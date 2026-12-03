@@ -22,9 +22,9 @@ def _norm(s: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) > 2]
 
 
-EDITOR_ROLES = ("admin", "manager")      # soạn/tải bản NHÁP chính sách & văn bản (quản trị hệ thống + Kế toán trưởng)
+EDITOR_ROLES = ("manager",)              # soạn/tải bản NHÁP chính sách & văn bản: chỉ Quản trị (K22)
 APPROVER_ROLES = ("manager",)            # DUYỆT/thu hồi = nghiệp vụ: chỉ Kế toán trưởng (K15 — tách biệt nhiệm vụ)
-_ROLE_NAMES = {"admin": "quản trị hệ thống", "manager": "Kế toán trưởng"}
+_ROLE_NAMES = {"admin": "quản trị hệ thống", "manager": "Quản trị"}
 
 
 def require_roles(db: Session, user: Principal, entity: str, what: str, roles: tuple[str, ...]) -> None:

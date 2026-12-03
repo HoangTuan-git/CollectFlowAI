@@ -34,13 +34,13 @@ def _load(client, h, sfx, staff_email="staff@demo.local"):
          f"TE{sfx},extension,2026-12-15,approved,[TEST] gia hạn\n")
 
 
-def test_open_overdue_preview_then_open_and_no_duplicates(client, admin_h):
+def test_open_overdue_preview_then_open_and_no_duplicates(client, manager_h, admin_h):
     sfx = uuid.uuid4().hex[:6].upper()
-    _load(client, admin_h, sfx)
+    _load(client, manager_h, sfx)
     with SessionT() as s:
         n_before = s.scalar(select(func.count()).select_from(DebtCase))
 
-    pre = client.post("/api/admin/cases/open-overdue", headers=admin_h).json()      # mặc định dry_run
+    pre = client.post("/api/admin/cases/open-overdue", headers=manager_h).json()    # mặc định dry_run
     mine = [o for o in pre["opened"] if o["invoice_no"].endswith(sfx)]
     assert pre["dry_run"] is True and [o["invoice_no"] for o in mine] == [f"TQ{sfx}"]
     assert mine[0]["balance"] == 7_000_000 and mine[0]["priority"] == "high" and mine[0]["code"].startswith("HS-")
@@ -49,7 +49,7 @@ def test_open_overdue_preview_then_open_and_no_duplicates(client, admin_h):
     with SessionT() as s:
         assert s.scalar(select(func.count()).select_from(DebtCase)) == n_before   # dry_run không ghi
 
-    done = client.post("/api/admin/cases/open-overdue?dry_run=false", headers=admin_h).json()
+    done = client.post("/api/admin/cases/open-overdue?dry_run=false", headers=manager_h).json()
     code = next(o["code"] for o in done["opened"] if o["invoice_no"] == f"TQ{sfx}")
     with SessionT() as s:
         c = s.scalar(select(DebtCase).where(DebtCase.code == code))
@@ -58,14 +58,14 @@ def test_open_overdue_preview_then_open_and_no_duplicates(client, admin_h):
         assert any(o.envelope["data"]["action"] == "open_overdue_cases" for o in s.query(Outbox).filter_by(type="audit.recorded"))
         assert s.query(Outbox).filter_by(type="case.scope_changed", aggregate_id=c.id).count() == 1
 
-    again = client.post("/api/admin/cases/open-overdue?dry_run=false", headers=admin_h).json()
+    again = client.post("/api/admin/cases/open-overdue?dry_run=false", headers=manager_h).json()
     assert not [o for o in again["opened"] if o["invoice_no"].endswith(sfx)]      # không mở trùng
 
 
-def test_opened_case_visible_to_assigned_staff_and_runs_rules(client, admin_h, staff_h, staff2_h):
+def test_opened_case_visible_to_assigned_staff_and_runs_rules(client, manager_h, admin_h, staff_h, staff2_h):
     sfx = uuid.uuid4().hex[:6].upper()
-    _load(client, admin_h, sfx)
-    code = next(o["code"] for o in client.post("/api/admin/cases/open-overdue?dry_run=false", headers=admin_h)
+    _load(client, manager_h, sfx)
+    code = next(o["code"] for o in client.post("/api/admin/cases/open-overdue?dry_run=false", headers=manager_h)
                 .json()["opened"] if o["invoice_no"] == f"TQ{sfx}")
     assert client.get(f"/api/cases/{code}", headers=staff_h).status_code == 200
     assert client.get(f"/api/cases/{code}", headers=staff2_h).status_code == 404      # không được giao
@@ -76,5 +76,6 @@ def test_opened_case_visible_to_assigned_staff_and_runs_rules(client, admin_h, s
     assert ev["recommended"] == "collect_remaining" and ev["recommended_amount"] == 7_000_000
 
 
-def test_staff_cannot_open_cases(client, staff_h):
+def test_staff_cannot_open_cases(client, staff_h, admin_h):
     assert client.post("/api/admin/cases/open-overdue", headers=staff_h).status_code == 403
+    assert client.post("/api/admin/cases/open-overdue", headers=admin_h).status_code == 403   # K22: chỉ Quản trị

@@ -4,6 +4,7 @@ import type { Role, UserOut } from "@/api/types"
 import { Alert, Badge, Button, Card, Field, Table, Td, inputCls, useAction, useLoad, SkeletonTable, SkeletonText } from "@/components/ui"
 import { MODE_LABEL, MODE_TIP, ROLE_LABEL, fmtDate, tenHienThi, vnd } from "@/components/format"
 import { cum } from "@/components/cum"
+import AiQuota from "@/pages/admin/Assignments/AiQuota"   // K22: hạn mức AI = cấu hình hệ thống (chuyển từ trang Phân công)
 
 function UserRow({ u, onDone }: { u: UserOut; onDone: () => void }) {
   const [role, setRole] = useState<Role>(u.role)
@@ -63,7 +64,7 @@ export default function Settings() {
   }
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">{cum("Cài đặt:|trạng thái hệ thống,|người dùng|và hạn mức duyệt")}</h1>
+      <h1 className="text-xl font-bold">{cum("Người dùng|& hệ thống")}</h1>
       <SystemStatusCard />
       {users.loading && !users.data && <SkeletonTable rows={4} cols={5} />}
       {users.error && <Alert>{users.error}</Alert>}
@@ -72,9 +73,10 @@ export default function Settings() {
           <Table head={["Người dùng", "Vai trò", "Hạn mức duyệt (VND)", "Trạng thái", ""]}>
             {users.data.map((u) => <UserRow key={u.id + u.role + u.approval_limit + u.active} u={u} onDone={users.reload} />)}
           </Table>
-          <p className="mt-2 text-xs text-slate-500">Quản trị duyệt không giới hạn. Nhân viên chỉ duyệt được đề xuất thu nợ trong hạn mức; thay đổi được ghi vào nhật ký.</p>
+          <p className="mt-2 text-xs text-slate-500">Không vai trò nào duyệt vượt hạn mức của mình. Mọi thay đổi người dùng, vai trò, hạn mức được ghi vào nhật ký và Quản trị nhìn thấy để giám sát.</p>
         </Card>
       )}
+      {users.data && <AiQuota users={users.data.filter((u) => u.active && (u.role === "finance_staff" || u.role === "manager"))} />}
       <Card title="Thêm người dùng">
         <form onSubmit={submit} className="grid gap-3 md:grid-cols-3">
           <Field label="Email"><input className={inputCls} type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>

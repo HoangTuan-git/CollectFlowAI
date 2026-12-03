@@ -79,7 +79,9 @@ export interface PolicyDoc { id: string; code: string; title: string; versions: 
 export interface PolicyHit { doc_code: string; version: string; section: string; text: string }
 export interface PolicySearch { results: PolicyHit[]; ly_do: string | null }
 export interface ImportOut { created: number; errors: { row: number; message: string }[] }
-export interface AuditLog { id: string; actor_id: string | null; action: string; entity: string; entity_id: string | null; before: unknown; after: unknown; at: string }
+export interface AuditLog { id: string; actor_id: string | null; action: string; entity: string; entity_id: string | null; before: unknown; after: unknown; at: string; producer?: string | null; category?: AuditCategory | null }
+// K22: phần nhật ký theo vai trò — Quản trị: nghiep_vu (+ nguoi_dung, bao_mat hồ sơ); quản trị hệ thống: he_thong/bao_mat/nguoi_dung
+export type AuditCategory = "nghiep_vu" | "nguoi_dung" | "bao_mat" | "he_thong"
 export interface Dashboard {
   overdue_balance_total: number; open_cases: number; cases_by_status: Record<string, number>; pending_proposals: number; cases_by_recommended: Record<string, number>
 }

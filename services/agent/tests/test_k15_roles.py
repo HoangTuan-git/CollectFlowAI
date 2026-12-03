@@ -45,4 +45,4 @@ def test_k15_manager_investigates_any_case(bc):
     r = bc.post("/api/cases/CF-1006/investigate", headers=H("manager@demo.local"), json={"mode": "rules"})
     assert r.status_code == 200, r.text
     assert r.json()["result"]["recommended_action"]["type"] == "collect_remaining"
-    assert bc.get(f"/api/agent-runs/{r.json()['run_id']}", headers=H("admin@demo.local")).status_code == 200  # admin: xem
+    assert bc.get(f"/api/agent-runs/{r.json()['run_id']}", headers=H("admin@demo.local")).status_code in (403, 404)  # K22: admin không xem

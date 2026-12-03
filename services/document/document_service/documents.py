@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 from datetime import date
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import false, and_, or_, select
 from sqlalchemy.orm import Session
 
 from collectflow_common.auth import Principal
@@ -36,15 +36,15 @@ def upload(db: Session, user: Principal, *, filename: str, data: bytes, kind: st
         raise Invalid(f"Loại tài liệu phải thuộc: {', '.join(KINDS)}.")
     if not (title or "").strip():
         raise Invalid("Tiêu đề không được rỗng.")
-    if user.role == "admin" and case_ref:
-        detail = "Quản trị hệ thống không gắn chứng cứ vào hồ sơ (nghiệp vụ tài chính)."
+    if user.role == "admin":                         # K22: tài liệu nghiệp vụ không thuộc quản trị hệ thống
+        detail = "Quản trị hệ thống không tải tài liệu nghiệp vụ (hợp đồng, chứng cứ, chính sách) — việc của Quản trị."
         events.audit(db, user.id, "forbidden", "document", None, after={"detail": detail})
         db.commit()
         from collectflow_common.errors import Forbidden
         raise Forbidden(detail)
-    if user.role not in ("admin", "manager"):
+    if user.role != "manager":
         if kind not in STAFF_KINDS:
-            detail = "Hợp đồng/phụ lục chỉ Kế toán trưởng hoặc quản trị hệ thống được tải lên."
+            detail = "Hợp đồng/phụ lục chỉ Quản trị được tải lên."
             events.audit(db, user.id, "forbidden", "document", None, after={"detail": detail})
             db.commit()
             from collectflow_common.errors import Forbidden
@@ -68,7 +68,7 @@ def upload(db: Session, user: Principal, *, filename: str, data: bytes, kind: st
     if case_ref or contract_code or customer_code:
         # 404/403 (staff ngoài phạm vi, kèm audit ở monolith) và 422 (khai lệch) do monolith trả, giữ nguyên thông điệp
         links.update(remote.case().resolve(user, case_ref, contract_code, customer_code))
-    auto = user.role not in ("admin", "manager")      # bản của manager/admin là NHÁP — Kế toán trưởng duyệt riêng
+    auto = user.role != "manager"                     # bản của Quản trị là NHÁP — duyệt riêng (bốn mắt với chính mình)
     d = Document(code=code, kind=kind, title=title.strip(), case_code=links["case_code"], case_id=links["case_id"],
                  contract_code=links["contract_code"], contract_id=links["contract_id"],
                  customer_code=links["customer_code"], customer_id=links["customer_id"], owners=links["owners"],
@@ -123,11 +123,13 @@ def revoke(db: Session, user: Principal, document_ref: str) -> Document:
 
 
 def visible_query(user: Principal):
-    """Admin (chỉ đọc) + Kế toán trưởng thấy hết; staff chỉ thấy tài liệu gắn hồ sơ của mình, hoặc gắn hợp đồng/khách (không gắn hồ sơ cụ thể) của
+    """Quản trị thấy hết; admin (K22) không thấy tài liệu nghiệp vụ; staff chỉ thấy tài liệu gắn hồ sơ của mình, hoặc gắn hợp đồng/khách (không gắn hồ sơ cụ thể) của
     hồ sơ mình. Phạm vi (mã hồ sơ/hợp đồng/khách của staff) do monolith trả."""
     q = select(Document)
-    if user.role in ("admin", "manager"):
+    if user.role == "manager":
         return q
+    if user.role == "admin":
+        return q.where(false())
     sc = remote.case().scope(user.id)
     cases, contracts, customers = sc.get("case_codes", []), sc.get("contract_codes", []), sc.get("customer_codes", [])
     return q.where(or_(Document.case_code.in_(cases),

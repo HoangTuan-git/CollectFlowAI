@@ -11,7 +11,7 @@ from collectflow_common.roles import is_finance, sees_all
 from case_service import audit
 from case_service.models import DebtCase
 
-_ROLE_NAMES = {"admin": "quản trị hệ thống", "manager": "Kế toán trưởng", "finance_staff": "nhân viên tài chính"}
+_ROLE_NAMES = {"admin": "quản trị hệ thống", "manager": "Quản trị", "finance_staff": "nhân viên tài chính"}
 
 
 def require_roles(db: Session, user, entity: str, what: str, *roles: str) -> None:
@@ -26,7 +26,7 @@ def require_admin(db: Session, user, entity: str, what: str = "") -> None:
 
 
 def require_finance(db: Session, user, entity: str, what: str, entity_id: str | None = None) -> None:
-    """Nghiệp vụ tài chính: chỉ nhân viên tài chính / Kế toán trưởng — quản trị hệ thống bị chặn (403 + audit)."""
+    """Nghiệp vụ tài chính: chỉ nhân viên tài chính / Quản trị — quản trị hệ thống bị chặn (403 + audit)."""
     if not is_finance(user.role):
         audit.deny_and_raise(db, user, entity, entity_id,
                              f"Quản trị hệ thống không có quyền nghiệp vụ tài chính: {what}.")

@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from collectflow_common.auth import Principal
 from collectflow_common.errors import Conflict, Invalid, NotFound
 from collectflow_common.outbox import emit
+from collectflow_common.roles import sees_all
 
 from agent_service import api
 from agent_service.agent.packages.dieu_tra.thu_giai_trinh import MA_XAC_MINH_CHO
@@ -241,7 +242,7 @@ def _scope_case(user: Principal, case_ref: str) -> dict:
     Kế toán trưởng / quản trị hệ thống (admin CHỈ XEM — sửa/duyệt/từ chối đi qua `_require_finance`, K15)."""
     case = api.case().load_case(case_ref)
     owner = (case.get("owner") or {}).get("id")
-    if user.role not in ("admin", "manager") and owner and owner != user.id:
+    if not sees_all(user.role) and owner and owner != user.id:   # K22: admin không xem thư của hồ sơ
         raise NotFound("Không tìm thấy hồ sơ.")
     return case
 

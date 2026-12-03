@@ -248,8 +248,10 @@ def test_policy_version_lifecycle(client, manager_h):
 
 
 # ---------- K15: admin = quản trị HỆ THỐNG (soạn nháp được, KHÔNG duyệt, KHÔNG gắn chứng cứ vào hồ sơ)
-def test_k15_admin_drafts_but_only_manager_approves(client, db, admin_h, manager_h, staff_h):
-    d = _upload(client, admin_h, kind="contract_text", title="HĐ nháp", code="HD-K15", contract="HD-07",
+def test_k22_only_manager_drafts_and_approves_admin_has_no_business_documents(client, db, admin_h, manager_h, staff_h):
+    r = _upload(client, admin_h, kind="contract_text", title="HĐ admin", code="HD-K22", contract="HD-07", data=b"hd admin")
+    assert r.status_code == 403 and "Quản trị hệ thống" in r.json()["detail"]          # K22: admin không tải tài liệu
+    d = _upload(client, manager_h, kind="contract_text", title="HĐ nháp", code="HD-K15", contract="HD-07",
                 data=b"hop dong k15").json()
     assert d["status"] == "draft"
     assert client.post(f"/api/documents/{d['id']}/approve", headers=admin_h).status_code == 403
@@ -258,8 +260,9 @@ def test_k15_admin_drafts_but_only_manager_approves(client, db, admin_h, manager
     assert client.post(f"/api/documents/{d['id']}/revoke", headers=admin_h).status_code == 403
     r = _upload(client, admin_h, kind="receipt", title="UNC", case="CF-1001", data=b"unc admin k15")
     assert r.status_code == 403 and "Quản trị hệ thống" in r.json()["detail"]
-    assert client.get("/api/documents", headers=admin_h).status_code == 200          # vẫn XEM được (hỗ trợ)
-    pid, v = _policy(client, admin_h, code="POL-K15")                                   # soạn nháp chính sách: được
+    assert client.get("/api/documents", headers=admin_h).json() == []                 # K22: không xem tài liệu nghiệp vụ
+    assert client.get("/api/admin/policies", headers=admin_h).status_code == 403        # K22: chính sách chỉ Quản trị
+    pid, v = _policy(client, manager_h, code="POL-K15")
     assert v["status"] == "draft"
     assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=admin_h).status_code == 403
     assert client.post(f"/api/admin/policy-versions/{v['id']}/approve", headers=manager_h).json()["status"] == "approved"

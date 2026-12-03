@@ -145,7 +145,7 @@ def _admin_or_manager(p: Principal = Depends(_user), db: Session = Depends(get_d
 
 @public.get("/admin/users", response_model=list[UserOut])
 def list_users(p: Principal = Depends(_admin_or_manager), db: Session = Depends(get_db)):
-    """XEM danh bạ người dùng: admin + Kế toán trưởng (cần để phân công hồ sơ — K15). Tạo/sửa: CHỈ admin."""
+    """XEM danh bạ người dùng: admin + Quản trị (cần để phân công hồ sơ — K15). Tạo/sửa: CHỈ admin."""
     return service.list_users(db, p)
 
 

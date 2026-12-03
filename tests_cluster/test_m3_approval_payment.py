@@ -39,14 +39,14 @@ def test_tc09_seeded_request_callback_twice_records_once(api, staff):
     assert before - after == 2_000_000                                          # trừ ĐÚNG MỘT lần
 
 
-def test_tc10_over_limit_403_and_audit_reaches_monolith(api, staff, admin):
+def test_tc10_over_limit_403_and_audit_reaches_monolith(api, staff, admin, manager):
     _pid, r = _approved(api, staff, admin, "CF-1010", 12_000_000)
     assert r.status_code == 403                                                 # 12tr > hạn mức 5tr của staff
-    ok = _poll(lambda: any(x["action"] == "approve_blocked" for x in api.get("/audit-logs", headers=admin).json()))
+    ok = _poll(lambda: any(x["action"] == "approve_blocked" for x in api.get("/audit-logs", headers=manager).json()))
     assert ok, "audit approve_blocked từ approval-service chưa tới audit_logs"
 
 
-def test_issue_duplicate_409_failed_and_pending_never_count(api, staff, admin):
+def test_issue_duplicate_409_failed_and_pending_never_count(api, staff, admin, manager):
     pid, r = _approved(api, staff, admin, "CF-1011", 3_000_000)
     assert r.status_code == 200 and r.json()["status"] == "APPROVED", r.text
     assert _cases(api, staff)["CF-1011"]["status"] == "PROPOSED"                # approval → monolith chuyển hồ sơ
@@ -63,12 +63,12 @@ def test_issue_duplicate_409_failed_and_pending_never_count(api, staff, admin):
     assert _cases(api, staff)["CF-1011"]["status"] == "INVESTIGATING"
 
 
-def test_rules_recheck_at_issuance_after_data_changed(api, staff, admin):
+def test_rules_recheck_at_issuance_after_data_changed(api, staff, admin, manager):
     """Đổi dữ liệu GIỮA lúc duyệt và lúc phát hành (giao dịch SUCCESS mới qua nhập CSV) ⇒ Rule Engine chặn phát hành."""
     pid, r = _approved(api, staff, admin, "CF-1006", 4_200_000)
     assert r.status_code == 200, r.text
     csv = f"invoice_no,provider,provider_ref,amount,status,verified_at\nINV-1006,bank,TBANK-{uuid.uuid4().hex[:6]},1000000,SUCCESS,2026-11-30T08:00:00\n"
-    imp = api.post("/admin/imports/payments", headers=admin, files={"file": ("p.csv", csv.encode())}).json()
+    imp = api.post("/admin/imports/payments", headers=manager, files={"file": ("p.csv", csv.encode())}).json()
     assert imp["created"] == 1, imp
     blocked = api.post("/payment-requests", headers=staff, json={"proposal_id": pid})
     assert blocked.status_code == 409 and "Rule Engine chặn" in blocked.json()["detail"]
@@ -114,12 +114,12 @@ def test_public_verify_unknown_code_warns_fraud(api):
     assert set(r.json()) == _PUBLIC_KEYS
 
 
-def test_public_verify_rate_limited_per_ip(api, admin):
+def test_public_verify_rate_limited_per_ip(api, admin, manager):
     """10 lần / phút mỗi IP (mặc định) ⇒ lần 11 bị 429. IP riêng (TEST-NET) để không chặn test khác. Audit tới report."""
     ip = "198.51.100.99"
     got = [_pv(api, "CF-QQQQQ-QQQQQ", ip).status_code for _ in range(11)]
     assert got[:10] == [200] * 10 and got[10] == 429
-    ok = _poll(lambda: any(x["action"] == "public_verify" for x in api.get("/audit-logs", headers=admin).json()))
+    ok = _poll(lambda: any(x["action"] == "public_verify" for x in api.get("/audit-logs", headers=manager).json()))
     assert ok, "audit public_verify từ payment-service chưa tới audit_logs"
 
 

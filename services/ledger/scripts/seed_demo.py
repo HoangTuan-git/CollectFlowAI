@@ -21,7 +21,7 @@ DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 if not DATA_DIR.exists():                     # trong container: /srv/data
     DATA_DIR = Path("/srv/data")
 DEMO_INVOICES = [f"INV-{n}" for n in range(1001, 1013)]
-ADMIN = Principal(id="seed", role="admin")
+ADMIN = Principal(id="seed", role="manager")   # K22: nhập dữ liệu tiền = Quản trị
 SIM_INVOICE_LIKE = "INV-S____"           # K7 — ĐỒNG BỘ với scripts/sim_generate.py (INVOICE_PREFIX + 4 chữ số)
 
 
@@ -60,9 +60,9 @@ def seed(db) -> dict:
         if res["errors"]:
             raise RuntimeError(f"Nạp {entity} lỗi: {res['errors']}")
         out[entity] = res["created"]
-    admin = next(iter(remote.get("identity").users_by_email(["admin@demo.local"])), None)
+    admin = next(iter(remote.get("identity").users_by_email(["manager@demo.local"])), None)   # K22: thoả thuận do Quản trị duyệt
     if admin is None:
-        raise RuntimeError("identity-service chưa có admin@demo.local — chạy seed của identity trước.")
+        raise RuntimeError("identity-service chưa có manager@demo.local — chạy seed của identity trước.")
     inv = {i.invoice_no: i for i in db.scalars(select(Invoice).where(Invoice.invoice_no.in_(DEMO_INVOICES)))}
     for a in db.scalars(select(Agreement).where(Agreement.invoice_id == inv["INV-1002"].id)):
         a.approved_by = admin["id"]

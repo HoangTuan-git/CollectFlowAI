@@ -156,10 +156,11 @@ def test_staff2_cannot_batch_staff_cases(bc, staff2):
         assert s.scalars(select(AgentRun.case_code)).all() == [own]   # không có lượt chạy nào trên hồ sơ của staff
     got = bc.get(f"/api/agent-batches/{r.json()['id']}", headers=h2).json()
     assert got["status"] == "done" and got["done_count"] == 1 and got["failed_count"] == 1
-    # staff (chủ CF-1001) không thấy lô của staff2; admin thấy hết
+    # staff (chủ CF-1001) không thấy lô của staff2; Quản trị thấy hết; admin (K22) không thấy
     assert bc.get(f"/api/agent-batches/{got['id']}", headers=H("staff@demo.local")).status_code == 404
     assert bc.get("/api/agent-batches", headers=H("staff@demo.local")).json() == []
-    assert [x["id"] for x in bc.get("/api/agent-batches", headers=H("admin@demo.local")).json()] == [got["id"]]
+    assert [x["id"] for x in bc.get("/api/agent-batches", headers=H("manager@demo.local")).json()] == [got["id"]]
+    assert bc.get("/api/agent-batches", headers=H("admin@demo.local")).json() == []
 
 
 def test_limits(bc):
