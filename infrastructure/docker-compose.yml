@@ -252,6 +252,7 @@ services:
       MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-}
       MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
       MOMO_IPN_URL: ${MOMO_IPN_URL:-}
+      MOMO_REQUEST_TYPE: ${MOMO_REQUEST_TYPE:-payWithMethod}   # payWithMethod | captureWallet | payWithATM
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       # 03/12: mỗi lần kiểm = khởi động một tiến trình Python (đo 1,4–8,7 s trên máy 3 CPU quá tải); 5s × 11 service chồng

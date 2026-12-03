@@ -56,7 +56,7 @@ def test_create_uses_request_amount_and_never_sends_code(client, staff_h, fakes,
     assert r.status_code == 200, r.text
     assert r.json()["pay_url"].startswith("https://test-payment.momo.vn/")
     path, body = fake_momo["sent"][0]
-    assert path == "/create" and body["amount"] == 2_000_000 and body["requestType"] == "captureWallet"
+    assert path == "/create" and body["amount"] == 2_000_000 and body["requestType"] == settings.momo_request_type
     assert momo.ref_of(r.json()["order_id"]) == a["provider_ref"]
     assert codes.normalize(a["verify_code"]) not in str(body)
     assert fakes["core"].payments == {}                                     # tạo đơn KHÔNG ghi tiền

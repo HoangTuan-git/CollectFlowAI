@@ -37,6 +37,7 @@ Gateway (`infrastructure/gateway/Caddyfile.dev`) mở thêm `/api/public/momo/*`
 ## Kiểm chứng 03/12
 
 - `pytest services/payment`: 58 passed (gồm 8 ca MoMo, MoMo được giả lập).
+- `MOMO_REQUEST_TYPE` (mặc định `payWithMethod`: khách chọn ví QR hoặc thẻ ATM test). `captureWallet`, `payWithATM` cũng được sandbox nhận.
 - Từ container payment gọi sandbox thật: create `resultCode 0` + payUrl, query `1000` (chờ khách xác nhận).
 - `POST /api/public/momo/create` qua gateway với mã đã trả (`CFDM-K9QX`) trả 409 "đã được thanh toán".
 - **Chưa kiểm:** trả trọn vòng trên trang MoMo (cần một request ISSUED mới), chữ ký IPN với MoMo thật (cần VPS).
