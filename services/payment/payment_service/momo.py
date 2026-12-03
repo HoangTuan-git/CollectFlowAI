@@ -1,4 +1,4 @@
-"""Thanh toán qua MoMo SANDBOX (môi trường test công khai của MoMo, API v2 `captureWallet`) — hướng B, 03/12.
+"""Thanh toán qua MoMo SANDBOX (môi trường test công khai của MoMo, API v2; `MOMO_REQUEST_TYPE` mặc định payWithMethod) — hướng B, 03/12.
 
 Luồng: khách tra mã (tầng 1) ⇒ `POST /public/momo/create {code}` ⇒ máy chủ tạo đơn MoMo với SỐ TIỀN CỦA REQUEST (client không
 gửi số tiền) ⇒ trình duyệt sang `payUrl` của MoMo ⇒ MoMo trả khách về `/verify?...orderId=...` ⇒ trang gọi
@@ -75,7 +75,7 @@ def create_order(req: PaymentRequest) -> dict:
     oid = new_order_id(req.provider_ref)
     body = {"partnerCode": settings.momo_partner_code, "requestId": oid, "amount": int(req.amount), "orderId": oid,
             "orderInfo": f"{settings.business_name} - yeu cau thanh toan ...{req.verify_code_hint or ''}",
-            "redirectUrl": _redirect_url(), "ipnUrl": _ipn_url(), "requestType": "captureWallet", "extraData": "",
+            "redirectUrl": _redirect_url(), "ipnUrl": _ipn_url(), "requestType": settings.momo_request_type, "extraData": "",
             "lang": "vi"}
     body["signature"] = sign(body, CREATE_SIG)
     out = _post("/create", body)

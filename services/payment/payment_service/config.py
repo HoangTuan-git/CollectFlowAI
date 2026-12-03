@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     momo_secret_key: str = ""
     momo_ipn_url: str = ""                  # trống ⇒ {PUBLIC_BASE_URL}/api/public/momo/ipn (máy dev: MoMo không gọi tới được)
     momo_timeout_s: float = 30.0
+    # payWithMethod: trang MoMo cho khách CHỌN ví (QR, app MoMo Test) hoặc thẻ ATM/thẻ quốc tế test — tiện demo nhất.
+    # captureWallet: chỉ ví (QR). payWithATM: chỉ thẻ ATM nội địa (Napas test). Cả ba đã thử với sandbox 03/12 ⇒ resultCode 0.
+    momo_request_type: str = "payWithMethod"
 
 
 settings = Settings()
