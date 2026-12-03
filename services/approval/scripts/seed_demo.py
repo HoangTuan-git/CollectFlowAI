@@ -17,7 +17,7 @@ from approval_service.models import PRODUCER, Approval, Outbox, Proposal  # noqa
 
 DEMO_CASES = [f"CF-{n}" for n in range(1001, 1013)]
 CF1009_PROPOSAL = det_id("proposal", "CF-1009-demo")
-ADMIN = Principal(id="seed", role="admin")
+ADMIN = Principal(id="seed", role="manager")   # K22: dữ liệu nghiệp vụ = Quản trị (admin không thấy hồ sơ)
 SIM_INVOICE_LIKE = "INV-S____"           # K7 — ĐỒNG BỘ với scripts/sim_generate.py (INVOICE_PREFIX + 4 chữ số)
 
 

@@ -20,7 +20,7 @@ DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 if not DATA_DIR.exists():                     # trong container: /srv/data
     DATA_DIR = Path("/srv/data")
 DEMO_CUSTOMER_CODES = [f"KH-{i:02d}" for i in range(1, 13)]
-ADMIN = Principal(id="seed", role="admin")
+ADMIN = Principal(id="seed", role="manager")   # K22: dữ liệu nghiệp vụ = Quản trị (admin không thấy hồ sơ)
 # mẫu mã của bộ giả lập (K7) — ĐỒNG BỘ với scripts/sim_generate.py (CUSTOMER_PREFIX/CONTRACT_PREFIX + 3 chữ số)
 SIM_CUSTOMER_LIKE, SIM_CONTRACT_LIKE = "KH-S___", "HD-S___"
 
