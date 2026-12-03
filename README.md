@@ -132,6 +132,44 @@ Có thể chạy job `unit` y hệt trên máy: `PY=.venv/Scripts/python bash sc
 Bản phát hành build image lên GHCR; máy chủ chỉ cần kéo image về. Có HTTPS tự động (Caddy), dữ liệu demo được đặt lại định
 kỳ, và số lượt AI mỗi ngày có trần. Xem [docs/DEPLOY.md](docs/DEPLOY.md).
 
+## Tài sản có sẵn, công cụ AI và nguồn dữ liệu
+
+### Tài sản có sẵn
+
+- **NexisHire** là hệ thống tuyển dụng dùng Knowledge Graph và AI Agent, do nhóm làm trong khoá luận tốt nghiệp (KLTN). Ngày 28/11/2026,
+  nhóm chép một phần mã từ repo KLTN (nhánh `tuan`, commit `a910279`) rồi chỉnh lại cho bài toán thu hồi công nợ:
+  - harness của agent: vòng lặp, sổ công cụ, chốt số và trích dẫn (guard), ngữ cảnh, bộ nhớ, che dữ liệu cá nhân, adapter LLM;
+  - bộ chạy eval và các chỉ số đánh giá;
+  - `llm_gateway`;
+  - gói dùng chung `packages/shared`.
+
+  Danh sách file chép và những gì đã sửa: [docs/PORTING.md](docs/PORTING.md). Mọi phần còn lại được viết mới trong thời gian cuộc thi:
+  nghiệp vụ công nợ, Rule Engine, các microservice, luồng duyệt, thanh toán MoMo, trang xác minh và giao diện.
+- **Thư viện mã nguồn mở** (FastAPI, SQLAlchemy, React, Vite, Tailwind CSS, Neo4j driver…) được dùng theo giấy phép của từng thư viện.
+
+### Công cụ AI
+
+| Công cụ | Dùng ở đâu | Vai trò |
+| :-- | :-- | :-- |
+| Google **Gemini 2.5 Flash** | Trong sản phẩm, qua llm-gateway | LLM của AI Agent: điều tra hồ sơ, soạn đề xuất và thư giải trình |
+| Google **gemini-embedding-001** | Trong sản phẩm (kg-rag) | Tạo vector cho đoạn văn hợp đồng và chính sách (Graph RAG) |
+| **Claude Code** (Anthropic) | Trong quá trình phát triển | Hỗ trợ viết code, test, tài liệu và slide. Thành viên nhóm review và chịu trách nhiệm toàn bộ kết quả |
+
+AI trong sản phẩm chỉ điều tra và đề xuất. AI không có công cụ nào để đổi tiền, đổi số dư hay tự duyệt (xem [AGENTS.md](AGENTS.md)).
+
+### Nguồn dữ liệu
+
+- **Toàn bộ dữ liệu là giả lập.** Không có dữ liệu cá nhân, tài chính hay bí mật doanh nghiệp thật nào trong repo hoặc trong bản demo.
+  - `data/demo/`: 12 hồ sơ, hợp đồng, chính sách, chứng từ do nhóm tự soạn.
+  - `data_sim/`: 60 khách, 132 hoá đơn sinh bằng `scripts/sim_generate.py` (seed cố định `20261130`).
+  - Tên khách có nhãn "(giả lập)". Email khách dùng tên miền `example.invalid` / `example.com`.
+- Trên bản demo online, thư gửi cho "khách" được chuyển về một hộp thư kiểm thử của nhóm. Thông tin đăng nhập hộp thư này chỉ có trong
+  tài liệu hướng dẫn nộp kèm bài thi, không có trong repo.
+- **MoMo Sandbox** dùng khoá test công khai trong mẫu chính thức [github.com/momo-wallet/payment](https://github.com/momo-wallet/payment)
+  và không có tiền thật (xem [docs/12_momo_sandbox.md](docs/12_momo_sandbox.md)).
+- Số liệu thị trường trong slide thuyết trình lấy từ nguồn công khai: Hiệp hội An ninh mạng quốc gia (NCA), Viettel Threat
+  Intelligence (qua VnEconomy), Atradius Payment Practices Barometer, Ngân hàng Nhà nước Việt Nam.
+
 ## Tài liệu
 
 | Tài liệu | Nội dung |
