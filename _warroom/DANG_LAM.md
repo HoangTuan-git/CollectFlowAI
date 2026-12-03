@@ -92,6 +92,8 @@ Dùng chung, chỉ ĐỌC: libs/collectflow_common, frontend/src/api/* (K1/K2/K3
 
 ## ‹Phiên / thành viên khác›
 
+**03/12 (phiên Duyên, nhánh duyen) — XONG, ĐÃ NHẢ (12 image build lại, 17 container healthy; identity_db 4 tài khoản: admin hạn mức 0, manager 100.000.000; đo: manager đăng nhập OK, admin POST /investigate ⇒ 403 "Quản trị hệ thống không có quyền nghiệp vụ tài chính", manager ⇒ 404 hồ sơ không tồn tại) (áp K15 lên cụm dev, chủ dự án duyệt): build + khởi động lại toàn bộ cụm dev `collectflow` (code K15–K20 từ origin/main); GHI DB identity_db (seed_demo identity: thêm manager@demo.local). 0 lượt Gemini.**
+
 **Giữ file:** —
 **Giữ tài nguyên:** 03/12 (phiên UI, lần 56: AI Agent Workspace — lỗi máy chủ 5xx / mất kết nối KHÔNG hiện khung đỏ "Lỗi 500" nữa, chỉ thẻ Glaux "Glaux gặp lỗi hệ thống, hãy thử lại"; lỗi 4xx có nghĩa (429 hết lượt ⇒ chuyển Quy tắc, 501, 403…) vẫn hiện) — XONG, ĐÃ NHẢ (build OK): `pages/shared/AgentWorkspace/index.tsx` + build `frontend` (`--no-deps`). 0 Gemini, không ghi DB.
 03/12 (phiên UI, lần 55: thanh cuộn nổi `#page-sb` đè lên menu điện thoại ⇒ ẩn khi ngăn kéo mở (`html[data-drawer-open]`), < 768px bắt đầu dưới thanh trên (top 60px)) — XONG, ĐÃ NHẢ (đo: mở menu ⇒ display none; đóng ⇒ block top 60px; 1280px giữ top 4px): `layouts/AppLayout.tsx`, `index.css` + build `frontend` (`--no-deps`). 0 Gemini, không ghi DB.
@@ -228,3 +230,9 @@ Logo (02/12, tiếp): logo gốc `D:\MOMO CONTEST\IMG\logo_dark.png`, `logo_ligh
 03/12 — XONG: /verify nhãn địa chỉ khi chạy thử đổi `xacminh.glauxflow.vn` ⇒ `glauxflow.click` (tên miền thật, chủ dự án). VerifyPayment.tsx + build frontend `--no-deps`.
 
 03/12 — XONG: MoMo sandbox thêm `MOMO_REQUEST_TYPE` (mặc định payWithMethod: khách chọn ví QR / thẻ ATM test / thẻ quốc tế; captureWallet + payWithATM cũng resultCode 0 với sandbox). payment 58 passed, build lại payment. DB dev vẫn KHÔNG có request ISSUED (chỉ MOCK-DEMO1009 SUCCEEDED) — chủ dự án tự duyệt + phát hành để thử trọn vòng (phân loại quyền chặn Claude đăng nhập thay để duyệt).
+
+## Phiên V — video demo nháp (03/12, chủ dự án duyệt)
+
+**V1 — XONG, ĐÃ NHẢ 03/12 (2 lượt AI lỗi 503 Gemini quá tải ⇒ 2 lượt Gemini hỏng; quay bản nháp bằng chế độ Quy tắc: 3 lượt chạy, HS-000052 thêm đề xuất request_evidence chờ duyệt + thư nháp; video ở scratchpad, ngoài repo) (video nháp Agent, chủ dự án duyệt chế độ AI): lượt Gemini ≤ 30 (1–3 lượt điều tra HS-000052 qua UI); GHI DB dev gián tiếp qua route thật (lượt chạy agent, đề xuất, thư nháp). File: chỉ scratchpad ngoài repo. KHÔNG build/khởi động container, KHÔNG seed/reset.**
+
+**V2 — XONG, ĐÃ NHẢ 03/12 (video chính; GEMINI_MODEL đã TRẢ về giá trị cũ + llm-gateway khởi động lại; 0 build/seed/reset). Đã ghi DB dev: phụ lục GIẢ LẬP `PL-DEMO-KB7` (manager tải + duyệt) gắn HS-000015/INV-S0016; embed-pending 242 đoạn (cụm dev trước đó CHƯA embed gì, kể cả EM-S007); ~12 lượt chạy agent (HS-000052, HS-000015) + đề xuất chờ duyệt. Reset demo sẽ xoá hết.** **Nhật ký phát hiện:** (1) `gemini-3.1-flash-lite` 503 liên tục ~1 giờ; `gemini-2.5-flash` trả 404 "no longer available to new users" ⇒ mặc định trong docker-compose.yml đã lỗi thời; `gemini-3.5-flash-lite` chạy được. (2) Lượt AI hay > 100 s ⇒ UI báo "Quá thời gian chờ" dù máy chủ vẫn chạy xong (AGENT_TIMEOUT_MS 100 s vs 124 s thực tế). (3) KB7 trên HS-000015: câu "Có căn cứ để thu phần còn lại không?" ⇒ agent TÌM THẤY phụ lục nhưng vẫn đề xuất collect_remaining; câu "Hợp đồng có phụ lục gia hạn nào không?" ⇒ lệch thận trọng đúng (request_evidence). Hành vi phụ thuộc câu hỏi — đáng đưa vào eval.
